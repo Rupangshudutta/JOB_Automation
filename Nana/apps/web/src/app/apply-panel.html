@@ -1,0 +1,143 @@
+@let j = job();
+<section class="apply" aria-label="Application form">
+  <h3>Application form</h3>
+  @if (error(); as message) {
+    <p class="flag" role="alert">{{ message }}</p>
+  }
+
+  @switch (j.status) {
+    @case ('filling') {
+      <p class="meta" role="status">
+        Nana is filling the form on {{ host() }} in its own browser window (a separate Edge window). This panel updates by itself.
+      </p>
+    }
+    @case ('needs_input') {
+      <p>
+        The form on {{ host() }} asks {{ openAsks().length }} question{{ openAsks().length === 1 ? '' : 's' }} Nana cannot answer
+        on its own. Your answers are used for this job, and remembered for later forms if you choose.
+      </p>
+      <form class="asks" (submit)="$event.preventDefault(); saveAnswers()">
+        @for (ask of openAsks(); track ask.id) {
+          <fieldset class="ask">
+            <legend>
+              {{ ask.questionText }}
+              @if (ask.required) {
+                <span class="req">required</span>
+              }
+              @if (ask.sensitivity === 'high') {
+                <span class="chip warn">sensitive</span>
+              }
+            </legend>
+            <p class="meta">{{ ask.reason }}</p>
+            @if (ask.kind === 'checkboxes') {
+              @for (option of ask.options; track option) {
+                <label class="option">
+                  <input type="checkbox" [checked]="isChosen(ask, option)" (change)="toggleOption(ask, option, $any($event.target).checked)" />
+                  {{ option }}
+                </label>
+              }
+            } @else if (ask.options.length) {
+              <select [attr.aria-label]="ask.questionText" [value]="draft(ask).answer" (change)="setAnswer(ask, $any($event.target).value)">
+                <option value="">Choose…</option>
+                @for (option of ask.options; track option) {
+                  <option [value]="option" [selected]="draft(ask).answer === option">{{ option }}</option>
+                }
+              </select>
+            } @else if (ask.kind === 'textarea') {
+              <textarea rows="4" [attr.aria-label]="ask.questionText" [value]="draft(ask).answer"
+                        (input)="setAnswer(ask, $any($event.target).value)"></textarea>
+            } @else {
+              <input type="text" [attr.aria-label]="ask.questionText" [value]="draft(ask).answer"
+                     (input)="setAnswer(ask, $any($event.target).value)" />
+            }
+            <label class="remember">
+              Remember
+              <select [value]="draft(ask).remember" (change)="setRemember(ask, $any($event.target).value)">
+                <option value="global" [selected]="draft(ask).remember === 'global'">for every company</option>
+                <option value="company" [selected]="draft(ask).remember === 'company'">for {{ j.companyName }} only</option>
+                <option value="no" [selected]="draft(ask).remember === 'no'">no, this job only</option>
+              </select>
+            </label>
+            @if (ask.expiresDays) {
+              <p class="meta">Nana will check this answer with you again after {{ ask.expiresDays }} days.</p>
+            }
+          </fieldset>
+        }
+        <div class="apply-actions">
+          <button type="submit" class="primary" [disabled]="busy() || missing() > 0">Save answers and continue</button>
+          @if (missing() > 0) {
+            <span class="meta">{{ missing() }} required answer{{ missing() === 1 ? '' : 's' }} still empty.</span>
+          }
+        </div>
+      </form>
+    }
+    @case ('ready_to_submit') {
+      <p class="ready">
+        <strong>Filled. Your turn:</strong> check the form in Nana's browser window, tick any consent boxes you agree to,
+        then click Submit there. Nana never clicks Submit.
+      </p>
+    }
+    @case ('manual_required') {
+      <p class="flag">{{ j.fill?.report?.reason ?? 'Nana could not fill this form.' }}</p>
+    }
+    @case ('submitted') {
+      <p><strong>Submitted.</strong> Good luck!</p>
+    }
+  }
+
+  @if (j.status === 'ready_to_apply' || j.status === 'manual_required') {
+    @if (j.fillable) {
+      <p class="meta">Nana can fill this form: {{ host() }}.</p>
+    } @else {
+      <p class="meta">
+        This job's link is on {{ host() }}, which Nana cannot fill. Open the posting, click Apply, and if it leads to a
+        Greenhouse, Lever or Ashby form, paste that form's address here.
+      </p>
+    }
+    @if (!j.fillable || j.status === 'manual_required') {
+      <label class="url">
+        Application form address
+        <input type="url" placeholder="https://job-boards.greenhouse.io/company/jobs/123" [value]="urlInput()"
+               (input)="setUrl($any($event.target).value)" />
+      </label>
+    }
+  }
+
+  @if (canAct()) {
+    <div class="apply-actions">
+      @if (j.status !== 'needs_input') {
+        <button type="button" class="primary" [disabled]="busy() || (!j.fillable && !urlInput().trim())" (click)="fill()">
+          {{ j.status === 'ready_to_apply' ? 'Fill the application form' : 'Fill again' }}
+        </button>
+      }
+      <button type="button" class="ghost" [disabled]="busy()" (click)="markSubmitted()">
+        {{ j.status === 'ready_to_submit' ? 'I submitted it' : 'I applied myself' }}
+      </button>
+      @if (j.fill?.hasScreenshot) {
+        <a class="button-link" [href]="screenshotUrl()" target="_blank" rel="noopener">Screenshot</a>
+      }
+    </div>
+  }
+
+  @if (j.fill && j.status === 'ready_to_submit') {
+    @if (leftForYou().length) {
+      <h4>Check these yourself</h4>
+      <ul class="report">
+        @for (f of leftForYou(); track $index) {
+          <li><strong>{{ f.label }}</strong>: {{ f.detail || f.reason }}</li>
+        }
+      </ul>
+    }
+    <details>
+      <summary>What Nana filled ({{ filled().length }}) and left blank ({{ blank().length }})</summary>
+      <ul class="report">
+        @for (f of filled(); track $index) {
+          <li>{{ f.label }}: <strong>{{ f.value }}</strong> <span class="meta">({{ f.source }})</span></li>
+        }
+        @for (f of blank(); track $index) {
+          <li class="meta">{{ f.label }}: left blank. {{ f.reason }}</li>
+        }
+      </ul>
+    </details>
+  }
+</section>

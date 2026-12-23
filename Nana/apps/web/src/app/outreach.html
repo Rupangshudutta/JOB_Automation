@@ -1,0 +1,73 @@
+@if (data(); as d) {
+  <p class="status" role="status">
+    Sent today: {{ d.sentToday }} of {{ d.dailyLimit }}. Nana never sends email itself: open a draft in Gmail or your mail app,
+    attach the resume PDF, send it, then click "Mark as sent".
+  </p>
+}
+<div class="banners">
+  @if (error(); as message) {
+    <p class="banner error" role="alert">{{ message }}</p>
+  }
+  @if (notice(); as message) {
+    <p class="banner ok" role="status">{{ message }}</p>
+  }
+</div>
+
+@if (data(); as d) {
+  @if (d.drafts.length === 0) {
+    <p class="empty">
+      No drafts. When you approve a tailored resume, Nana looks for a contact email in that job's own posting.
+      Most postings have none, and then Nana emails no one (by design).
+    </p>
+  }
+  <ul class="drafts">
+    @for (email of d.drafts; track email.id) {
+      <li class="draft">
+        <div class="to">
+          <strong>To: {{ email.toEmail }}</strong>
+          @if (!email.domainVerified) {
+            <span class="chip warn">Unverified domain</span>
+          }
+        </div>
+        @if (email.evidence) {
+          <p class="meta">From the posting: "{{ email.evidence }}"</p>
+        }
+        @if (!email.domainVerified) {
+          <label class="confirm">
+            <input type="checkbox" #tick (change)="toggleConfirmed(email.id, tick.checked)" />
+            This address does not match the company's domain (free mail or another site). Fake postings do this.
+            Tick only if you checked it is genuine.
+          </label>
+        }
+        <p class="meta">
+          @for (job of email.jobs; track job.jobId) {
+            {{ job.title }} at {{ job.companyName }} ·
+            <a [href]="resumeUrl(job.jobId)" target="_blank" rel="noopener">resume PDF to attach</a>
+            <br />
+          }
+        </p>
+        <p><strong>{{ email.subject }}</strong></p>
+        <pre class="body">{{ email.body }}</pre>
+        <div class="actions">
+          @if (ready(email)) {
+            <a class="button-link" [href]="gmailUrl(email)" target="_blank" rel="noopener">Open in Gmail</a>
+            <a class="button-link" [href]="mailUrl(email)">Open in mail app</a>
+          }
+          <button type="button" class="sent" [disabled]="!ready(email) || isBusy(email.id)" (click)="markSent(email)">Mark as sent</button>
+          <button type="button" class="ghost" [disabled]="isBusy(email.id)" (click)="skip(email)">Skip</button>
+        </div>
+      </li>
+    }
+  </ul>
+
+  @if (d.recent.length) {
+    <h3>Recent</h3>
+    <ul class="recent">
+      @for (email of d.recent; track email.id) {
+        <li>{{ email.status === 'sent' ? 'Sent' : 'Skipped' }}: {{ email.toEmail }} · {{ email.subject }}</li>
+      }
+    </ul>
+  }
+} @else if (!error()) {
+  <p class="status">Loading drafts…</p>
+}

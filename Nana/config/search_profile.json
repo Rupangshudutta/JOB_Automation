@@ -1,0 +1,50 @@
+{
+  "$comment": "What Nana looks for. Edit freely; bump profile_version when you change scoring so old and new scores stay comparable.",
+  "profile_version": 1,
+  "max_required_years": 3,
+  "title_exclude": [
+    "senior", "sr", "lead", "principal", "staff", "architect", "manager",
+    "director", "head", "vp", "vice president", "intern", "internship"
+  ],
+  "eligible_location_terms": [
+    "india", "kolkata", "calcutta", "bengaluru", "bangalore", "hyderabad", "pune",
+    "chennai", "mumbai", "delhi", "new delhi", "noida", "gurugram", "gurgaon",
+    "ahmedabad", "kochi", "worldwide", "anywhere", "global", "apac", "asia"
+  ],
+  "search_queries": ["salesforce developer", "salesforce cpq", "lightning web components", "apex developer"],
+  "score_target_points": 24,
+  "$comment_min_keyword_score": "Jobs scoring below this match too few of your skills: they go to Filtered out with reason 'relevance'. After changing it, run: uv run nana rescore",
+  "min_keyword_score": 15,
+  "terms": [
+    { "name": "Salesforce", "patterns": ["salesforce", "sfdc", "force\\.com"], "weight": 3 },
+    { "name": "Apex", "patterns": ["apex"], "weight": 3 },
+    { "name": "LWC", "patterns": ["lwc", "lightning web components?"], "weight": 3 },
+    { "name": "SOQL", "patterns": ["soql", "sosl"], "weight": 3 },
+    { "name": "CPQ", "patterns": ["cpq", "configure[ -]price[ -]quote"], "weight": 3 },
+    { "name": "Flows", "patterns": ["salesforce flows?", "flow builder", "record[ -]triggered flows?"], "weight": 2 },
+    { "name": "Batch Apex", "patterns": ["batch apex"], "weight": 2 },
+    { "name": "Custom Metadata", "patterns": ["custom metadata"], "weight": 2 },
+    { "name": "Visualforce", "patterns": ["visualforce"], "weight": 2 },
+    { "name": "Salesforce Clouds", "patterns": ["sales cloud", "service cloud", "experience cloud"], "weight": 2 },
+    { "name": "TypeScript", "patterns": ["typescript"], "weight": 2 },
+    { "name": "Angular", "patterns": ["angular"], "weight": 2 },
+    { "name": "Node.js", "patterns": ["node\\.?js", "node js"], "weight": 2 },
+    { "name": "React", "patterns": ["react(?:\\.js)?"], "weight": 1 },
+    { "name": "PostgreSQL", "patterns": ["postgres(?:ql)?"], "weight": 1 },
+    { "name": "JavaScript", "patterns": ["javascript"], "weight": 1 },
+    { "name": "Cloudflare Workers", "patterns": ["cloudflare workers?"], "weight": 1 },
+    { "name": "Prisma", "patterns": ["prisma"], "weight": 1 },
+    { "name": "Apex Triggers", "patterns": ["apex triggers?", "salesforce triggers?", "trigger handlers?"], "weight": 2 },
+    { "name": "Scheduled Apex", "patterns": ["scheduled apex", "schedulable"], "weight": 1 },
+    { "name": "Revenue Cloud", "patterns": ["revenue cloud", "salesforce billing", "revenue lifecycle management"], "weight": 2 },
+    { "name": "Quote-to-Cash", "patterns": ["quote[ -]to[ -](?:cash|order)", "qtc", "q2c"], "weight": 2 },
+    { "name": "Salesforce CLI", "patterns": ["sfdx", "salesforce cli", "sf cli"], "weight": 1 },
+    { "name": "REST/SOAP APIs", "patterns": ["rest(?:ful)? apis?", "soap apis?", "rest and soap"], "weight": 1 },
+    { "name": "RxJS", "patterns": ["rxjs"], "weight": 1 },
+    { "name": "Next.js", "patterns": ["next\\.?js"], "weight": 1 },
+    { "name": "Supabase", "patterns": ["supabase"], "weight": 1 },
+    { "name": "Docker", "patterns": ["docker"], "weight": 1 },
+    { "name": "Python", "patterns": ["python"], "weight": 1 },
+    { "name": "Playwright", "patterns": ["playwright"], "weight": 1 }
+  ]
+}

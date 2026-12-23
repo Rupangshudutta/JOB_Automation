@@ -1,0 +1,135 @@
+:host {
+  display: block;
+}
+
+.apply {
+  margin: 16px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.flag {
+  color: var(--danger);
+}
+
+.ready {
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--strong-bg);
+  color: var(--strong);
+}
+
+.asks {
+  display: grid;
+  gap: 12px;
+}
+
+.ask {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ask legend {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.req {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.chip.warn {
+  font-size: 12px;
+  font-weight: 400;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.ask input[type='text'],
+.ask textarea,
+.ask select,
+.url input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg, transparent);
+  color: var(--text);
+}
+
+.option,
+.remember,
+.url {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.url {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 8px 0;
+}
+
+.remember select {
+  width: auto;
+}
+
+.apply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.apply-actions button,
+.button-link {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.apply-actions .primary {
+  color: var(--strong);
+  border-color: var(--strong);
+}
+
+.apply-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.report {
+  padding-left: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

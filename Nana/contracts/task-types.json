@@ -1,0 +1,63 @@
+{
+  "$comment": "The contract between Node (enqueues) and Python (runs). Node's scheduler reads everyMinutes; the Python worker refuses to start if it has no handler for a type listed here, or a handler for a type not listed here.",
+  "version": 1,
+  "taskTypes": {
+    "discover.himalayas": {
+      "description": "Newest jobs from the Himalayas browse feed, paging until the last-seen job.",
+      "payload": {},
+      "everyMinutes": 30
+    },
+    "discover.himalayas_search": {
+      "description": "Himalayas search for each query in config/search_profile.json.",
+      "payload": {},
+      "everyMinutes": 720
+    },
+    "discover.remoteok": {
+      "description": "The 100 newest Remote OK jobs.",
+      "payload": {},
+      "everyMinutes": 60
+    },
+    "discover.wwr": {
+      "description": "We Work Remotely programming RSS feed.",
+      "payload": {},
+      "everyMinutes": 60
+    },
+    "discover.remotive": {
+      "description": "Remotive public API. It asks for at most 4 calls a day and delays jobs by 24 hours.",
+      "payload": {},
+      "everyMinutes": 360
+    },
+    "discover.ats": {
+      "description": "One company's Greenhouse, Lever or Ashby job board.",
+      "payload": {
+        "company_id": "uuid"
+      },
+      "everyMinutes": 360
+    },
+    "score.llm": {
+      "description": "LLM fit score for one job. Enqueued by the pipeline, never by the scheduler.",
+      "payload": {
+        "job_id": "uuid",
+        "profile_version": "int"
+      }
+    },
+    "tailor.resume": {
+      "description": "Tailor the resume to one approved job, validate it with code, render the PDF. Enqueued by the API when you approve a job or ask to regenerate.",
+      "payload": {
+        "application_id": "uuid"
+      }
+    },
+    "outreach.draft": {
+      "description": "Look for a contact email in an approved job's own posting and, if there is one, draft an email you send yourself. Enqueued by the API when you approve a tailored resume.",
+      "payload": {
+        "application_id": "uuid"
+      }
+    },
+    "apply.fill": {
+      "description": "Fill one job's Greenhouse, Lever or Ashby application form in Nana's browser window and stop before Submit (you submit). Enqueued by the API when you click Fill or answer its questions.",
+      "payload": {
+        "application_id": "uuid"
+      }
+    }
+  }
+}

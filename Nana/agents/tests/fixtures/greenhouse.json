@@ -1,0 +1,169 @@
+{
+ "jobs": [
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/vercel/jobs/6231864004",
+   "data_compliance": [
+    {
+     "type": "gdpr",
+     "requires_consent": false,
+     "requires_processing_consent": false,
+     "requires_retention_consent": false,
+     "retention_period": null,
+     "demographic_data_consent_applies": true
+    }
+   ],
+   "internal_job_id": 5231382004,
+   "location": {
+    "name": "Remote - Germany"
+   },
+   "metadata": [
+    {
+     "id": 18783104004,
+     "name": "Career Site Categories",
+     "value": "Sales",
+     "value_type": "single_select"
+    }
+   ],
+   "id": 6231864004,
+   "updated_at": "2026-10-30T14:45:41-04:00",
+   "requisition_id": "R-00010",
+   "title": "Account Executive, Commercial",
+   "company_name": "Vercel",
+   "first_published": "2026-10-22T11:22:01-04:00",
+   "language": "en",
+   "application_deadline": null,
+   "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;h2&gt;About Vercel:&lt;/h2&gt;\n&lt;p&gt;&lt;span data-sheets-root=&quot;1&quot;&gt;Vercel is the agentic infrastructure company, freeing people and agents to ship what&#39;s next. For more than a decade we&#39;ve helped builders move from idea to production with speed, security, and exceptional developer experience.&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span data-sheets-root=&quot;1&quot;&gt;Now we&#39;re scaling our products for both agents and people to ship and run software, built in the open and trusted by OpenAI, PayPal, Ramp, Supreme, and millions of developers worldwide.&lt;/span&gt;&lt;/p&gt;&lt;/div&gt;&lt;div&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div&gt;\n&lt;h2&gt;About the role&lt;/h2&gt;\n&lt;p&gt;Vercel&#39;s sales team is built on people who are technically fluent, commercially sharp, and deeply curious about the companies they sell into.&lt;/p&gt;\n&lt;p&gt;You’ll run full-cycle deals in close partnership with Solutions Architects, Marketing, and Customer Success, and you’ll help shape how Vercel goes to market as we continue to expand our Commercial segment. We’re building a team with a strong preference to grow talent internally. If you want a path to larger scopes and leadership over time, this is a great place to do it.&lt;/p&gt;\n&lt;p&gt;This is a high-impact, net-new logo role on a fast-growing, technical sales team. You’ll sell to developers and engineering leaders at modern, digital-native companies, connecting Vercel’s front-end cloud and developer experience to measurable business outcomes (speed, conversion, productivity, reliability).&lt;/p&gt;\n&lt;p&gt;You’ll be at the leading edge of modern web and AI, working with customers who build and ship fast. You’ll collaborate closely with Solutions Architects, Marketing, Product, and Customer Success to help teams adopt Vercel and expand their impact as they scale.&lt;/p&gt;\n&lt;h2&gt;What you&#39;ll do&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;Own a net-new revenue number by building and progressing pipeline from first meeting through close&lt;/li&gt;\n&lt;li&gt;Build pipeline in partnership with your BDR and generate your own outbound pipeline through prospecting, multi-threading, and thoughtful account research&lt;/li&gt;\n&lt;li&gt;Develop and execute territory and account plans to drive consistent new logo acquisition&lt;/li&gt;\n&lt;li&gt;Run end-to-end sales cycles: discovery, qualification, deal strategy, technical evaluation, stakeholder alignment, negoti",
+   "departments": [
+    {
+     "id": 4085775004,
+     "name": "Account Executive",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "offices": [
+    {
+     "id": 4035415004,
+     "name": "Remote - Germany",
+     "location": "Berlin, Berlin, Germany",
+     "child_ids": [],
+     "parent_id": 4014161004
+    }
+   ],
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": "http://app4.greenhouse.io/ai_opt_out_request/job_post/6231864004/ai_opt_out"
+  },
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/vercel/jobs/5999792004",
+   "data_compliance": [
+    {
+     "type": "gdpr",
+     "requires_consent": false,
+     "requires_processing_consent": false,
+     "requires_retention_consent": false,
+     "retention_period": null,
+     "demographic_data_consent_applies": true
+    }
+   ],
+   "internal_job_id": 5156316004,
+   "location": {
+    "name": "Hybrid - London"
+   },
+   "metadata": [
+    {
+     "id": 18783104004,
+     "name": "Career Site Categories",
+     "value": "Sales",
+     "value_type": "single_select"
+    }
+   ],
+   "id": 5999792004,
+   "updated_at": "2026-10-30T14:45:41-04:00",
+   "requisition_id": "1240",
+   "title": "Account Executive, Majors",
+   "company_name": "Vercel",
+   "first_published": "2026-05-21T09:26:09-04:00",
+   "language": "en",
+   "application_deadline": null,
+   "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;h2&gt;About Vercel:&lt;/h2&gt;\n&lt;p&gt;&lt;span data-sheets-root=&quot;1&quot;&gt;Vercel is the agentic infrastructure company, freeing people and agents to ship what&#39;s next. For more than a decade we&#39;ve helped builders move from idea to production with speed, security, and exceptional developer experience.&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span data-sheets-root=&quot;1&quot;&gt;Now we&#39;re scaling our products for both agents and people to ship and run software, built in the open and trusted by OpenAI, PayPal, Ramp, Supreme, and millions of developers worldwide.&lt;/span&gt;&lt;/p&gt;&lt;/div&gt;&lt;h2&gt;About the role&lt;/h2&gt;\n&lt;p&gt;Vercel&#39;s Enterprise sales team is built on people who are technically fluent, commercially sharp, and deeply curious about the companies they sell into. As a Majors AE covering some of the key EMEA markets, you will own a curated book of named enterprise accounts and be the primary driver of net-new revenue and platform expansion. You will work alongside Solutions Engineers, Partner Manager, and cross-functional Vercel stakeholders to bring Vercel&#39;s platform into some of the most digitally ambitious and transformational companies in the region.&lt;/p&gt;\n&lt;p&gt;If you’re based within a pre-determined commuting distance of one of our offices (SF, NY, London, or Berlin), the role includes in-office anchor days on Monday, Tuesday, and Friday. If you&#39;re located beyond that distance, the role is fully remote. For location-specific details, please connect with our recruiting team.&lt;/p&gt;\n&lt;h2&gt;What you&#39;ll do&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;Build and execute multi-year account plans across a curated set of named Major Accounts, with hyperscalers, SIs, and agency partners embedded in the strategy from day one&lt;/li&gt;\n&lt;li&gt;Drive net-new revenue through outbound ownership, rigorous discovery, executive alignment, and multi-threaded deal execution spanning engineering, product, procurement, legal, and the C-suite&lt;/li&gt;\n&lt;li&gt;Translate Vercel&#39;s platform into board-level narratives around developer velocity, infrastructure consolidation, and AI-driven transformation as measurable operational levers&lt;/li&gt;\n&lt;li&gt;Own complex commercial negotiations and establish Vercel as a long-term strategic infrastructure partner embedded in your accounts&#39; roadmaps for web and AI transformation&lt;/li&gt;\n&lt;/ul&gt;\n&lt;h2&gt;What ",
+   "departments": [
+    {
+     "id": 4085775004,
+     "name": "Account Executive",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "offices": [
+    {
+     "id": 4091069004,
+     "name": "Office - London",
+     "location": "London, England, United Kingdom",
+     "child_ids": [],
+     "parent_id": 4014161004
+    }
+   ],
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": "http://app4.greenhouse.io/ai_opt_out_request/job_post/5999792004/ai_opt_out"
+  },
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/vercel/jobs/6121468004",
+   "data_compliance": [
+    {
+     "type": "gdpr",
+     "requires_consent": false,
+     "requires_processing_consent": false,
+     "requires_retention_consent": false,
+     "retention_period": null,
+     "demographic_data_consent_applies": false
+    }
+   ],
+   "internal_job_id": 5190047004,
+   "location": {
+    "name": "Hybrid - India"
+   },
+   "metadata": [
+    {
+     "id": 18783104004,
+     "name": "Career Site Categories",
+     "value": "Finance",
+     "value_type": "single_select"
+    }
+   ],
+   "id": 6121468004,
+   "updated_at": "2026-10-30T14:45:41-04:00",
+   "requisition_id": "1293",
+   "title": "Senior Manager, Accounting (India)",
+   "company_name": "Vercel",
+   "first_published": "2026-07-21T12:17:34-04:00",
+   "language": "en",
+   "application_deadline": null,
+   "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;h2&gt;About Vercel:&lt;/h2&gt;\n&lt;p&gt;&lt;span data-sheets-root=&quot;1&quot;&gt;Vercel is the agentic infrastructure company, freeing people and agents to ship what&#39;s next. For more than a decade we&#39;ve helped builders move from idea to production with speed, security, and exceptional developer experience.&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span data-sheets-root=&quot;1&quot;&gt;Now we&#39;re scaling our products for both agents and people to ship and run software, built in the open and trusted by OpenAI, PayPal, Ramp, Supreme, and millions of developers worldwide.&lt;/span&gt;&lt;/p&gt;&lt;/div&gt;&lt;h2&gt;About the role&lt;/h2&gt;\n&lt;p&gt;As Senior Manager, Accounting, you&#39;ll help build the financial infrastructure behind Vercel&#39;s global growth and path to the public markets. You&#39;ll own statutory accounting across Vercel&#39;s current and future international entities, from monthly close and compliance to audit support and process improvement. This is a hybrid role based in Delhi NCR, with three days a week in the office.&lt;/p&gt;\n&lt;h2&gt;What you&#39;ll do&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;Lead monthly and quarterly close, statutory compliance, and audit support for Vercel&#39;s current and future international entities, including financial statement filings, TDS/TCS returns, and secretarial compliance&lt;/li&gt;\n&lt;li&gt;Partner with the US-based Controller and CAO on the global close, and with the SOX leader to design and execute SOX-aligned controls for international entities as the business scales&lt;/li&gt;\n&lt;li&gt;Lead close process improvements, identifying automation and AI opportunities to simplify workflows and build scalable finance infrastructure&lt;/li&gt;\n&lt;li&gt;Support new entity setup and M&amp;amp;A activity, including due diligence, integration, compliance, and data migration for newly acquired or newly formed entities&lt;/li&gt;\n&lt;li&gt;Monitor local GAAP, tax, and regulatory changes across jurisdictions, and own treasury and FX accounting for international entities, including bank reconciliations and FX revaluation&lt;/li&gt;\n&lt;/ul&gt;\n&lt;h2&gt;What you need&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;12+ years of progressive accounting experience, including 5+ years managing a team; Chartered Accountant (CA) required&lt;/li&gt;\n&lt;li&gt;Technical accounting expertise in IFRS and US GAAP, with experience applying local GAAP, statutory, tax, and regulatory requir",
+   "departments": [
+    {
+     "id": 4147571004,
+     "name": "Controllership",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "offices": [
+    {
+     "id": 4035430004,
+     "name": "Remote - India",
+     "location": "New Delhi, Delhi, India",
+     "child_ids": [],
+     "parent_id": 4014160004
+    }
+   ],
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": "http://app4.greenhouse.io/ai_opt_out_request/job_post/6121468004/ai_opt_out"
+  }
+ ],
+ "meta": {
+  "total": 3
+ }
+}

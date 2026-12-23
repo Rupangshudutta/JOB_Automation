@@ -1,0 +1,3 @@
+# Paths graphify leaves out of the knowledge graph (gitignore syntax)
+Nana_Old/
+graphify-out/

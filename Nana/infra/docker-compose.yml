@@ -1,0 +1,29 @@
+# Local PostgreSQL for Nana.
+# Start:  docker compose -f infra/docker-compose.yml up -d
+# Stop:   docker compose -f infra/docker-compose.yml down   (data stays in the volume)
+#
+# The pgvector image is plain PostgreSQL 16 plus the vector extension, which
+# Phase 3 (answer memory) needs. Nothing uses it yet.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: nana-postgres
+    environment:
+      POSTGRES_USER: nana
+      POSTGRES_PASSWORD: nana_dev_only
+      POSTGRES_DB: nana
+    ports:
+      # Bound to 127.0.0.1 only: the database is not reachable from other machines.
+      # Host port 5433, so it does not clash with a native PostgreSQL install on 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - nana-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nana -d nana"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  nana-pgdata:

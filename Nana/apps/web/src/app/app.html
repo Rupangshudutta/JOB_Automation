@@ -1,0 +1,237 @@
+<header class="top">
+  <div>
+    <h1>Nana</h1>
+    <p class="sub">Jobs matched to your resume. Nothing is applied to without your say.</p>
+  </div>
+  <div class="filters">
+    <label>
+      Min score
+      <select #min (change)="setMinScore(min.value)">
+        <option value="0">Any</option>
+        <option value="40">40+</option>
+        <option value="60">60+</option>
+        <option value="80">80+</option>
+      </select>
+    </label>
+    <label>
+      Posted
+      <select #posted (change)="setPosted(posted.value)">
+        @for (option of postedOptions; track option.label) {
+          <option [value]="option.hours ?? ''">{{ option.label }}</option>
+        }
+      </select>
+    </label>
+    <button type="button" class="ghost" (click)="load()" [disabled]="loading()">Refresh</button>
+  </div>
+</header>
+
+<div class="tabs" role="tablist" aria-label="Job lists">
+  @for (tab of tabs; track tab.id) {
+    <button type="button" role="tab" [attr.aria-selected]="view() === tab.id" [class.active]="view() === tab.id" (click)="setView(tab.id)">
+      {{ tab.label }}
+    </button>
+  }
+</div>
+
+@if (view() === 'outreach') {
+<app-outreach />
+} @else if (view() === 'answers') {
+<app-answers />
+} @else {
+<p class="status" role="status" aria-live="polite">
+  @if (loading()) {
+    Loading jobs…
+  } @else if (total() > jobs().length) {
+    Showing the top {{ jobs().length }} of {{ total() }} jobs. Raise Min score or narrow Posted to see the rest.
+  } @else {
+    {{ jobs().length }} job{{ jobs().length === 1 ? '' : 's' }}
+  }
+</p>
+
+<div class="banners">
+  @if (error(); as message) {
+    <p class="banner error" role="alert">{{ message }}</p>
+  }
+  @if (notice(); as message) {
+    <p class="banner ok" role="status">{{ message }}</p>
+  }
+</div>
+
+<main class="layout" [class.has-detail]="selected() !== null">
+  <section aria-label="Jobs">
+    @if (!loading() && jobs().length === 0 && !error()) {
+      <p class="empty">{{ emptyMessage() }}</p>
+    }
+    <ul class="jobs">
+      @for (job of jobs(); track job.id) {
+        <li [class.selected]="job.id === selectedId()">
+          <span class="score" [class]="scoreBand(job.score)" [attr.title]="'Keyword score ' + (job.keywordScore ?? '-') + ', LLM score ' + (job.llmScore ?? 'not scored')">
+            <span class="visually-hidden">Score </span>{{ job.score }}
+          </span>
+          <div class="main">
+            <button type="button" class="title" (click)="open(job)">{{ job.title }}</button>
+            <div class="meta">
+              {{ job.companyName }} · {{ job.location ?? 'Location not stated' }} · {{ job.source }} · {{ timeAgo(job.postedAt) }}
+            </div>
+            <div class="tags">
+              <span class="chip" [class]="job.locationEligibility">{{ eligibilityLabel(job) }}</span>
+              @if (job.remoteType !== 'unknown') {
+                <span class="chip">{{ job.remoteType }}</span>
+              }
+              @if (experienceLabel(job); as years) {
+                <span class="chip">{{ years }}</span>
+              }
+              @if (job.filteredOut) {
+                <span class="chip filtered">Filtered: {{ job.filteredOut }}</span>
+              }
+              @if (view() === 'filtered' && job.status !== 'pending_review') {
+                <span class="chip">{{ job.status }}</span>
+              }
+              @if (view() === 'approved') {
+                <span class="chip stage">{{ statusLabel(job.status) }}</span>
+              }
+            </div>
+          </div>
+          <div class="actions">
+            @if (canApprove()) {
+              <button type="button" class="approve" [disabled]="isBusy(job.id)" (click)="decide(job, 'approve')">Approve</button>
+            }
+            @if (canReject()) {
+              <button type="button" class="reject" [disabled]="isBusy(job.id)" (click)="decide(job, 'reject')">Reject</button>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  </section>
+
+  @if (selected(); as job) {
+    <aside class="detail" aria-label="Job details">
+      <div class="detail-head">
+        <h2>{{ job.title }}</h2>
+        <button type="button" class="ghost" (click)="closeDetail()" aria-label="Close details">Close</button>
+      </div>
+      <p class="meta">{{ job.companyName }} · {{ job.location ?? 'Location not stated' }}</p>
+      @if (safeUrl(job.url); as href) {
+        <p><a [href]="href" target="_blank" rel="noopener noreferrer">Open the job posting in a new tab</a></p>
+      } @else {
+        <p class="meta">This posting has no usable link.</p>
+      }
+
+      @if (job.status !== 'pending_review' && job.status !== 'rejected') {
+        <section class="resume" aria-label="Tailored resume">
+          <h3>Tailored resume</h3>
+          @if (resumeWorking(job)) {
+            <p class="meta" role="status">Nana is tailoring your resume for this job. This usually takes under a minute; this panel updates by itself.</p>
+          }
+          @if (job.resume; as resume) {
+            @if (resume.status === 'failed') {
+              <p class="flag">Version {{ resume.version }} failed the truth checks, so it will not be used:</p>
+              <ul class="problems">
+                @for (problem of resume.report.problems; track problem) {
+                  <li>{{ problem }}</li>
+                }
+              </ul>
+            } @else {
+              <p>
+                Version {{ resume.version }}
+                @if (resume.status === 'approved') {
+                  · <strong>approved</strong>, used to apply
+                } @else {
+                  · passed the truth checks (no new facts, numbers unchanged)
+                }
+              </p>
+              @if (resume.report.job_keywords?.length) {
+                <p class="meta">
+                  Shows {{ resume.report.covered_after?.length ?? 0 }} of {{ resume.report.job_keywords?.length }} skills this job mentions.
+                  @if (resume.report.not_in_resume?.length) {
+                    Not in your resume: {{ resume.report.not_in_resume?.join(', ') }}.
+                  }
+                </p>
+              }
+            }
+            <div class="resume-actions">
+              @if (resume.hasPdf) {
+                <a class="button-link" [href]="resumePdfUrl(job)" target="_blank" rel="noopener">Open PDF</a>
+              }
+              @if (canApproveResume(job)) {
+                <button type="button" class="approve-resume" [disabled]="resumeBusy()" (click)="approveResume(job)">Approve this resume</button>
+              }
+              @if (job.status === 'resume_review') {
+                <button type="button" class="ghost" [disabled]="resumeBusy()" (click)="regenerateResume(job)">Regenerate</button>
+              }
+            </div>
+            @if (resume.content; as content) {
+              <h4>Summary</h4>
+              <p>{{ content.summary }}</p>
+              <details>
+                <summary>Your original summary</summary>
+                <p class="meta">{{ content.master_summary }}</p>
+              </details>
+              @for (entry of content.entries; track entry.entry_id) {
+                <h4>{{ entry.title }}{{ entry.organization ? ' · ' + entry.organization : '' }}</h4>
+                @for (group of entry.groups; track $index) {
+                  @if (group.name) {
+                    <p class="group-name">{{ group.name }}</p>
+                  }
+                  <ul class="bullets">
+                    @for (bullet of group.bullets; track bullet.source_id) {
+                      <li>
+                        {{ bullet.text }}
+                        @if (bullet.changed) {
+                          <span class="was">Reworded from: {{ bullet.source_text }}</span>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              }
+            }
+          }
+        </section>
+      }
+
+      @if (applyStatuses.has(job.status)) {
+        <app-apply-panel [job]="job" (changed)="applyChanged(job, $event)" />
+      }
+
+      @if (job.status === 'ready_to_apply' || job.contacts?.length) {
+        <section class="match" aria-label="HR contact">
+          <h3>HR contact</h3>
+          @for (contact of job.contacts ?? []; track contact.email) {
+            <p>{{ contact.email }}{{ contact.domainVerified ? '' : ' (unverified domain)' }}: a draft is in the Outreach tab.</p>
+            <p class="meta">From the posting: "{{ contact.sentence }}"</p>
+          } @empty {
+            <p class="meta">This posting gives no contact email, so Nana will not email anyone for it. That is by design.</p>
+          }
+        </section>
+      }
+
+      @for (match of job.matches; track match.scorer) {
+        <section class="match">
+          <h3>{{ match.scorer.startsWith('llm:') ? 'LLM score' : 'Keyword score' }}: {{ match.score }}</h3>
+          @if (stringList(match.result['matched']).length) {
+            <p>Matched: {{ stringList(match.result['matched']).join(', ') }}</p>
+          }
+          @if (stringList(match.result['matched_skills']).length) {
+            <p>Matched: {{ stringList(match.result['matched_skills']).join(', ') }}</p>
+          }
+          @if (stringList(match.result['missing_must_haves']).length) {
+            <p>Missing: {{ stringList(match.result['missing_must_haves']).join(', ') }}</p>
+          }
+          @for (reason of stringList(match.result['reasons']); track reason) {
+            <p>{{ reason }}</p>
+          }
+          @for (flag of stringList(match.result['red_flags']); track flag) {
+            <p class="flag">Red flag: {{ flag }}</p>
+          }
+        </section>
+      }
+
+      <h3>Description</h3>
+      <pre class="description">{{ job.descriptionMd ?? 'No description was provided.' }}</pre>
+    </aside>
+  }
+</main>
+}
+

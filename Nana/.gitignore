@@ -1,0 +1,15 @@
+.env
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+
+# Personal data and generated files: never commit.
+cv/
+output/
+
+# The form filler's own browser profile (your logins on job sites).
+browser-profile/
