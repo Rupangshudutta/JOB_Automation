@@ -46,7 +46,7 @@ The repo is ready for Cloudflare's GitHub connection (Workers Builds): every pus
    | Deploy command | `npx wrangler deploy` |
    | Production branch | `main` |
 
-   The root directory is the one setting that matters: the repo root has no Worker, so a build there fails with "Missing entry-point".
+   The root directory is the one setting that matters: the repo root has no Worker, so a build there fails with "Could not detect a directory containing static files" or "Missing entry-point".
 3. Save and deploy. The first build takes a few minutes. Open `https://job-finder.<your-subdomain>.workers.dev/api/health`; it should answer `{"ok":true,"jobs":0}`.
 4. Optional, after the first deploy: **Settings** > **Build** > **Build watch paths**, include `finder/*`, so changes to Nana do not redeploy the site. Turn off **Builds for non-production branches** for now; preview copies of the site would share the same database.
 
@@ -85,7 +85,9 @@ npx wrangler secret put ADZUNA_APP_ID   # and the other keys above
 
 | Message in the build log | Fix |
 |---|---|
-| `Missing entry-point` | Root directory is not `finder` |
+| `Could not detect a directory containing static files`, or `Missing entry-point` | Root directory is not `finder`. Fix it under **Settings** > **Build**, then start a new build |
+| The same error again after a retry | A retry rebuilds the old commit. Push to `main` to build the latest code |
+| No build starts after a push | Add the repo to Cloudflare's GitHub app: GitHub **Settings** > **Applications** > **Installed GitHub Apps** > **Cloudflare** > **Configure** |
 | `The name in your Wrangler configuration file ... must match` | Rename the connected Worker to `job-finder`, or change `name` in `wrangler.jsonc` |
 | A `namespace_id` error on `SEARCH_LIMITER` | Another Worker in your account uses `4201`; change it in `wrangler.jsonc` |
 | `npm ci` fails on peer dependencies | `finder/.npmrc` must be in the repo (it sets `legacy-peer-deps`) |
