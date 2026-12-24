@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How Job Finder works</title>
+    <meta name="claude:search" content="An interactive guide to Job Finder, a resume-based job search website. Tick the India, International, Remote, Hybrid and Office boxes and watch sample jobs light up, type any job location to see how it is classified, and change skills to see a match score move. Also shows the system design and how to connect your own local LLM or API key." />
+    <meta name="description" content="Interactive guide: how Job Finder reads your resume, matches jobs, applies the India / International / Remote filters, and uses your own local LLM or API key." />
+    <link rel="stylesheet" href="./guide.css" />
+    <script type="module" src="./guide.ts"></script>
+  </head>
+  <body>
+    <header class="band hero">
+      <div class="in">
+        <p class="kicker"><a href="./">Job Finder</a> · how it works</p>
+        <h1>Your resume becomes a profile, the boxes pick the places, and a clear score ranks the jobs.</h1>
+        <p class="lede">Everything below runs the real matching code in your browser. Try the boxes first.</p>
+      </div>
+    </header>
+
+    <section class="band sim" aria-labelledby="sim-title">
+      <div class="in sim-grid">
+        <div class="panel controls">
+          <h2 id="sim-title">Tick the boxes</h2>
+          <fieldset>
+            <legend>Where</legend>
+            <label><input type="checkbox" id="w-india" checked /> India</label>
+            <label><input type="checkbox" id="w-intl" /> International</label>
+          </fieldset>
+          <fieldset>
+            <legend>How</legend>
+            <label><input type="checkbox" id="h-remote" checked /> Remote / WFH</label>
+            <label><input type="checkbox" id="h-hybrid" /> Hybrid</label>
+            <label><input type="checkbox" id="h-office" /> Office</label>
+          </fieldset>
+          <label class="line"><input type="checkbox" id="unclear" /> Include unclear locations</label>
+          <p class="rule">A job shows when it fits a ticked <strong>Where</strong> box and a ticked <strong>How</strong> box. An empty group means any.</p>
+          <p class="count" id="sim-count" aria-live="polite"></p>
+        </div>
+        <ul class="jobs" id="sim-jobs" aria-label="Sample jobs"></ul>
+      </div>
+      <p class="in note">Sample jobs, made up to show the rule. The site applies the same rule to real jobs.</p>
+    </section>
+
+    <nav class="in toc scroll" aria-label="Sections">
+      <a href="#place">Locations</a><a href="#score">Score</a><a href="#design">System design</a><a href="#ai">Your own AI</a><a href="#sources">Job sources</a><a href="#privacy">Privacy</a>
+    </nav>
+
+    <main class="in">
+      <section id="place" aria-labelledby="place-title">
+        <h2 id="place-title">Any location string becomes four facts</h2>
+        <p>Job sites write places in many ways. The classifier reads source fields first, then place names, then words like remote or hybrid, and never guesses: if nothing is stated, the job is unclear.</p>
+        <div class="try">
+          <label for="loc">Type a location <input id="loc" value="Remote - India" autocomplete="off" /></label>
+          <div class="presets" id="loc-presets"></div>
+        </div>
+        <dl class="facts" id="loc-facts"></dl>
+      </section>
+
+      <section id="score" aria-labelledby="score-title">
+        <h2 id="score-title">Half the score is skills you already have</h2>
+        <p>Score = 50% skill coverage + 25% title match + 15% seniority fit + 10% recency. Coverage is the share of the job's skills you have, so a short list you fully cover beats a long one you half cover. Jobs asking for more than two years beyond yours are hidden.</p>
+        <div class="try">
+          <p class="label">Your skills</p>
+          <div class="presets" id="skill-chips"></div>
+          <label for="years">Years of experience: <output id="years-out">2</output>
+            <input type="range" id="years" min="0" max="12" step="0.5" value="2" />
+          </label>
+        </div>
+        <ol class="scores" id="score-list"></ol>
+        <p class="note">Sample jobs. An LLM, when you connect one, can re-rank the top 30 and explain each, but the site never depends on it.</p>
+      </section>
+
+      <section id="design" aria-labelledby="design-title">
+        <h2 id="design-title">The resume never leaves your browser</h2>
+        <p>The page reads your file and drafts the profile on your device. Only the profile you checked goes to the server, which searches an index that a scheduled job keeps fresh.</p>
+        <div class="flow" aria-label="Search flow">
+          <div class="node you"><strong>Your browser</strong><span>reads the PDF or DOCX, drafts the profile, you edit it</span></div>
+          <div class="arrow" aria-hidden="true">profile + boxes →</div>
+          <div class="node edge"><strong>Worker API</strong><span>rate limit, bot check, scope rule, score</span></div>
+          <div class="arrow" aria-hidden="true">← SQL + full text →</div>
+          <div class="node data"><strong>D1 jobs index</strong><span>facts only, stored once, nothing about you</span></div>
+        </div>
+        <div class="flow" aria-label="Ingest flow">
+          <div class="node src"><strong>Job sources</strong><span>company boards, Himalayas, Remote OK, Adzuna</span></div>
+          <div class="arrow" aria-hidden="true">every 5 min, one source →</div>
+          <div class="node edge"><strong>Cron ingest</strong><span>normalize, classify place, find skills, write only changes</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node data"><strong>D1 jobs index</strong><span>closed jobs expire after 21 days unseen</span></div>
+        </div>
+        <h3>Why it is built this way</h3>
+        <ul class="why">
+          <li><strong>One small source per cron tick.</strong> The Workers Free plan gives each run 10 ms of CPU and 50 outside requests, so a big crawl would fail. Small steps also mean one broken source never stops the rest.</li>
+          <li><strong>An index, not a live search per visitor.</strong> Free job APIs allow only a few hundred calls a day. Ten visitors searching every source live would use them up.</li>
+          <li><strong>Write only what changed.</strong> D1 Free allows 100,000 rows written a day. Unchanged jobs cost a read, and ingest stops for the day at 80,000.</li>
+          <li><strong>A score you can explain.</strong> "Matched 7 of 9 skills" is free, instant and the same for everyone. The LLM is an upgrade, never a dependency.</li>
+        </ul>
+      </section>
+
+      <section id="ai" aria-labelledby="ai-title">
+        <h2 id="ai-title">Your own AI: your key or your local model, called by your browser</h2>
+        <p>A website's server cannot reach a model on your laptop, but your browser can. So the browser calls the model directly. Our server never sees your key, your resume or your model.</p>
+        <div class="tabs" role="tablist" aria-label="Model setups">
+          <button role="tab" id="tab-ollama" aria-selected="true" aria-controls="pane-ollama">Ollama</button>
+          <button role="tab" id="tab-lms" aria-selected="false" aria-controls="pane-lms">LM Studio</button>
+          <button role="tab" id="tab-cloud" aria-selected="false" aria-controls="pane-cloud">Cloud API key</button>
+        </div>
+        <div class="pane" role="tabpanel" id="pane-ollama" aria-labelledby="tab-ollama">
+          <ol>
+            <li>Allow only this site's address. Ollama has no login, so never use <code>*</code>, which lets every website use your model.</li>
+          </ol>
+          <div class="code"><p>Windows (PowerShell), then restart Ollama from the tray:</p><pre id="cmd-win"></pre><button class="copy" data-copy="cmd-win">Copy</button></div>
+          <div class="code"><p>macOS, then restart the Ollama app:</p><pre id="cmd-mac"></pre><button class="copy" data-copy="cmd-mac">Copy</button></div>
+          <div class="code"><p>Linux (systemd): add the line under [Service], then reload:</p><pre id="cmd-linux"></pre><button class="copy" data-copy="cmd-linux">Copy</button></div>
+          <ol start="2">
+            <li>On Job Finder, open AI settings, choose Ollama, type your model name (for example <code>llama3.1:8b</code>) and press Test connection.</li>
+            <li>Chrome asks to let the site reach devices on your local network. Choose Allow. Firefox and Safari are not tested yet.</li>
+          </ol>
+        </div>
+        <div class="pane" role="tabpanel" id="pane-lms" aria-labelledby="tab-lms" hidden>
+          <ol>
+            <li>In LM Studio, open the Developer tab and start the server.</li>
+            <li>In Server settings turn on <strong>Enable CORS</strong>. Turn on <strong>Require Authentication</strong> too and paste that token as the API key, so other sites cannot use it.</li>
+            <li>On Job Finder choose LM Studio (<code>http://localhost:1234/v1</code>) and press Test connection, then allow local network access when Chrome asks.</li>
+          </ol>
+        </div>
+        <div class="pane" role="tabpanel" id="pane-cloud" aria-labelledby="tab-cloud" hidden>
+          <ol>
+            <li>Create a key with a spending limit at your provider (OpenAI, OpenRouter, Groq or any OpenAI-compatible one).</li>
+            <li>On Job Finder choose the preset, paste the key and press Test connection. It stays in this tab until you close it, unless you tick Remember.</li>
+            <li>Some providers refuse calls from a browser. The test tells you if yours does.</li>
+          </ol>
+        </div>
+      </section>
+
+      <section id="sources" aria-labelledby="sources-title">
+        <h2 id="sources-title">Every job comes from a source whose terms allow it</h2>
+        <div class="scroll">
+          <table>
+            <thead><tr><th class="name">Source</th><th>Covers</th><th>Rule we follow</th></tr></thead>
+            <tbody id="source-rows"></tbody>
+          </table>
+        </div>
+        <p class="note">Checked on Dec 23, 2026. Terms change; recheck before launch.</p>
+      </section>
+
+      <section id="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">What leaves your browser</h2>
+        <ul class="why">
+          <li><strong>Your resume file:</strong> never. It is read on your device.</li>
+          <li><strong>Your profile</strong> (headline, roles, skills, years): sent with each search, used for that request only, and not stored or logged.</li>
+          <li><strong>Your API key:</strong> only to your own provider, straight from your browser.</li>
+          <li><strong>Apply:</strong> opens the original posting. You apply on the employer's or job site's page.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="band foot">
+      <div class="in"><a href="./">Open Job Finder</a> · <a href="https://github.com/Rupangshudutta/JOB_Automation">Source code</a></div>
+    </footer>
+  </body>
+</html>

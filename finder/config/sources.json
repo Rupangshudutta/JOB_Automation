@@ -1,0 +1,27 @@
+{
+  "$comment": "What the scheduled ingest reads. Each entry becomes one 'unit' that runs on its own interval, one unit per cron tick, so a run stays small enough for the Workers Free plan. Add companies by board slug (the part after boards.greenhouse.io/, jobs.lever.co/ or jobs.ashbyhq.com/). A wrong slug shows as 'gone' on /api/sources and never breaks other units.",
+  "remoteok": { "enabled": true, "everyMinutes": 180 },
+  "himalayas": {
+    "enabled": true,
+    "feed": { "everyMinutes": 60, "pages": 2 },
+    "searches": [
+      { "query": "developer", "country": "IN", "everyMinutes": 360, "pages": 2 },
+      { "query": "engineer", "country": "IN", "everyMinutes": 360, "pages": 2 },
+      { "query": "salesforce", "everyMinutes": 720, "pages": 1 }
+    ]
+  },
+  "adzuna": {
+    "enabled": true,
+    "everyMinutes": 360,
+    "maxDaysOld": 14,
+    "perPage": 50,
+    "countries": ["in", "gb", "us", "sg", "de", "ca", "au"],
+    "queries": ["software developer", "software engineer", "salesforce developer", "data engineer", "frontend developer"]
+  },
+  "companies": [
+    { "type": "greenhouse", "slug": "vercel", "name": "Vercel", "everyMinutes": 720 },
+    { "type": "lever", "slug": "palantir", "name": "Palantir", "everyMinutes": 720 },
+    { "type": "ashby", "slug": "ashby", "name": "Ashby", "everyMinutes": 720 }
+  ],
+  "expireAfterDays": 21
+}

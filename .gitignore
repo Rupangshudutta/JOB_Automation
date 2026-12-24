@@ -1,1 +1,3 @@
-/.sf
+.sf/
+graphify-out/
+.DS_Store
