@@ -16,7 +16,7 @@ Looking for the public website where anyone uploads a resume and gets matching j
 - Node.js 22.9 or newer
 - Docker (for PostgreSQL 16 with pgvector)
 - Microsoft Edge, only for form filling
-- Your resume at `Nana/cv/Resume.pdf`. The `cv/` folder is ignored by git so your contact details are never committed. (A copy of the resume currently sits at the repo root as `Resume.pdf`; keep the repo private while it is there, or delete it from the repo.)
+- Your resume at `Nana/cv/Resume.pdf`. The `cv/` folder is ignored by git. (A copy also sits at the repo root as `Resume.pdf`.)
 
 All commands below run from the `Nana/` folder.
 

@@ -3,6 +3,7 @@
 A login-free website: upload a resume, tick India / International and Remote / Hybrid / Office, and get ranked, explained jobs from sources whose terms allow it. The resume stays in the browser. AI is optional and uses the visitor's own API key or local LLM, called from their browser.
 
 - System overview, diagrams, checkbox rule and scoring: [../README.md](../README.md)
+- Run it on your laptop, including how to fill the empty job list: [../README.md#run-it-on-your-laptop](../README.md#run-it-on-your-laptop)
 - Interactive guide (runs the real matching code): `src/web/guide.html`, served at `/guide.html`
 
 ## Contents
@@ -55,7 +56,7 @@ In the Worker: **Settings** > **Variables and Secrets** > **Add**, type **Secret
 
 | Name | What it does |
 |---|---|
-| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna jobs for India and 15 other countries. Free sign-up at developer.adzuna.com |
+| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna jobs for the 7 countries in `config/sources.json`, India included (Adzuna offers 16). The main source of Indian office and hybrid jobs. Free sign-up at developer.adzuna.com |
 | `HIMALAYAS_API_KEY` | Higher Himalayas limits (60 requests a minute, 10,000 a day) |
 | `ADMIN_TOKEN` | Turns on `POST /api/admin/ingest` to fill the index faster on day one |
 | `TURNSTILE_SECRET_KEY` | Bot check on search. Also put the public site key in `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc` |
@@ -177,7 +178,7 @@ The schemas are written once with Zod in `src/core/types.ts`; the API validates 
 
 ## Data model
 
-`migrations/0001_init.sql`:
+`migrations/0001_init.sql`, which the Worker also applies itself on first use (`src/worker/schema.ts`; a test keeps the two identical):
 
 | Table | Holds |
 |---|---|
@@ -203,6 +204,7 @@ Nothing about visitors is stored.
 | `src/worker/index.ts` | Routes, rate limit, Turnstile, admin auth, cron entry |
 | `src/worker/search.ts` | Scope rule as SQL, FTS query, ranking |
 | `src/worker/ingest.ts`, `units.ts`, `db.ts` | Scheduled ingest and all SQL |
+| `src/worker/schema.ts` | Creates the tables on a new database; safe to repeat |
 | `src/web/main.ts` | The page (plain TypeScript; untrusted text only via `textContent`) |
 | `src/web/llm.ts`, `ai.ts` | OpenAI-compatible client, profile extraction, re-rank |
 | `src/web/extract.ts` | PDF, DOCX and TXT to text in the browser |
@@ -227,7 +229,7 @@ Adzuna's free request allowance is set per account and was not visible without a
 ## Testing
 
 ```bash
-npm test          # vitest
+npm test          # vitest, 71 tests
 npm run typecheck # Worker and web configs
 ```
 
@@ -237,6 +239,7 @@ npm run typecheck # Worker and web configs
 | `test/core.test.ts` | Skills, text helpers, profile extraction, scoring, the checkbox rule |
 | `test/sources.test.ts` | Each adapter against recorded responses (Nana's fixtures, plus a hand-written Adzuna one) |
 | `test/worker.test.ts` | Ingest and every API route on a real local D1 with the real migration; the SQL scope rule returns exactly what `core/scope.ts` does for 32 box combinations |
+| `test/schema.test.ts` | An empty database gets its tables on the first API call, and running the schema again is safe |
 | `test/web/*.test.ts` | The page and the guide in happy-dom: profile drafting, request body, safe rendering of hostile job text |
 
 Not covered by automated tests: real network calls to the job sources (they run only after deploy), real PDF and DOCX parsing in a browser, and real LLM providers.

@@ -1,15 +1,79 @@
 # JOB_Automation
 
-Two job-search tools that share one set of ideas: never invent a fact, credit every source, and keep the person in charge.
+**Job Finder** is a website that finds jobs from a resume. Upload a PDF, DOCX or TXT file, choose where and how you want to work, and get a ranked list that says why each job matched. No login, and the resume file never leaves your browser.
+
+The repo also holds **Nana**, the earlier personal assistant that runs on one laptop.
 
 | Folder | What it is | Who it is for | Runs on |
 |---|---|---|---|
-| [`finder/`](finder/README.md) | **Job Finder**: a public website. Upload a resume, tick India / International and Remote / Hybrid / Office, get ranked, explained matches. Optional AI with your own API key or your own local LLM. | Anyone | Cloudflare Workers + D1 |
-| [`Nana/`](Nana/README.md) | **Nana**: a personal, local-first assistant. Finds, scores and tracks jobs, tailors the resume truthfully, fills ATS forms (never submits), drafts HR emails. | One person, on their laptop | Python + NestJS + Angular + PostgreSQL |
+| [`finder/`](finder/README.md) | **Job Finder**, the public website | Anyone | Cloudflare Workers + D1 |
+| [`Nana/`](Nana/README.md) | **Nana**: finds, scores and tracks jobs, tailors the resume truthfully, fills application forms (never submits), drafts HR emails | One person, on their laptop | Python + NestJS + Angular + PostgreSQL |
 
-An interactive guide to how Job Finder works (try the checkboxes, the location classifier and the score) lives at [`finder/src/web/guide.html`](finder/src/web/guide.html). Run `cd finder && npm install && npm run dev` and open `http://127.0.0.1:8787/guide.html`, or open `/guide.html` on the deployed site.
+**Status (Dec 24, 2026):** Job Finder is built, and its 71 tests and a Cloudflare dry run pass in CI. It has not been deployed yet, so live job sources, a real browser and a real Adzuna key are still untested.
 
-## Job Finder at a glance
+## Contents
+
+- [What Job Finder does](#what-job-finder-does)
+- [Run it on your laptop](#run-it-on-your-laptop)
+- [Deploy to Cloudflare](#deploy-to-cloudflare)
+- [How it is built](#how-it-is-built)
+- [One search, end to end](#one-search-end-to-end)
+- [The checkboxes](#the-checkboxes)
+- [How a job is scored](#how-a-job-is-scored)
+- [Using your own AI](#using-your-own-ai)
+- [Job sources](#job-sources)
+- [Repository layout](#repository-layout)
+- [Tests and CI](#tests-and-ci)
+- [Known limits](#known-limits)
+
+## What Job Finder does
+
+1. **Reads your resume** in the browser and drafts a profile: headline, roles, skills and years. You check and edit it before anything is sent.
+2. **Searches the way you choose:** by your profile (relevant jobs), by a job role name, or by a technical headline.
+3. **Looks only where you tick:** India, International, Remote / WFH, Hybrid, Office. You can also limit how recently a job was posted.
+4. **Ranks and explains:** each job shows its score, the skills that matched and the ones missing. **Apply** opens the original posting.
+5. **Uses AI only if you want it:** your own API key, or a model on your own computer (Ollama, LM Studio, llama.cpp). Everything works without AI.
+
+To see the matching rules in action, open the interactive guide at `/guide.html` on a running copy ([source](finder/src/web/guide.html)). It lets you try the checkboxes, the location rules and the score.
+
+## Run it on your laptop
+
+You need Node.js 22.9 or newer. No Cloudflare account is needed.
+
+```bash
+cd finder
+npm ci
+echo "ADMIN_TOKEN=local-only" > .dev.vars    # git ignores this file
+npm run dev
+```
+
+Open `http://127.0.0.1:8787` for the site and `http://127.0.0.1:8787/guide.html` for the guide. The local database and its tables create themselves.
+
+**The job list starts empty**, because scheduled runs do not fire on a laptop. Fill it from a second terminal (on Windows, use `curl.exe`):
+
+```bash
+curl -X POST -H "Authorization: Bearer local-only" http://127.0.0.1:8787/api/admin/ingest
+```
+
+Each call reads the next source that is due. Eight sources need no key, so eight calls read them all. `http://127.0.0.1:8787/api/sources` shows how each one went. To add Adzuna, put `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` in `.dev.vars` and restart.
+
+## Deploy to Cloudflare
+
+Connect this repo in Cloudflare under **Workers & Pages** > **Create** > **Import a repository**, with these settings:
+
+| Setting | Value |
+|---|---|
+| Project name | `job-finder` |
+| Root directory (Path) | `finder` |
+| Build command | leave empty |
+| Deploy command | `npx wrangler deploy` |
+| Production branch | `main` |
+
+There is no database to create and no migration to run: the first deploy creates the D1 database, and the Worker creates its own tables. After the build, `/api/health` on your new address should answer `{"ok":true,"jobs":0}`. A scheduled run every 5 minutes then starts filling the job list, and every later push to `main` deploys again.
+
+**Add the free Adzuna key for Indian office and hybrid jobs.** Without it, India results come mostly from remote listings and the few company boards in `sources.json`. Keys, faster first fill, and fixes for common build errors are in [`finder/README.md`](finder/README.md#deploy-to-cloudflare).
+
+## How it is built
 
 ```mermaid
 flowchart TB
@@ -78,7 +142,7 @@ sequenceDiagram
         B->>L: re-rank and explain top 30
         L-->>B: fit scores and reasons
     end
-    B-->>U: results; Apply opens the original posting
+    B-->>U: results, where Apply opens the original posting
 ```
 
 ## The checkboxes
@@ -100,7 +164,7 @@ A job shows when it fits a ticked Where box **and** a ticked How box. Ticking no
 |---|---|
 | Skills | Share of the job's skill weight you have (core skills weigh 2, generic ones like SQL 0.5). Covering a short list fully beats covering a long one by half. |
 | Title | Word overlap between the job title and your wanted roles, after synonyms (Sr. SFDC Dev = Salesforce Developer). |
-| Seniority | 1 when the job asks for at most your years, 0.5 within two more, 0.7 when it does not say. Jobs asking for more than two years beyond yours are hidden. |
+| Seniority | 1 when the job asks for at most your years, 0.5 within two more, 0.7 when it does not say. Capped at 0.3 for a senior title when you are junior, and at 0.4 for a junior title when you are senior. Jobs asking for more than two years beyond yours are hidden. |
 | Recency | 1 within 3 days, 0.8 within 7, 0.5 within 30, 0.2 older, 0.4 when undated. |
 
 With an LLM connected, the browser can re-rank the top 30 and add reasons. Jobs the model skips, or a model that fails, fall back to this score.
@@ -133,11 +197,13 @@ Local setup in short: Ollama needs `OLLAMA_ORIGINS` set to the site's exact orig
 | Source | Covers | Rule we follow | In Job Finder |
 |---|---|---|---|
 | Greenhouse, Lever, Ashby boards | Company careers pages, India and abroad | Public JSON published for embedding | Yes |
-| [Adzuna](https://developer.adzuna.com/docs/terms_of_service) | India + 15 more countries | Free display with an Adzuna label (at least 116 × 23 px) linking back, excerpts only, no login wall | Yes, with a key |
+| [Adzuna](https://developer.adzuna.com/docs/terms_of_service) | India and 15 more countries; `sources.json` starts with 7: India, UK, US, Singapore, Germany, Canada, Australia | Free display with an Adzuna label (at least 116 × 23 px) linking back, excerpts only, no login wall | Yes, with a key |
 | [Himalayas](https://himalayas.app/api.md) | Remote, filtered by country | Show only on our own site, credit it, use its `applicationLink`, call it server-side | Yes |
 | [Remote OK](https://www.remoteok.com/legal) | Remote | Link back | Yes |
 | [We Work Remotely](https://weworkremotely.com/api-terms-and-guidelines), [Remotive](https://github.com/remotive-com/remote-jobs-api) | Remote | Terms forbid a public job search site | No (Nana only) |
 | LinkedIn, Naukri, Indeed | Everything | Terms forbid scraping | Never scraped; results offer a LinkedIn search link the visitor opens |
+
+Which feeds, searches and companies are read is set in [`finder/config/sources.json`](finder/config/sources.json). Each shipped entry is one small unit of work, about 40 in all.
 
 Terms were checked on Dec 23, 2026 and change over time; recheck before launch.
 
@@ -149,21 +215,27 @@ finder/                 Job Finder (TypeScript, Cloudflare)
   src/sources/          one adapter per job source + normalization
   src/worker/           API routes, D1 access, search, scheduled ingest
   src/web/              the page, the interactive guide, LLM client, resume extraction
-  migrations/           D1 schema
+  migrations/           D1 schema (the Worker applies the same SQL itself on first use)
   config/sources.json   which sources and companies ingest reads
-  test/                 vitest: core, sources, Worker on a real local D1, page and guide in happy-dom
+  test/                 vitest: core, sources, schema, Worker on a real local D1, page and guide in happy-dom
 Nana/                   the personal assistant (see Nana/README.md)
 .github/workflows/      CI for both projects
 ```
 
-## Development
+## Tests and CI
 
 ```bash
 cd finder
-npm install
-npm run dev                   # builds the page and runs the Worker at http://127.0.0.1:8787 (tables are created on first use)
-npm test                      # 67 tests: core, sources, Worker + D1, page, guide
+npm test             # 71 tests: core rules, sources, Worker on a real local D1, schema, page, guide
 npm run typecheck
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the Finder checks plus Nana's Python, Node and Angular suites on every pull request. Cloudflare deploys `finder/` on every push to `main` once the repo is connected to Workers Builds; see [Deploy to Cloudflare](finder/README.md#deploy-to-cloudflare).
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a Cloudflare dry run and Nana's Python, Node and Angular tests, on every pull request. CI never deploys; Cloudflare does that itself from `main`.
+
+## Known limits
+
+- The skills dictionary covers tech roles, so other professions get weaker matches.
+- Results come only from the job list the site has already collected, so a rare role can come back empty.
+- There are no accounts or saved searches. Adzuna's free licence does not cover listings behind a login.
+- Local AI is untested in Firefox and Safari.
+- On Cloudflare's free plan, a large feed can go over the 10 ms CPU limit. See [Limits and costs](finder/README.md#limits-and-costs).
