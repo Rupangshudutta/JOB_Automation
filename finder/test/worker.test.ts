@@ -121,6 +121,7 @@ describe("API", () => {
     expect(top.matchedSkills).toContain("Salesforce");
     expect(top.job.sourceCredit.label).toBeTruthy();
     expect(top.scopeReason).toBeTruthy();
+    expect(data.matches.some((match) => match.job.excerpt.length > 100)).toBe(true);
     expect(data.sources.length).toBeGreaterThan(5);
     expect(data.sources.find((source) => source.unit === "adzuna:in:software developer")).toMatchObject({ status: "skipped", lastError: "API key not set" });
   });

@@ -15,6 +15,14 @@ import { buildUnits } from "./units";
 
 const CANDIDATE_LIMIT = 300;
 const DAY_MS = 86_400_000;
+/**
+ * What scoring and the result list need. The description is cut to a little more than the
+ * 280-character excerpt: loading 300 full descriptions (up to 6,000 characters each) on every
+ * search would spend most of the Workers Free plan's 10 ms of CPU on data nobody sees.
+ */
+const RESULT_COLUMNS = `j.id, j.source, j.url, j.apply_url, j.title, j.company, j.location, j.work_mode, j.work_mode_inferred,
+  j.countries, j.remote_scope, j.in_india, j.international, j.skills, j.experience_min, j.posted_at,
+  substr(j.description, 1, 600) AS description, j.credit_label, j.credit_url`;
 
 /** The checkbox rule as SQL. Keep in step with core/scope.ts (a test checks they agree). */
 export function scopeSql(request: Pick<SearchRequest, "where" | "how" | "includeUnclear">): { sql: string; params: (string | number)[] } {
@@ -66,7 +74,7 @@ export async function searchJobs(env: Env, request: SearchRequest, now: number):
   if (fts) {
     const { results } = await db
       .prepare(
-        `SELECT j.* FROM jobs_fts JOIN jobs j ON j.rowid = jobs_fts.rowid
+        `SELECT ${RESULT_COLUMNS} FROM jobs_fts JOIN jobs j ON j.rowid = jobs_fts.rowid
          WHERE jobs_fts MATCH ? AND ${scope.sql}${recency}
          ORDER BY bm25(jobs_fts) LIMIT ${CANDIDATE_LIMIT}`,
       )
@@ -77,7 +85,7 @@ export async function searchJobs(env: Env, request: SearchRequest, now: number):
   if (rows.length === 0) {
     // Nothing matched the words: fall back to the newest jobs in scope, ranked by the same score.
     const { results } = await db
-      .prepare(`SELECT j.* FROM jobs j WHERE ${scope.sql}${recency} ORDER BY j.posted_at DESC LIMIT ${CANDIDATE_LIMIT}`)
+      .prepare(`SELECT ${RESULT_COLUMNS} FROM jobs j WHERE ${scope.sql}${recency} ORDER BY j.posted_at DESC LIMIT ${CANDIDATE_LIMIT}`)
       .bind(...scope.params, ...recencyParams)
       .all<JobRow>();
     rows = results;
