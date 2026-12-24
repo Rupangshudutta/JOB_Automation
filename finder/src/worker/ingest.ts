@@ -11,6 +11,7 @@ import type { FetchLike } from "../sources/http";
 import { SourceError } from "../sources/types";
 import { addRowsWritten, ensureUnits, expireJobs, recordUnitRun, rowsWrittenToday, upsertJobs, type UpsertStats } from "./db";
 import type { Env } from "./env";
+import { ensureSchema } from "./schema";
 import { buildUnits, SOURCES, type Unit } from "./units";
 
 const MINUTE = 60_000;
@@ -75,6 +76,7 @@ export async function runUnit(env: Env, unit: Unit, fetcher: FetchLike, now: num
 }
 
 export async function runNextUnit(env: Env, fetcher: FetchLike, now: number, onlyUnit?: string): Promise<IngestReport> {
+  await ensureSchema(env.DB);
   const units = buildUnits();
   await addRowsWritten(env.DB, now, await ensureUnits(env.DB, units.map((unit) => unit.id)));
   // Units missing their secrets never take a cron tick; /api/sources shows them as skipped.

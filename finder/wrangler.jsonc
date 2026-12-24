@@ -6,6 +6,9 @@
   "upload_source_maps": true,
   "observability": { "enabled": true },
 
+  // `wrangler deploy` builds the browser app first, so a deploy never ships without it.
+  "build": { "command": "npm run build:web" },
+
   // The browser app, built by `npm run build:web` into dist/web. /api/* goes to the Worker first.
   "assets": {
     "directory": "./dist/web",
@@ -14,12 +17,13 @@
     "run_worker_first": ["/api/*"]
   },
 
-  // Create it once with: npx wrangler d1 create job-finder   (then paste the id it prints here)
+  // No database_id on purpose: on the first `wrangler deploy` (also from GitHub via Workers Builds),
+  // Wrangler creates the D1 database and links it to this Worker. The Worker then creates its own
+  // tables (src/worker/schema.ts). To use a database you made yourself, add its "database_id" here.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "job-finder",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
       "migrations_dir": "migrations"
     }
   ],

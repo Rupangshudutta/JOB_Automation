@@ -7,6 +7,7 @@ import { SearchRequestSchema } from "../core/types";
 import { getJob } from "./db";
 import type { Env } from "./env";
 import { runNextUnit } from "./ingest";
+import { ensureSchema } from "./schema";
 import { searchJobs, sourceStatuses } from "./search";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -59,6 +60,8 @@ async function turnstileOk(env: Env, request: Request): Promise<boolean> {
 export async function handleApi(request: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
+  // Creates the tables on a brand-new database (first request after a deploy from GitHub).
+  await ensureSchema(env.DB);
 
   if (path === "/api/health" && request.method === "GET") {
     const row = await env.DB.prepare("SELECT COUNT(*) AS jobs FROM jobs").first<{ jobs: number }>();

@@ -12,6 +12,7 @@ import type { CandidateProfile, SearchResponse } from "../src/core/types";
 import type { Env } from "../src/worker/env";
 import { handleApi } from "../src/worker/index";
 import { runNextUnit } from "../src/worker/ingest";
+import { splitStatements } from "../src/worker/schema";
 import { scopeSql } from "../src/worker/search";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -20,22 +21,6 @@ const NOW = Date.UTC(2026, 11, 24, 12);
 
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
 let env: Env;
-
-/** Splits the migration into statements, keeping CREATE TRIGGER ... END; blocks whole. */
-function statements(sql: string): string[] {
-  const out: string[] = [];
-  let current = "";
-  for (const line of sql.split("\n")) {
-    if (line.trim().startsWith("--") || !line.trim()) continue;
-    current += `${line}\n`;
-    const inTrigger = /CREATE TRIGGER/i.test(current);
-    if ((inTrigger && /END;\s*$/.test(line)) || (!inTrigger && /;\s*$/.test(line))) {
-      out.push(current.trim());
-      current = "";
-    }
-  }
-  return out;
-}
 
 const fixtureFetch = async (input: string): Promise<Response> => {
   const url = new URL(input);
@@ -55,7 +40,7 @@ beforeAll(async () => {
   mkdirSync(`${ROOT}dist/web`, { recursive: true });
   proxy = await getPlatformProxy<Env>({ configPath: `${ROOT}wrangler.jsonc`, persist: false });
   env = { ...proxy.env, SEARCH_LIMITER: undefined, ADMIN_TOKEN: "test-token" } as Env;
-  for (const statement of statements(readFileSync(`${ROOT}migrations/0001_init.sql`, "utf8"))) {
+  for (const statement of splitStatements(readFileSync(`${ROOT}migrations/0001_init.sql`, "utf8"))) {
     await env.DB.prepare(statement).run();
   }
 });

@@ -1,8 +1,10 @@
 -- Job Finder index on Cloudflare D1 (SQLite).
 -- Facts about each job are stored once. Nothing here depends on who is searching:
 -- fit is computed per search, in the Worker, from the visitor's profile.
+-- Every statement is idempotent (IF NOT EXISTS): the Worker also applies this schema itself on first use
+-- (src/worker/schema.ts), so a Git-connected deploy works without a migration step.
 
-CREATE TABLE jobs (
+CREATE TABLE IF NOT EXISTS jobs (
   id                 TEXT PRIMARY KEY,          -- first 32 hex chars of sha256(canonical url)
   source             TEXT NOT NULL,             -- greenhouse, lever, ashby, himalayas, remoteok, adzuna
   url                TEXT NOT NULL,
@@ -27,29 +29,29 @@ CREATE TABLE jobs (
   first_seen_at      INTEGER NOT NULL,
   last_seen_at       INTEGER NOT NULL
 );
-CREATE INDEX jobs_scope_idx ON jobs (work_mode, in_india, international, posted_at DESC);
-CREATE INDEX jobs_unit_seen_idx ON jobs (unit, last_seen_at);
+CREATE INDEX IF NOT EXISTS jobs_scope_idx ON jobs (work_mode, in_india, international, posted_at DESC);
+CREATE INDEX IF NOT EXISTS jobs_unit_seen_idx ON jobs (unit, last_seen_at);
 
 -- Full-text index on what matters for relevance: title, company and skill slugs.
 -- Kept in step by the triggers below (external-content FTS5 table).
-CREATE VIRTUAL TABLE jobs_fts USING fts5(
+CREATE VIRTUAL TABLE IF NOT EXISTS jobs_fts USING fts5(
   title, company, skills,
   content = 'jobs', content_rowid = 'rowid',
   tokenize = 'unicode61 remove_diacritics 2'
 );
-CREATE TRIGGER jobs_ai AFTER INSERT ON jobs BEGIN
+CREATE TRIGGER IF NOT EXISTS jobs_ai AFTER INSERT ON jobs BEGIN
   INSERT INTO jobs_fts (rowid, title, company, skills) VALUES (new.rowid, new.title, new.company, new.skills);
 END;
-CREATE TRIGGER jobs_ad AFTER DELETE ON jobs BEGIN
+CREATE TRIGGER IF NOT EXISTS jobs_ad AFTER DELETE ON jobs BEGIN
   INSERT INTO jobs_fts (jobs_fts, rowid, title, company, skills) VALUES ('delete', old.rowid, old.title, old.company, old.skills);
 END;
-CREATE TRIGGER jobs_au AFTER UPDATE OF title, company, skills ON jobs BEGIN
+CREATE TRIGGER IF NOT EXISTS jobs_au AFTER UPDATE OF title, company, skills ON jobs BEGIN
   INSERT INTO jobs_fts (jobs_fts, rowid, title, company, skills) VALUES ('delete', old.rowid, old.title, old.company, old.skills);
   INSERT INTO jobs_fts (rowid, title, company, skills) VALUES (new.rowid, new.title, new.company, new.skills);
 END;
 
 -- One row per ingest unit (a feed, a search, one company board).
-CREATE TABLE source_state (
+CREATE TABLE IF NOT EXISTS source_state (
   unit         TEXT PRIMARY KEY,
   status       TEXT NOT NULL DEFAULT 'never'
                CHECK (status IN ('ok', 'empty', 'blocked', 'error', 'gone', 'skipped', 'never')),
@@ -60,7 +62,7 @@ CREATE TABLE source_state (
 );
 
 -- D1 rows written per UTC day, so ingest stops before the Free plan's daily write limit.
-CREATE TABLE usage_daily (
+CREATE TABLE IF NOT EXISTS usage_daily (
   day          TEXT PRIMARY KEY,                -- YYYY-MM-DD (UTC)
   rows_written INTEGER NOT NULL DEFAULT 0
 );

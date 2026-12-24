@@ -8,14 +8,14 @@
     "node": ">=22.9"
   },
   "scripts": {
-    "dev": "npm run build:web && wrangler dev",
+    "dev": "wrangler dev",
     "build:web": "vite build",
-    "build": "npm run typecheck && npm run build:web && wrangler deploy --dry-run --outdir dist/worker",
+    "build": "npm run typecheck && wrangler deploy --dry-run --outdir dist/worker",
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
     "test": "vitest run",
     "db:migrate:local": "wrangler d1 migrations apply job-finder --local",
     "db:migrate:remote": "wrangler d1 migrations apply job-finder --remote",
-    "deploy": "npm run build:web && wrangler deploy",
+    "deploy": "wrangler deploy",
     "dev:web": "vite"
   },
   "dependencies": {

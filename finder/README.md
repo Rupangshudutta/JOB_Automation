@@ -19,44 +19,79 @@ A login-free website: upload a resume, tick India / International and Remote / H
 
 ## Deploy to Cloudflare
 
-Nothing here deploys by itself; these are the steps to run once.
+The repo is ready for Cloudflare's GitHub connection (Workers Builds): every push to `main` builds and deploys `finder/`. Nothing else in the repo is deployed.
 
-1. **Install and sign in**
-   ```bash
-   cd finder
-   npm ci
-   npx wrangler login
-   ```
-2. **Create the database** and paste the `database_id` it prints into `wrangler.jsonc` (replace `REPLACE_WITH_YOUR_D1_DATABASE_ID`).
-   ```bash
-   npx wrangler d1 create job-finder
-   ```
-3. **Create the tables**
-   ```bash
-   npm run db:migrate:remote
-   ```
-4. **Add secrets** (each is optional; a source without its key is skipped and shown as "API key not set"):
-   ```bash
-   npx wrangler secret put ADZUNA_APP_ID        # from developer.adzuna.com (India + 15 countries)
-   npx wrangler secret put ADZUNA_APP_KEY
-   npx wrangler secret put HIMALAYAS_API_KEY    # optional: raises Himalayas limits to 60/min, 10,000/day
-   npx wrangler secret put ADMIN_TOKEN          # optional: enables POST /api/admin/ingest
-   npx wrangler secret put TURNSTILE_SECRET_KEY # optional: bot check on search
-   ```
-   For Turnstile, also put the site key in `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc` (it is public).
-5. **Check the build, then deploy**
-   ```bash
-   npm run build            # typecheck + web build + Worker bundle (dry run)
-   npm run deploy
-   ```
-6. **Fill the index faster on day one** (optional; otherwise the cron fills it over a few hours):
-   ```bash
-   curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://<your-worker>.workers.dev/api/admin/ingest
-   ```
-   Each call runs the next due unit. `?unit=remoteok` runs a named one. `GET /api/sources` shows every unit's status.
-7. **Before you share the link:** read each source's terms again, check the Adzuna label against Adzuna's current logo rules, and add a privacy notice page.
+### What already happens by itself
 
-The `namespace_id` of the rate limiter (`4201`) must be unique in your Cloudflare account; change it if another Worker already uses it.
+| Step | Handled by |
+|---|---|
+| Install packages | Workers Builds runs `npm ci` in `finder/`, on Node 22 (`finder/.node-version`) |
+| Build the page | `wrangler deploy` runs `npm run build:web` first (`build.command` in `wrangler.jsonc`) |
+| Create the D1 database | `wrangler.jsonc` has no `database_id`, so the first deploy creates `job-finder` and links it |
+| Create the tables | The Worker creates them on its first request or cron run (`src/worker/schema.ts`); safe to repeat |
+| Start filling jobs | The cron trigger runs every 5 minutes; sources without a key are skipped, not failed |
+| Worker name | Workers Builds deploys under the name of the Worker you connect, even if it is not `job-finder` |
+
+### Connect the repo (once)
+
+1. Cloudflare dashboard: **Workers & Pages** > **Create** > **Import a repository**, and pick `JOB_Automation`.
+2. Set these build settings (under **Advanced settings** if they are hidden):
+
+   | Setting | Value |
+   |---|---|
+   | Project name | `job-finder` |
+   | Root directory (Path) | `finder` |
+   | Build command | leave empty |
+   | Deploy command | `npx wrangler deploy` |
+   | Production branch | `main` |
+
+   The root directory is the one setting that matters: the repo root has no Worker, so a build there fails with "Missing entry-point".
+3. Save and deploy. The first build takes a few minutes. Open `https://job-finder.<your-subdomain>.workers.dev/api/health`; it should answer `{"ok":true,"jobs":0}`.
+4. Optional, after the first deploy: **Settings** > **Build** > **Build watch paths**, include `finder/*`, so changes to Nana do not redeploy the site. Turn off **Builds for non-production branches** for now; preview copies of the site would share the same database.
+
+### Add keys (all optional)
+
+In the Worker: **Settings** > **Variables and Secrets** > **Add**, type **Secret**. A source without its key is skipped and `/api/sources` shows "API key not set".
+
+| Name | What it does |
+|---|---|
+| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna jobs for India and 15 other countries. Free sign-up at developer.adzuna.com |
+| `HIMALAYAS_API_KEY` | Higher Himalayas limits (60 requests a minute, 10,000 a day) |
+| `ADMIN_TOKEN` | Turns on `POST /api/admin/ingest` to fill the index faster on day one |
+| `TURNSTILE_SECRET_KEY` | Bot check on search. Also put the public site key in `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc` |
+
+A secret added there is live right away and never goes in the repo. The values in `vars` (`DAILY_WRITE_BUDGET`, `TURNSTILE_SITE_KEY`) come from `wrangler.jsonc` on every deploy, so change them in the file, not in the dashboard.
+
+To fill the index faster than the cron does (each call runs the next due source):
+
+```bash
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://job-finder.<your-subdomain>.workers.dev/api/admin/ingest
+```
+
+`GET /api/sources` shows each source's status.
+
+### Deploy from your laptop instead
+
+```bash
+cd finder
+npm ci
+npx wrangler login
+npm run deploy        # builds the page, creates the database on first deploy, deploys
+npx wrangler secret put ADZUNA_APP_ID   # and the other keys above
+```
+
+### If a build fails
+
+| Message in the build log | Fix |
+|---|---|
+| `Missing entry-point` | Root directory is not `finder` |
+| `The name in your Wrangler configuration file ... must match` | Rename the connected Worker to `job-finder`, or change `name` in `wrangler.jsonc` |
+| A `namespace_id` error on `SEARCH_LIMITER` | Another Worker in your account uses `4201`; change it in `wrangler.jsonc` |
+| `npm ci` fails on peer dependencies | `finder/.npmrc` must be in the repo (it sets `legacy-peer-deps`) |
+
+### Before you share the link
+
+Read each source's terms again, check the Adzuna label against Adzuna's current logo rules, and add a privacy notice page.
 
 ## Use your own AI
 

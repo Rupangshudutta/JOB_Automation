@@ -161,10 +161,9 @@ Nana/                   the personal assistant (see Nana/README.md)
 ```bash
 cd finder
 npm install
-npm run db:migrate:local      # create the local D1 schema
-npm run dev                   # builds the page and runs the Worker at http://127.0.0.1:8787
+npm run dev                   # builds the page and runs the Worker at http://127.0.0.1:8787 (tables are created on first use)
 npm test                      # 67 tests: core, sources, Worker + D1, page, guide
 npm run typecheck
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the Finder checks plus Nana's Python, Node and Angular suites on every pull request. Deployment is manual; see [`finder/README.md`](finder/README.md#deploy-to-cloudflare).
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the Finder checks plus Nana's Python, Node and Angular suites on every pull request. Cloudflare deploys `finder/` on every push to `main` once the repo is connected to Workers Builds; see [Deploy to Cloudflare](finder/README.md#deploy-to-cloudflare).

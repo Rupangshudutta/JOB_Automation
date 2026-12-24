@@ -1,5 +1,5 @@
 # Runs every test suite in the repo on each pull request and push to main.
-# Nothing here deploys: Cloudflare deployment is a manual step (see finder/README.md).
+# Nothing here deploys. Cloudflare deploys finder/ itself through Workers Builds (see finder/README.md).
 name: CI
 
 on:
@@ -27,9 +27,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build:web
-      - name: Bundle the Worker without deploying
-        run: npx wrangler deploy --dry-run --outdir dist/worker
+      - name: Build the page and bundle the Worker, exactly as Cloudflare will, without deploying
+        run: rm -rf dist && npx wrangler deploy --dry-run --outdir dist/worker
 
   nana-agents:
     name: Nana Python agents
