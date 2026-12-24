@@ -1,12 +1,24 @@
 # Nana
 
-A local-first job search assistant: it finds jobs that match your resume, lets you review and approve them, tailors the resume truthfully, assists with applications, drafts HR emails, and prepares you for interviews.
+A local-first, single-user job search assistant: it finds jobs that match your resume, lets you review and approve them, tailors the resume truthfully, fills application forms for you to submit, and drafts HR emails. Interview preparation is planned and not built yet.
 
-**Status:** Phase 0 built (2026-11-06). Nana finds real jobs from Himalayas, Remote OK, We Work Remotely, Remotive and any company's Greenhouse, Lever or Ashby board. It filters them for India eligibility, seniority and required years, scores them against your skills, and serves a review screen (Angular) where you approve or reject them. LLM scoring is built but switched off until `uv run nana llm-check` passes against your model. 77 Python, 24 Node and 13 Angular tests pass, most of them against a real PostgreSQL.
+Looking for the public website where anyone uploads a resume and gets matching jobs? That is [Job Finder](../finder/README.md), a separate Cloudflare app in this repo. The [repo README](../README.md) explains how the two relate.
+
+**Status:** Phase 0 built (2026-11-06). Nana finds real jobs from Himalayas, Remote OK, We Work Remotely, Remotive and any company's Greenhouse, Lever or Ashby board. It filters them for India eligibility, seniority and required years, scores them against your skills, and serves a review screen (Angular) where you approve or reject them. Phases 2 to 4 (tailoring, form filling, HR outreach) were built on 2026-11-09 and are described below. LLM scoring is built but switched off until `uv run nana llm-check` passes against your model. The repo defines 108 Python, 33 Node and 23 Angular tests, most of them against a real PostgreSQL; the GitHub workflow in `.github/workflows/ci.yml` runs them on every pull request.
 
 - Run it and learn the code: [docs/PHASE0_WALKTHROUGH.md](docs/PHASE0_WALKTHROUGH.md)
 - The full design, and why: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md)
 - What we reused from job_search_agent: [docs/REVIEW_job_search_agent.md](docs/REVIEW_job_search_agent.md)
+
+## Prerequisites
+
+- Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
+- Node.js 22.9 or newer
+- Docker (for PostgreSQL 16 with pgvector)
+- Microsoft Edge, only for form filling
+- Your resume at `Nana/cv/Resume.pdf`. The `cv/` folder is ignored by git so your contact details are never committed. (A copy of the resume currently sits at the repo root as `Resume.pdf`; keep the repo private while it is there, or delete it from the repo.)
+
+All commands below run from the `Nana/` folder.
 
 ## Quick start
 
@@ -41,20 +53,24 @@ curl "http://127.0.0.1:3000/api/jobs?limit=20"                # or: uv run nana 
 
 | Folder | What lives there |
 |---|---|
-| `agents/` | Python worker (uv): queue, job finders (`scouts/`), filters and scoring (`pipeline/`), LLM client (`llm/`), CLI (`uv run nana --help`) |
+| `agents/` | Python worker (uv): task queue and worker loop (`harness/`), job finders (`scouts/`), filters and scoring (`pipeline/`), LLM client (`llm/`), truthful resume tailoring (`tailoring/`), form filling (`apply/`), HR email drafts (`outreach/`), CLI (`uv run nana --help`) |
 | `apps/web/` | Angular 22 review screen: approve or reject jobs, filter by score and posting time, see why a job scored as it did |
-| `apps/api/` | Node.js API (NestJS 12, TypeScript): migrations, scheduler, review list, approve and reject |
+| `apps/api/` | Node.js API (NestJS 12, TypeScript): migrations (`scripts/migrate.mjs`), scheduler, review list, approve and reject, resume, apply and outreach endpoints |
 | `config/` | Your search profile (skills, weights, filters) and the facts-only profile summary the LLM reads |
 | `contracts/` | `task-types.json`, the list of task types both languages agree on |
 | `db/migrations/` | SQL schema, applied by `npm run migrate` |
 | `infra/` | `docker-compose.yml` for PostgreSQL 16 |
+| `docs/` | System design, the Phase 0 walkthrough, and the review of job_search_agent |
+| `start-nana.bat`, `stop-nana.bat` | One-click start and stop on Windows |
 
-Stack: Node.js (NestJS) API, Angular UI, PostgreSQL (data + task queue), Python agents and harness, local OpenAI-compatible LLM at `http://127.0.0.1:8080/v1`.
+Stack: Node.js (NestJS) API, Angular UI, PostgreSQL (data + task queue), Python agents and harness, any OpenAI-compatible LLM: a local server (llama.cpp, LM Studio, Ollama, vLLM) at `NANA_LLM_BASE_URL`, default `http://127.0.0.1:8080/v1`, or a cloud provider with `NANA_LLM_API_KEY` set in `.env`.
+
+Job sources today: Himalayas, Remote OK, We Work Remotely, Remotive and Greenhouse, Lever and Ashby company boards. Nana is for your own use; some of these feeds forbid republishing in a public site, which is why Job Finder uses a different set.
 
 ## Ground rules
 
-- Naukri: alert emails only. Nana never opens, reads or fills anything on naukri.com.
-- LinkedIn: alert emails plus logged-out Playwright public search. Nana never applies on LinkedIn; you do, with answers Nana prepares.
+- Naukri: alert emails only (the Gmail alert reader is planned, not built). Nana never opens, reads or fills anything on naukri.com.
+- LinkedIn: alert emails plus logged-out public search are planned, not built. Nana never applies on LinkedIn; you do, with answers Nana prepares.
 - HR emails go only to an address the job posting itself lists. No scraping or searching for emails.
-- Each approval step has an autonomy level (manual, batch, auto with undo window, auto). By default Nana shortlists, tailors and answers known questions on its own, auto-submits only after 10 clean supervised runs per ATS, and sends HR emails as a one-tap daily batch.
+- Today every step waits for you: you approve each job and each tailored resume, Nana never clicks Submit, and Nana never sends email. Per-step autonomy levels with earned autonomy (auto-submit after 10 clean supervised runs per ATS) are designed in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) §2.6 but not built; there is no gate policy table yet.
 - The resume tailor can only reuse facts from the master resume; a code validator checks this.

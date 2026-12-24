@@ -1,0 +1,100 @@
+# Runs every test suite in the repo on each pull request and push to main.
+# Nothing here deploys: Cloudflare deployment is a manual step (see finder/README.md).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  finder:
+    name: Finder (Cloudflare Worker + web)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: finder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: finder/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:web
+      - name: Bundle the Worker without deploying
+        run: npx wrangler deploy --dry-run --outdir dist/worker
+
+  nana-agents:
+    name: Nana Python agents
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: nana
+          POSTGRES_PASSWORD: nana_ci_only
+          POSTGRES_DB: nana_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nana -d nana_test" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      NANA_TEST_DATABASE_URL: postgresql://nana:nana_ci_only@127.0.0.1:5432/nana_test
+    defaults:
+      run:
+        working-directory: Nana/agents
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+
+  nana-api:
+    name: Nana API (NestJS)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: nana
+          POSTGRES_PASSWORD: nana_ci_only
+          POSTGRES_DB: nana_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nana -d nana_test" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      NANA_TEST_DATABASE_URL: postgresql://nana:nana_ci_only@127.0.0.1:5432/nana_test
+    defaults:
+      run:
+        working-directory: Nana/apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Nana/apps/api/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  nana-web:
+    name: Nana review screen (Angular)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Nana/apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Nana/apps/web/package-lock.json
+      - run: npm ci
+      - run: npx ng test --watch=false

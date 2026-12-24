@@ -1,0 +1,33 @@
+{
+  "$comment": "Hand-written in the shape Adzuna's search API documents (results[], title, company.display_name, location.display_name and area, description excerpt, created, redirect_url). Not a recorded response: no key was available when this was written.",
+  "count": 3,
+  "results": [
+    {
+      "id": "4431000001",
+      "title": "<strong>Salesforce</strong> Developer",
+      "company": { "display_name": "Acme Cloud Pvt Ltd" },
+      "location": { "display_name": "Bengaluru, Karnataka", "area": ["India", "Karnataka", "Bengaluru"] },
+      "description": "We need a Salesforce Developer with 2+ years of experience in Apex, LWC and SOQL. Hybrid, 3 days in office...",
+      "created": "2026-12-20T10:00:00Z",
+      "redirect_url": "https://www.adzuna.in/land/ad/4431000001?se=abc&utm_source=api"
+    },
+    {
+      "id": "4431000002",
+      "title": "Frontend Engineer (Remote, India)",
+      "company": { "display_name": "Beta Labs" },
+      "location": { "display_name": "India", "area": ["India"] },
+      "description": "Work from home. React, TypeScript, Tailwind. 1-3 years experience.",
+      "created": "2026-12-22T08:30:00Z",
+      "redirect_url": "https://www.adzuna.in/land/ad/4431000002"
+    },
+    {
+      "id": "4431000003",
+      "title": "",
+      "company": { "display_name": "Nameless" },
+      "location": { "display_name": "Pune" },
+      "description": "A result with no title must be skipped, never invented.",
+      "created": "2026-12-22T08:30:00Z",
+      "redirect_url": "https://www.adzuna.in/land/ad/4431000003"
+    }
+  ]
+}

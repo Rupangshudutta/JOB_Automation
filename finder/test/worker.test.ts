@@ -1,0 +1,194 @@
+/**
+ * Worker API and ingest against a real local D1 (Miniflare via wrangler's
+ * getPlatformProxy), with the real migration applied. Network calls to job
+ * sources are replaced by recorded fixtures, so the test is offline and stable.
+ */
+import { mkdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getPlatformProxy } from "wrangler";
+import { matchesScope } from "../src/core/scope";
+import type { CandidateProfile, SearchResponse } from "../src/core/types";
+import type { Env } from "../src/worker/env";
+import { handleApi } from "../src/worker/index";
+import { runNextUnit } from "../src/worker/ingest";
+import { scopeSql } from "../src/worker/search";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const NANA_FIXTURES = `${ROOT}../Nana/agents/tests/fixtures/`;
+const NOW = Date.UTC(2026, 11, 24, 12);
+
+let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
+let env: Env;
+
+/** Splits the migration into statements, keeping CREATE TRIGGER ... END; blocks whole. */
+function statements(sql: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  for (const line of sql.split("\n")) {
+    if (line.trim().startsWith("--") || !line.trim()) continue;
+    current += `${line}\n`;
+    const inTrigger = /CREATE TRIGGER/i.test(current);
+    if ((inTrigger && /END;\s*$/.test(line)) || (!inTrigger && /;\s*$/.test(line))) {
+      out.push(current.trim());
+      current = "";
+    }
+  }
+  return out;
+}
+
+const fixtureFetch = async (input: string): Promise<Response> => {
+  const url = new URL(input);
+  const file =
+    url.hostname === "remoteok.com" ? "remoteok.json"
+    : url.hostname === "himalayas.app" ? "himalayas_search.json"
+    : url.hostname === "boards-api.greenhouse.io" ? "greenhouse.json"
+    : url.hostname === "api.lever.co" ? "lever.json"
+    : url.hostname === "api.ashbyhq.com" ? "ashby.json"
+    : null;
+  if (url.hostname === "api.adzuna.com") return new Response(readFileSync(`${ROOT}test/fixtures/adzuna.json`, "utf8"), { status: 200 });
+  if (!file) return new Response("not found", { status: 404 });
+  return new Response(readFileSync(NANA_FIXTURES + file, "utf8"), { status: 200 });
+};
+
+beforeAll(async () => {
+  mkdirSync(`${ROOT}dist/web`, { recursive: true });
+  proxy = await getPlatformProxy<Env>({ configPath: `${ROOT}wrangler.jsonc`, persist: false });
+  env = { ...proxy.env, SEARCH_LIMITER: undefined, ADMIN_TOKEN: "test-token" } as Env;
+  for (const statement of statements(readFileSync(`${ROOT}migrations/0001_init.sql`, "utf8"))) {
+    await env.DB.prepare(statement).run();
+  }
+});
+
+afterAll(async () => {
+  await proxy?.dispose();
+});
+
+const profile: CandidateProfile = {
+  headline: "Salesforce Developer",
+  targetRoles: ["Salesforce Developer"],
+  skills: [{ name: "Salesforce", evidence: "" }, { name: "Apex", evidence: "" }, { name: "LWC", evidence: "" }],
+  totalYears: 2,
+  seniority: "mid",
+  homeCountry: "IN",
+};
+
+async function search(body: unknown): Promise<{ status: number; data: SearchResponse & { error?: string } }> {
+  const response = await handleApi(
+    new Request("https://finder.test/api/search", { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+    env,
+    NOW,
+  );
+  return { status: response.status, data: (await response.json()) as SearchResponse & { error?: string } };
+}
+
+describe("ingest", () => {
+  it("runs every due unit once, then reports nothing due", async () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      const report = await runNextUnit(env, fixtureFetch, NOW);
+      if (report.unit === null) break;
+      expect(seen.has(report.unit)).toBe(false);
+      seen.add(report.unit);
+    }
+    expect(seen.has("remoteok")).toBe(true);
+    expect([...seen].some((unit) => unit.startsWith("adzuna:"))).toBe(false); // no Adzuna key in this test: never takes a tick
+    expect((await runNextUnit(env, fixtureFetch, NOW)).status).toBe("nothing due");
+
+    const sources = await env.DB.prepare("SELECT unit, status, last_error FROM source_state").all<{ unit: string; status: string; last_error: string | null }>();
+    const byUnit = new Map(sources.results.map((row) => [row.unit, row]));
+    expect(byUnit.get("remoteok")?.status).toBe("ok");
+    expect(byUnit.get("adzuna:in:software developer")).toMatchObject({ status: "never" });
+    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs").first<{ n: number }>();
+    expect(count!.n).toBeGreaterThan(10);
+  });
+
+  it("writes nothing for a feed that has not changed", async () => {
+    const before = await env.DB.prepare("SELECT rows_written FROM usage_daily").first<{ rows_written: number }>();
+    const report = await runNextUnit(env, fixtureFetch, NOW + 1000, "remoteok");
+    expect(report.stats).toMatchObject({ inserted: 0, updated: 0, unchanged: 3, rowsWritten: 0 });
+    const after = await env.DB.prepare("SELECT rows_written FROM usage_daily").first<{ rows_written: number }>();
+    expect(after!.rows_written - before!.rows_written).toBe(1); // only the source_state row
+  });
+
+  it("runs an Adzuna unit once its key is set and keeps the key out of stored URLs", async () => {
+    const keyed = { ...env, ADZUNA_APP_ID: "id", ADZUNA_APP_KEY: "secret-key" } as Env;
+    const report = await runNextUnit(keyed, fixtureFetch, NOW + 1500, "adzuna:in:software developer");
+    expect(report).toMatchObject({ status: "ok", stats: { inserted: 2 }, skipped: 1 });
+    const rows = await env.DB.prepare("SELECT url FROM jobs WHERE source = 'adzuna'").all<{ url: string }>();
+    expect(rows.results.length).toBe(2);
+    expect(rows.results.every((row) => !row.url.includes("secret-key"))).toBe(true);
+  });
+
+  it("records a blocked source without failing", async () => {
+    const blocked = async () => new Response("no", { status: 403 });
+    const report = await runNextUnit(env, blocked, NOW + 2000, "ats:greenhouse:vercel");
+    expect(report.status).toBe("blocked");
+  });
+});
+
+describe("API", () => {
+  it("returns ranked, explained matches for a profile", async () => {
+    const { status, data } = await search({ profile, mode: "auto" });
+    expect(status).toBe(200);
+    expect(data.matches.length).toBeGreaterThan(0);
+    const top = data.matches[0]!;
+    expect(top.matchedSkills).toContain("Salesforce");
+    expect(top.job.sourceCredit.label).toBeTruthy();
+    expect(top.scopeReason).toBeTruthy();
+    expect(data.sources.length).toBeGreaterThan(5);
+    expect(data.sources.find((source) => source.unit === "adzuna:in:software developer")).toMatchObject({ status: "skipped", lastError: "API key not set" });
+  });
+
+  it("applies the checkboxes exactly like core/scope.ts", async () => {
+    for (const where of [[], ["india"], ["international"], ["india", "international"]]) {
+      for (const how of [[], ["remote"], ["office"], ["hybrid", "office"]]) {
+        for (const includeUnclear of [false, true]) {
+          const choice = { where, how, includeUnclear } as Parameters<typeof scopeSql>[0];
+          const { sql, params } = scopeSql(choice);
+          const { results } = await env.DB.prepare(`SELECT work_mode, in_india, international FROM jobs j WHERE ${sql}`)
+            .bind(...params)
+            .all<{ work_mode: "remote" | "hybrid" | "office" | "unknown"; in_india: number; international: number }>();
+          const { results: all } = await env.DB.prepare("SELECT work_mode, in_india, international FROM jobs")
+            .all<{ work_mode: "remote" | "hybrid" | "office" | "unknown"; in_india: number; international: number }>();
+          const expected = all.filter((row) =>
+            matchesScope({ workMode: row.work_mode, inIndia: row.in_india === 1, international: row.international === 1 }, choice),
+          );
+          expect(results.length, JSON.stringify(choice)).toBe(expected.length);
+        }
+      }
+    }
+  });
+
+  it("India + Remote/WFH only returns remote jobs open to India", async () => {
+    const { data } = await search({ profile, mode: "auto", where: ["india"], how: ["remote"] });
+    expect(data.matches.every((match) => match.job.workMode === "remote" && match.job.inIndia)).toBe(true);
+  });
+
+  it("role mode searches by the typed role", async () => {
+    const { data } = await search({ profile: { ...profile, skills: [] }, mode: "role", text: "Engineer" });
+    expect(data.matches.length).toBeGreaterThan(0);
+  });
+
+  it("rejects bad input with a clear error", async () => {
+    expect((await search({ profile: { nope: true }, mode: "auto" })).status).toBe(400);
+    const bad = await handleApi(new Request("https://finder.test/api/search", { method: "POST", body: "{" }), env, NOW);
+    expect(bad.status).toBe(400);
+  });
+
+  it("protects the admin endpoint", async () => {
+    const noAuth = await handleApi(new Request("https://finder.test/api/admin/ingest", { method: "POST" }), env, NOW);
+    expect(noAuth.status).toBe(401);
+    const hidden = await handleApi(new Request("https://finder.test/api/admin/ingest", { method: "POST" }), { ...env, ADMIN_TOKEN: undefined }, NOW);
+    expect(hidden.status).toBe(404);
+  });
+
+  it("serves one job and the health check", async () => {
+    const id = (await env.DB.prepare("SELECT id FROM jobs LIMIT 1").first<{ id: string }>())!.id;
+    const job = await handleApi(new Request(`https://finder.test/api/jobs/${id}`), env, NOW);
+    expect(job.status).toBe(200);
+    const health = (await (await handleApi(new Request("https://finder.test/api/health"), env, NOW)).json()) as { ok: boolean; jobs: number };
+    expect(health.ok).toBe(true);
+    expect(health.jobs).toBeGreaterThan(0);
+  });
+});

@@ -1,0 +1,131 @@
+/**
+ * Deterministic, explainable match score. Free, instant, the same for every
+ * visitor, and it says why ("matched 7 of 9 skills"). An LLM can re-rank on top
+ * (in the browser), but the site never depends on one.
+ *
+ *   score = 100 x (0.50 skills + 0.25 title + 0.15 seniority + 0.10 recency)
+ */
+import { describePlace } from "./classify";
+import { skillBySlug, skillWeight, slugForSkillName } from "./skills";
+import { titleTokens } from "./text";
+import type { CandidateProfile, JobMatch, JobRecord, ScoreBreakdown, Seniority } from "./types";
+
+export const WEIGHTS = { skills: 0.5, title: 0.25, seniority: 0.15, recency: 0.1 } as const;
+const DAY_MS = 86_400_000;
+const SENIOR_TITLE = /\b(senior|sr\.?|lead|principal|staff|head|director|architect|manager)\b/i;
+const JUNIOR_TITLE = /\b(junior|jr\.?|intern|internship|graduate|trainee|entry[\s-]level|fresher|associate)\b/i;
+
+export function profileSkillSlugs(profile: CandidateProfile): Set<string> {
+  const slugs = new Set<string>();
+  for (const skill of profile.skills) {
+    const slug = slugForSkillName(skill.name);
+    if (slug) slugs.add(slug);
+  }
+  return slugs;
+}
+
+/** Share of the job's skill weight the candidate has. A JD asking for 3 skills you have beats one asking for 12. */
+export function skillCoverage(jobSkills: readonly string[], have: ReadonlySet<string>): number {
+  if (jobSkills.length === 0) return 0;
+  let total = 0;
+  let matched = 0;
+  for (const slug of jobSkills) {
+    const weight = skillWeight(slug);
+    total += weight;
+    if (have.has(slug)) matched += weight;
+  }
+  return total === 0 ? 0 : matched / total;
+}
+
+/** Best token overlap between the job title and any of the wanted role titles (0..1). */
+export function titleSimilarity(jobTitle: string, wanted: readonly string[]): number {
+  const jobTokens = new Set(titleTokens(jobTitle));
+  if (jobTokens.size === 0) return 0;
+  let best = 0;
+  for (const role of wanted) {
+    const roleTokens = titleTokens(role);
+    if (roleTokens.length === 0) continue;
+    const shared = roleTokens.filter((token) => jobTokens.has(token)).length;
+    best = Math.max(best, shared / roleTokens.length);
+  }
+  return best;
+}
+
+export function seniorityFit(job: Pick<JobRecord, "title" | "experienceMin">, years: number | null, seniority: Seniority | null): number {
+  let fit = 0.7;
+  if (job.experienceMin !== null && years !== null) {
+    if (job.experienceMin <= years) fit = 1;
+    else if (job.experienceMin <= years + 2) fit = 0.5;
+    else fit = 0;
+  }
+  const junior = seniority === "intern" || seniority === "junior";
+  if (junior && SENIOR_TITLE.test(job.title)) fit = Math.min(fit, 0.3);
+  if ((seniority === "senior" || seniority === "lead") && JUNIOR_TITLE.test(job.title)) fit = Math.min(fit, 0.4);
+  return fit;
+}
+
+export function recencyScore(postedAt: number | null, now: number): number {
+  if (postedAt === null) return 0.4;
+  const days = (now - postedAt) / DAY_MS;
+  if (days <= 3) return 1;
+  if (days <= 7) return 0.8;
+  if (days <= 30) return 0.5;
+  return 0.2;
+}
+
+/** Hard filter: a job asking for more than 2 years beyond the candidate's experience is not shown. */
+export function tooSenior(job: Pick<JobRecord, "experienceMin">, years: number | null): boolean {
+  return job.experienceMin !== null && years !== null && job.experienceMin > years + 2;
+}
+
+export function wantedRoles(profile: CandidateProfile, text?: string): string[] {
+  if (text && text.trim()) return [text.trim()];
+  return [...profile.targetRoles, ...(profile.headline ? [profile.headline] : [])];
+}
+
+export function excerpt(description: string, max = 280): string {
+  const flat = description.replace(/\s+/g, " ").trim();
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`;
+}
+
+export function scoreJob(
+  job: JobRecord,
+  profile: CandidateProfile,
+  have: ReadonlySet<string>,
+  roles: readonly string[],
+  now: number,
+): JobMatch {
+  const breakdown: ScoreBreakdown = {
+    skills: skillCoverage(job.skills, have),
+    title: titleSimilarity(job.title, roles),
+    seniority: seniorityFit(job, profile.totalYears, profile.seniority),
+    recency: recencyScore(job.postedAt, now),
+  };
+  const score = Math.round(
+    100 *
+      (WEIGHTS.skills * breakdown.skills +
+        WEIGHTS.title * breakdown.title +
+        WEIGHTS.seniority * breakdown.seniority +
+        WEIGHTS.recency * breakdown.recency),
+  );
+  const name = (slug: string) => skillBySlug(slug)?.name ?? slug;
+  const { description, ...rest } = job;
+  return {
+    job: { ...rest, excerpt: excerpt(description) },
+    score,
+    breakdown,
+    matchedSkills: job.skills.filter((slug) => have.has(slug)).map(name),
+    missingSkills: job.skills.filter((slug) => !have.has(slug)).map(name),
+    scopeReason: describePlace(job),
+  };
+}
+
+/** Scores, drops jobs that are clearly too senior, and sorts best first (newest first on ties). */
+export function rankJobs(jobs: readonly JobRecord[], profile: CandidateProfile, text: string | undefined, now: number): JobMatch[] {
+  const have = profileSkillSlugs(profile);
+  const roles = wantedRoles(profile, text);
+  return jobs
+    .filter((job) => !tooSenior(job, profile.totalYears))
+    .map((job) => scoreJob(job, profile, have, roles, now))
+    .sort((a, b) => b.score - a.score || (b.job.postedAt ?? 0) - (a.job.postedAt ?? 0));
+}

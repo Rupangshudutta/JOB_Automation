@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Job Finder: jobs that match your resume</title>
+    <meta name="description" content="Upload your resume and find matching jobs in India, remote and abroad. Your resume stays in your browser." />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap top-row">
+        <div>
+          <h1>Job Finder</h1>
+          <p class="tagline">Find jobs that match your resume. Your resume stays in this browser.</p>
+        </div>
+        <nav class="top-links">
+          <a href="./guide.html">How it works</a>
+          <button type="button" id="open-ai" class="ghost">AI settings: <span id="ai-label">off</span></button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="card" aria-labelledby="step1">
+        <h2 id="step1"><span class="step">1</span> Your resume</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept=".pdf,.docx,.txt,application/pdf,text/plain" />
+          <span><strong>Choose a PDF, DOCX or TXT</strong> or drop it here.</span>
+          <span class="muted">Read on your device. Nothing is uploaded.</span>
+        </label>
+        <details>
+          <summary>Or paste the text instead</summary>
+          <textarea id="paste" rows="6" placeholder="Paste your resume text"></textarea>
+          <button type="button" id="use-paste">Use this text</button>
+        </details>
+        <p class="status" id="resume-status" role="status"></p>
+      </section>
+
+      <section class="card" aria-labelledby="step2" id="profile-card" hidden>
+        <h2 id="step2"><span class="step">2</span> Check your profile</h2>
+        <p class="muted">This is what we search with. Fix anything that looks wrong; only this profile is sent, never your resume.</p>
+        <div class="grid">
+          <label>Headline <input id="p-headline" maxlength="120" placeholder="Salesforce Developer" /></label>
+          <label>Years of experience <input id="p-years" type="number" min="0" max="50" step="0.5" /></label>
+          <label class="span2">Roles you want (comma separated) <input id="p-roles" maxlength="400" placeholder="Salesforce Developer, Apex Developer" /></label>
+          <label class="span2">Skills (comma separated) <textarea id="p-skills" rows="3"></textarea></label>
+        </div>
+        <div class="row">
+          <button type="button" id="ai-profile" class="ghost" hidden>Improve with AI</button>
+          <span class="status" id="profile-status" role="status"></span>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="step3" id="search-card" hidden>
+        <h2 id="step3"><span class="step">3</span> What to look for</h2>
+        <fieldset class="modes">
+          <legend>Search by</legend>
+          <label><input type="radio" name="mode" value="auto" checked /> My profile (find relevant jobs)</label>
+          <label><input type="radio" name="mode" value="role" /> A job role name</label>
+          <label><input type="radio" name="mode" value="headline" /> A technical headline</label>
+          <input id="s-text" maxlength="120" placeholder="For example: Salesforce CPQ Developer" hidden />
+        </fieldset>
+        <div class="boxes">
+          <fieldset>
+            <legend>Where</legend>
+            <label><input type="checkbox" name="where" value="india" checked /> India</label>
+            <label><input type="checkbox" name="where" value="international" /> International</label>
+          </fieldset>
+          <fieldset>
+            <legend>How</legend>
+            <label><input type="checkbox" name="how" value="remote" checked /> Remote / WFH</label>
+            <label><input type="checkbox" name="how" value="hybrid" /> Hybrid</label>
+            <label><input type="checkbox" name="how" value="office" /> Office</label>
+          </fieldset>
+          <fieldset>
+            <legend>More</legend>
+            <label><input type="checkbox" id="s-unclear" /> Include jobs with unclear location</label>
+            <label>Posted within
+              <select id="s-days">
+                <option value="">any time</option>
+                <option value="3">3 days</option>
+                <option value="7">7 days</option>
+                <option value="30">30 days</option>
+              </select>
+            </label>
+          </fieldset>
+        </div>
+        <p class="muted small">Ticking nothing in a group means any. A job shows when it fits a ticked Where box and a ticked How box.</p>
+        <div id="turnstile"></div>
+        <div class="row">
+          <button type="button" id="search" class="primary">Find jobs</button>
+          <span class="status" id="search-status" role="status"></span>
+        </div>
+      </section>
+
+      <section id="results-card" hidden aria-labelledby="results-title">
+        <div class="row space">
+          <h2 id="results-title">Matches</h2>
+          <button type="button" id="ai-rank" class="ghost" hidden>Re-rank with AI</button>
+        </div>
+        <p class="status" id="rank-status" role="status"></p>
+        <ol id="results" class="results"></ol>
+        <p class="muted small" id="elsewhere"></p>
+        <details class="sources">
+          <summary>Job sources and their status</summary>
+          <ul id="sources"></ul>
+        </details>
+      </section>
+    </main>
+
+    <dialog id="ai-dialog" aria-labelledby="ai-title">
+      <form method="dialog" id="ai-form">
+        <h2 id="ai-title">AI settings</h2>
+        <p class="muted">Optional. Without AI the site still works with its own matching. With AI, your browser talks to the model directly: our server never sees your key, your resume or your model.</p>
+        <fieldset>
+          <legend>Use</legend>
+          <label><input type="radio" name="ai-mode" value="none" /> No AI</label>
+          <label><input type="radio" name="ai-mode" value="cloud" /> My API key (cloud model)</label>
+          <label><input type="radio" name="ai-mode" value="local" /> My local model (Ollama, LM Studio, llama.cpp)</label>
+        </fieldset>
+        <div id="ai-fields">
+          <label>Preset <select id="ai-preset"></select></label>
+          <label>Base URL <input id="ai-base" placeholder="http://localhost:11434/v1" /></label>
+          <label>Model <input id="ai-model" placeholder="llama3.1:8b" /></label>
+          <label id="ai-key-row">API key <input id="ai-key" type="password" autocomplete="off" /></label>
+          <label class="inline"><input type="checkbox" id="ai-remember" /> Remember on this device (otherwise kept until you close this tab)</label>
+          <div id="ai-local-help" class="help" hidden>
+            <p><strong>Let this site reach your local model.</strong> Your model must allow this site's address:</p>
+            <ul>
+              <li>Ollama: set <code>OLLAMA_ORIGINS</code> to <code id="origin-1"></code> and restart Ollama. Only this exact address, never <code>*</code>, because Ollama has no login.</li>
+              <li>LM Studio: Developer tab, Server settings, turn on <strong>Enable CORS</strong>.</li>
+              <li>Chrome will ask to allow access to devices on your local network. Choose Allow.</li>
+            </ul>
+          </div>
+        </div>
+        <ul id="ai-checks" class="checks"></ul>
+        <div class="row">
+          <button type="button" id="ai-test" class="ghost">Test connection</button>
+          <button value="save" class="primary">Save</button>
+          <button value="cancel" formnovalidate class="ghost">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <footer class="wrap muted small">
+      Jobs come from public company job boards and job sites, each credited on its result. Apply opens the original posting.
+      <a href="https://github.com/Rupangshudutta/JOB_Automation">Source code</a>
+    </footer>
+  </body>
+</html>

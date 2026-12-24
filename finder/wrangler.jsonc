@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "job-finder",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  "upload_source_maps": true,
+  "observability": { "enabled": true },
+
+  // The browser app, built by `npm run build:web` into dist/web. /api/* goes to the Worker first.
+  "assets": {
+    "directory": "./dist/web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Create it once with: npx wrangler d1 create job-finder   (then paste the id it prints here)
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "job-finder",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // One ingest unit every 5 minutes (about 288 small runs a day). Workers Free allows 5 cron triggers per account.
+  "triggers": { "crons": ["*/5 * * * *"] },
+
+  // 20 searches per minute per IP, per Cloudflare location. namespace_id must be unique in your account.
+  "ratelimits": [
+    { "name": "SEARCH_LIMITER", "namespace_id": "4201", "simple": { "limit": 20, "period": 60 } }
+  ],
+
+  // Not secret. Secrets (ADZUNA_APP_ID, ADZUNA_APP_KEY, HIMALAYAS_API_KEY, ADMIN_TOKEN, TURNSTILE_SECRET_KEY)
+  // go in with `npx wrangler secret put NAME`, never in this file.
+  "vars": {
+    "DAILY_WRITE_BUDGET": "80000",
+    "TURNSTILE_SITE_KEY": ""
+  }
+}

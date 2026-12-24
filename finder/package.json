@@ -1,0 +1,35 @@
+{
+  "name": "job-finder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Resume-based job finder: Cloudflare Worker API + D1 index + browser app with optional cloud or local LLM.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "dev": "npm run build:web && wrangler dev",
+    "build:web": "vite build",
+    "build": "npm run typecheck && npm run build:web && wrangler deploy --dry-run --outdir dist/worker",
+    "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 migrations apply job-finder --local",
+    "db:migrate:remote": "wrangler d1 migrations apply job-finder --remote",
+    "deploy": "npm run build:web && wrangler deploy",
+    "dev:web": "vite"
+  },
+  "dependencies": {
+    "mammoth": "1.13.1",
+    "pdfjs-dist": "6.5.438",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@types/node": "22.20.5",
+    "happy-dom": "21.0.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12",
+    "wrangler": "4.177.0"
+  }
+}
