@@ -37,4 +37,12 @@ describe("guide", () => {
     (document.querySelector("#skill-chips .chip") as HTMLButtonElement).click();
     expect($("score-list").textContent).not.toBe(before);
   });
+
+  it("shows one AI setup at a time, Gemini first", () => {
+    const open = () => [...document.querySelectorAll<HTMLElement>(".pane")].filter((pane) => !pane.hidden).map((pane) => pane.id);
+    expect(open()).toEqual(["pane-gemini"]);
+    $("tab-llama").click();
+    expect(open()).toEqual(["pane-llama"]);
+    expect($("cmd-llama").textContent).toContain("--port 8080 -c 8192 -np 1");
+  });
 });

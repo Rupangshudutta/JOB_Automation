@@ -1,6 +1,6 @@
 # Job Finder (Cloudflare)
 
-A login-free website: upload a resume, tick India / International and Remote / Hybrid / Office, and get ranked, explained jobs from sources whose terms allow it. The resume stays in the browser. AI is optional and uses the visitor's own API key or local LLM, called from their browser.
+A login-free website: upload a resume, tick India / International and Remote / Hybrid / Office, and get ranked, explained jobs from sources whose terms allow it. The resume is never sent to this site's server. AI is optional and uses the visitor's own API key or local LLM, called from their browser.
 
 - System overview, diagrams, checkbox rule and scoring: [../README.md](../README.md)
 - Run it on your laptop, including how to fill the empty job list: [../README.md#run-it-on-your-laptop](../README.md#run-it-on-your-laptop)
@@ -100,6 +100,23 @@ Read each source's terms again, check the Adzuna label against Adzuna's current 
 
 The browser calls the model directly with the OpenAI-compatible `/v1/chat/completions` API. Open **AI settings** on the site, pick a preset, and press **Test connection**: it checks the server, a plain chat and JSON output, and says which step failed.
 
+**Google Gemini.** Choose **My API key**, paste the key from [Google AI Studio](https://aistudio.google.com/apikey), test, save. The preset holds Google's OpenAI-compatible address and a Flash model; if your key does not offer that model, the test picks the newest Flash it does offer. With a free key, [Google's terms](https://ai.google.dev/gemini-api/terms) allow it to use what is sent to improve its products and let people read it, and ask you not to send personal information. The page takes email addresses and phone numbers out of the resume text before any cloud call; names and employers stay in.
+
+**llamafile or llama.cpp.** Start the server, wait until it says it is listening, then choose **A model on this computer**:
+
+```powershell
+.\llamafile.exe --server --model your-model.gguf --port 8080 -c 8192 -np 1 --cors-origins "https://<your-worker>.workers.dev"
+```
+
+| Option | Why |
+|---|---|
+| `--port 8080` | Matches the preset. Newer versions default to 9931; whatever you use, the base URL must match |
+| `-c 8192 -np 1` | One request at a time with 8,192 tokens of room. With 4,096 a long resume plus a thinking model's notes may not fit. Use more only if memory allows |
+| `--cors-origins` | Only your site can use the model. Without it any website you open can. If your version refuses the option, leave it out and close the server when you finish |
+| `--api-key <secret>` | Optional. Put the same value in the API key field |
+
+The client streams local answers, caps llama.cpp thinking at 1,024 tokens, drops `<think>` text, trims the resume to fit the context, and sends 10 jobs in batches of 5 for re-ranking.
+
 **Ollama.** Allow only your site's origin. Ollama has no login, so `*` would let every website use your model.
 
 ```powershell
@@ -113,11 +130,11 @@ launchctl setenv OLLAMA_ORIGINS "https://<your-worker>.workers.dev"
 sudo systemctl edit ollama.service && sudo systemctl daemon-reload && sudo systemctl restart ollama
 ```
 
-**LM Studio.** Developer tab, start the server, Server settings: turn on **Enable CORS**, and **Require Authentication** (paste that token as the API key).
+**LM Studio.** Developer tab, start the server, Server settings: turn on **Enable CORS**, and **Require Authentication** (paste that token as the API key). Load the model with a context length of 8,192 or more.
 
 **Chrome.** From Chrome 142, a public HTTPS site calling `localhost` asks for "local network access". Choose Allow. The client sends `targetAddressSpace: "loopback"` with those requests, as Chrome's Local Network Access guide requires. Firefox and Safari have not been tested.
 
-**Cloud key.** Any OpenAI-compatible provider (OpenAI, OpenRouter, Groq presets included). The key is kept in `sessionStorage` (gone when the tab closes) unless the visitor ticks Remember. A strict Content Security Policy (`src/web/public/_headers`) allows scripts only from this site and Cloudflare Turnstile, which protects the key from injected code. Some providers refuse browser calls; the test says so.
+**Other cloud keys.** Any OpenAI-compatible provider (OpenAI, OpenRouter, Groq presets included). The key is kept in `sessionStorage` (gone when the tab closes) unless the visitor ticks Remember. A strict Content Security Policy (`src/web/public/_headers`) allows scripts only from this site and Cloudflare Turnstile, which protects the key from injected code. Some providers refuse browser calls; the test says so.
 
 ## How ingest works
 
@@ -189,7 +206,17 @@ The schemas are written once with Zod in `src/core/types.ts`; the API validates 
 | `source_state` | Per unit: status, last run, next run, last error, last count |
 | `usage_daily` | D1 rows written per UTC day, so ingest stops before the free limit |
 
-Nothing about visitors is stored.
+Nothing about visitors is stored on the server.
+
+### In the visitor's browser
+
+| Key | Holds | Gone when |
+|---|---|---|
+| `localStorage` `jobfinder.saved` | Resume text, profile fields as typed, search choices | **Clear saved data** |
+| `localStorage` `jobfinder.llm` | AI provider, address, model; the API key only if Remember is ticked | **Clear saved data**, or saving other settings |
+| `sessionStorage` `jobfinder.llm.key` | The API key when Remember is not ticked | The tab closes |
+
+Search results are not kept; press **Find jobs** again after a refresh.
 
 ## Code map
 
@@ -208,7 +235,8 @@ Nothing about visitors is stored.
 | `src/worker/ingest.ts`, `units.ts`, `db.ts` | Scheduled ingest and all SQL |
 | `src/worker/schema.ts` | Creates the tables on a new database; safe to repeat |
 | `src/web/main.ts` | The page (plain TypeScript; untrusted text only via `textContent`) |
-| `src/web/llm.ts`, `ai.ts` | OpenAI-compatible client, profile extraction, re-rank |
+| `src/web/llm.ts`, `ai.ts` | Provider presets, OpenAI-compatible client, connection test, profile extraction, re-rank |
+| `src/web/saved.ts` | What the page remembers between visits |
 | `src/web/extract.ts` | PDF, DOCX and TXT to text in the browser |
 | `src/web/guide.*` | The interactive guide |
 
@@ -231,7 +259,7 @@ Adzuna's free request allowance is set per account and was not visible without a
 ## Testing
 
 ```bash
-npm test          # vitest, 71 tests
+npm test          # vitest, 102 tests
 npm run typecheck # Worker and web configs
 ```
 
@@ -242,9 +270,9 @@ npm run typecheck # Worker and web configs
 | `test/sources.test.ts` | Each adapter against recorded responses (Nana's fixtures, plus a hand-written Adzuna one) |
 | `test/worker.test.ts` | Ingest and every API route on a real local D1 with the real migration; the SQL scope rule returns exactly what `core/scope.ts` does for 32 box combinations |
 | `test/schema.test.ts` | An empty database gets its tables on the first API call, and running the schema again is safe |
-| `test/web/*.test.ts` | The page and the guide in happy-dom: profile drafting, request body, safe rendering of hostile job text |
+| `test/web/*.test.ts` | The page and the guide in happy-dom: profile drafting, request body, safe rendering of hostile job text, saved data after a refresh, the AI client against faked replies |
 
-Not covered by automated tests: real network calls to the job sources (they run only after deploy), real PDF and DOCX parsing in a browser, and real LLM providers.
+Not covered by automated tests: real network calls to the job sources (they run only after deploy), PDF and DOCX parsing in a real browser, and real LLM providers or local servers.
 
 ## Known gaps
 

@@ -10,7 +10,11 @@ import { extractProfile, seniorityFromYears } from "../core/profile";
 import type { CandidateProfile, JobMatch, LlmFit, SearchResponse, SourceStatus } from "../core/types";
 import { profileWithLlm, rerankWithLlm } from "./ai";
 import { extractText } from "./extract";
-import { DEFAULT_SETTINGS, loadSettings, OpenAiCompatibleProvider, PRESETS, saveSettings, type LlmMode, type LlmSettings } from "./llm";
+import {
+  clearSettings, DEFAULT_SETTINGS, defaultPreset, loadSettings, normalizeBaseUrl, OpenAiCompatibleProvider, presetFor, PRESETS, saveSettings,
+  type ClientOptions, type LlmMode, type LlmSettings, type Preset,
+} from "./llm";
+import { clearSaved, loadSaved, save, type SavedState } from "./saved";
 
 // ── tiny DOM helpers ─────────────────────────────────────────────────────────
 
@@ -47,6 +51,7 @@ const splitList = (text: string): string[] => [...new Set(text.split(/[,\n]/).ma
 // ── state ────────────────────────────────────────────────────────────────────
 
 let resumeText = "";
+let resumeName = "";
 let profile: CandidateProfile | null = null;
 let lastMatches: JobMatch[] = [];
 let llmFits = new Map<string, LlmFit>();
@@ -54,17 +59,60 @@ let settings: LlmSettings = loadSettings();
 let turnstileToken: string | null = null;
 let turnstileWidget: string | null = null;
 
-function provider(): OpenAiCompatibleProvider | null {
-  return settings.mode !== "none" && settings.baseUrl && settings.model ? new OpenAiCompatibleProvider(settings) : null;
+function provider(options: ClientOptions = {}): OpenAiCompatibleProvider | null {
+  if (settings.mode === "none") return null;
+  try {
+    return new OpenAiCompatibleProvider(settings, options);
+  } catch {
+    return null; // Saved before the address was checked. The AI settings button says it needs setup.
+  }
+}
+
+/**
+ * Runs one AI job from a button. While it works, the button reads "Stop" and the status counts the seconds,
+ * because a local model can take minutes. `work` returns the sentence to end on.
+ */
+function wireAiJob(buttonId: string, statusId: string, failed: string, work: (llm: OpenAiCompatibleProvider, say: (text: string) => void) => Promise<string>): void {
+  const button = $<HTMLButtonElement>(buttonId);
+  const label = button.textContent;
+  let running: AbortController | null = null;
+  button.addEventListener("click", async () => {
+    if (running) return running.abort();
+    running = new AbortController();
+    let step = "Waiting for your model…";
+    let progress = "";
+    const started = Date.now();
+    const show = () => setStatus(statusId, `${step} ${Math.round((Date.now() - started) / 1000)} s${progress ? `, ${progress}` : ""}`);
+    const llm = provider({ signal: running.signal, onProgress: (text) => (progress = text) });
+    const timer = setInterval(show, 1000);
+    button.textContent = "Stop";
+    show();
+    try {
+      if (!llm) throw new Error("Open AI settings and choose a provider first.");
+      setStatus(statusId, await work(llm, (text) => { step = text; progress = ""; show(); }));
+    } catch (error) {
+      setStatus(statusId, `${failed} ${(error as Error).message}`, true);
+    } finally {
+      clearInterval(timer);
+      running = null;
+      button.textContent = label;
+    }
+  });
 }
 
 // ── step 1: resume ───────────────────────────────────────────────────────────
 
 async function useResume(text: string, source: string): Promise<void> {
   resumeText = text;
+  resumeName = source;
   profile = extractProfile(text);
   showProfile(profile);
   setStatus("resume-status", `Read ${text.length.toLocaleString()} characters from ${source}. Check your profile below.`);
+  showSteps();
+  remember();
+}
+
+function showSteps(): void {
   $("profile-card").hidden = false;
   $("search-card").hidden = false;
   $("ai-profile").hidden = !provider();
@@ -130,32 +178,84 @@ function readProfile(): CandidateProfile {
 }
 
 function wireProfile(): void {
-  $("ai-profile").addEventListener("click", async () => {
-    const llm = provider();
-    if (!llm || !resumeText) return;
-    const button = $<HTMLButtonElement>("ai-profile");
-    button.disabled = true;
-    setStatus("profile-status", "Asking your model to read the resume…");
-    try {
-      const fromLlm = await profileWithLlm(llm, resumeText);
-      const current = readProfile();
-      // Keep anything the user typed; add what the model found.
-      const names = new Map([...fromLlm.skills, ...current.skills].map((skill) => [skill.name.toLowerCase(), skill]));
-      profile = {
-        headline: current.headline ?? fromLlm.headline,
-        targetRoles: [...new Set([...current.targetRoles, ...fromLlm.targetRoles])].slice(0, 8),
-        skills: [...names.values()].slice(0, 80),
-        totalYears: current.totalYears ?? fromLlm.totalYears,
-        seniority: current.seniority ?? fromLlm.seniority,
-        homeCountry: current.homeCountry ?? fromLlm.homeCountry,
-      };
-      showProfile(profile);
-      setStatus("profile-status", "Added what your model found. Please check it.");
-    } catch (error) {
-      setStatus("profile-status", `AI could not read the resume: ${(error as Error).message} The rule-based profile is still there.`, true);
-    } finally {
-      button.disabled = false;
-    }
+  wireAiJob("ai-profile", "profile-status", "AI could not read the resume.", async (llm, say) => {
+    say("Your model is reading the resume…");
+    const { profile: fromLlm, readChars } = await profileWithLlm(llm, resumeText);
+    const current = readProfile();
+    // Keep anything the user typed; add what the model found.
+    const names = new Map([...fromLlm.skills, ...current.skills].map((skill) => [skill.name.toLowerCase(), skill]));
+    profile = {
+      headline: current.headline ?? fromLlm.headline,
+      targetRoles: [...new Set([...current.targetRoles, ...fromLlm.targetRoles])].slice(0, 8),
+      skills: [...names.values()].slice(0, 80),
+      totalYears: current.totalYears ?? fromLlm.totalYears,
+      seniority: current.seniority ?? fromLlm.seniority,
+      homeCountry: current.homeCountry ?? fromLlm.homeCountry,
+    };
+    showProfile(profile);
+    remember();
+    const cut = readChars < resumeText.length ? ` It read the first ${readChars.toLocaleString()} of ${resumeText.length.toLocaleString()} characters.` : "";
+    return `Added what your model found. Please check it.${cut}`;
+  });
+}
+
+// ── remembering between visits ───────────────────────────────────────────────
+
+const FIELD_IDS = { headline: "p-headline", years: "p-years", roles: "p-roles", skills: "p-skills" } as const;
+const field = (name: keyof typeof FIELD_IDS) => $<HTMLInputElement>(FIELD_IDS[name]);
+
+/** Saves the resume text, the profile form as typed and the search choices in this browser. */
+function remember(): void {
+  if (!profile) return;
+  const saved = save({
+    version: 1,
+    resume: { name: resumeName, text: resumeText },
+    draft: profile,
+    fields: { headline: field("headline").value, years: field("years").value, roles: field("roles").value, skills: field("skills").value },
+    search: {
+      mode: (checked("mode")[0] ?? "auto") as SavedState["search"]["mode"],
+      text: $<HTMLInputElement>("s-text").value,
+      where: checked("where") as SavedState["search"]["where"],
+      how: checked("how") as SavedState["search"]["how"],
+      unclear: $<HTMLInputElement>("s-unclear").checked,
+      days: $<HTMLSelectElement>("s-days").value,
+    },
+  });
+  $("saved-row").hidden = !saved;
+}
+
+function restore(): void {
+  const saved = loadSaved();
+  if (!saved) return;
+  resumeText = saved.resume.text;
+  resumeName = saved.resume.name;
+  profile = saved.draft;
+  for (const name of Object.keys(FIELD_IDS) as (keyof typeof FIELD_IDS)[]) field(name).value = saved.fields[name];
+  const tick = (name: string, values: readonly string[]) => {
+    for (const input of document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)) input.checked = values.includes(input.value);
+  };
+  tick("mode", [saved.search.mode]);
+  tick("where", saved.search.where);
+  tick("how", saved.search.how);
+  $<HTMLInputElement>("s-text").value = saved.search.text;
+  $<HTMLInputElement>("s-unclear").checked = saved.search.unclear;
+  $<HTMLSelectElement>("s-days").value = saved.search.days;
+  showSearchText();
+  showSteps();
+  setStatus("resume-status", `Using ${saved.resume.name} from your last visit. Choose another file to replace it.`);
+  $("saved-row").hidden = false;
+}
+
+function wireSaved(): void {
+  for (const card of ["profile-card", "search-card"]) {
+    $(card).addEventListener("input", remember);
+    $(card).addEventListener("change", remember);
+  }
+  $("clear-saved").addEventListener("click", () => {
+    if (!confirm("Clear your resume, profile, search choices and AI settings (API key included) from this browser?")) return;
+    clearSaved();
+    clearSettings();
+    location.reload();
   });
 }
 
@@ -164,15 +264,15 @@ function wireProfile(): void {
 const checked = (name: string): string[] =>
   [...document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)].map((input) => input.value);
 
+function showSearchText(): void {
+  const mode = checked("mode")[0];
+  const text = $<HTMLInputElement>("s-text");
+  text.hidden = mode === "auto";
+  text.placeholder = mode === "headline" ? "For example: Full-stack TypeScript, Angular and Node.js" : "For example: Salesforce CPQ Developer";
+}
+
 function wireSearch(): void {
-  for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="mode"]')) {
-    radio.addEventListener("change", () => {
-      const mode = checked("mode")[0];
-      const text = $<HTMLInputElement>("s-text");
-      text.hidden = mode === "auto";
-      text.placeholder = mode === "headline" ? "For example: Full-stack TypeScript, Angular and Node.js" : "For example: Salesforce CPQ Developer";
-    });
-  }
+  for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="mode"]')) radio.addEventListener("change", showSearchText);
   $("search").addEventListener("click", () => void runSearch());
 }
 
@@ -294,89 +394,173 @@ function renderElsewhere(words: string): void {
 }
 
 function wireRerank(): void {
-  $("ai-rank").addEventListener("click", async () => {
-    const llm = provider();
-    if (!llm || !profile) return;
-    const button = $<HTMLButtonElement>("ai-rank");
-    button.disabled = true;
-    const top = [...lastMatches].sort((a, b) => b.score - a.score).slice(0, 30);
-    try {
-      llmFits = await rerankWithLlm(llm, profile, top, (done, total) => setStatus("rank-status", `Your model has scored ${done} of ${total}…`));
+  wireAiJob("ai-rank", "rank-status", "AI ranking stopped.", async (llm, say) => {
+    if (!profile) throw new Error("Search first.");
+    say("Your model is scoring the best matches…");
+    const ranked = [...lastMatches].sort((a, b) => b.score - a.score);
+    const matchesAtStart = lastMatches;
+    await rerankWithLlm(llm, profile, ranked, (fits, done, total) => {
+      if (lastMatches !== matchesAtStart) throw new Error("You searched again. Press the button to rank the new results.");
+      for (const [id, fit] of fits) llmFits.set(id, fit);
       renderResults();
-      setStatus("rank-status", `Re-ranked ${llmFits.size} jobs with your model. The rest keep their code score.`);
-    } catch (error) {
-      setStatus("rank-status", `AI ranking unavailable: ${(error as Error).message} Showing the code score.`, true);
-    } finally {
-      button.disabled = false;
-    }
+      if (done < total) say(`Your model has scored ${done} of ${total}…`);
+    });
+    const rest = lastMatches.length - llmFits.size;
+    return `Your model scored ${llmFits.size} jobs.${rest > 0 ? ` The other ${rest} keep their code score.` : ""}`;
   });
 }
 
 // ── AI settings dialog ───────────────────────────────────────────────────────
 
 function aiLabel(): string {
-  if (settings.mode === "none" || !settings.baseUrl) return "off";
-  return settings.mode === "local" ? `local (${settings.model})` : `your key (${settings.model})`;
+  if (settings.mode === "none") return "off";
+  if (!provider()) return "needs setup";
+  const name = presetFor(settings.mode, settings.baseUrl)?.label ?? (settings.mode === "local" ? "local model" : "your key");
+  return settings.model ? `${name}, ${settings.model}` : name;
+}
+
+function showAiState(): void {
+  $("ai-label").textContent = aiLabel();
+  $("ai-profile").hidden = !provider() || !resumeText;
+  $("ai-rank").hidden = !provider() || lastMatches.length === 0;
 }
 
 function wireAiDialog(): void {
   const dialog = $<HTMLDialogElement>("ai-dialog");
   const preset = $<HTMLSelectElement>("ai-preset");
-  preset.append(h("option", { value: "" }, "Choose…"), ...PRESETS.map((item, index) => h("option", { value: String(index) }, item.label)));
-  const origin = location.origin;
-  $("origin-1").textContent = origin;
+  const base = $<HTMLInputElement>("ai-base");
+  const model = $<HTMLInputElement>("ai-model");
+  const key = $<HTMLInputElement>("ai-key");
+  const offered = $<HTMLSelectElement>("ai-models");
+  let testing: AbortController | null = null;
+  for (const element of document.querySelectorAll("[data-origin]")) element.textContent = location.origin;
 
-  const fill = (value: LlmSettings) => {
-    for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]')) radio.checked = radio.value === value.mode;
-    $<HTMLInputElement>("ai-base").value = value.baseUrl;
-    $<HTMLInputElement>("ai-model").value = value.model;
-    $<HTMLInputElement>("ai-key").value = value.apiKey;
-    $<HTMLInputElement>("ai-remember").checked = value.remember;
+  const mode = (): LlmMode => (checked("ai-mode")[0] ?? "none") as LlmMode;
+  const read = (): LlmSettings => ({ mode: mode(), baseUrl: base.value.trim(), model: model.value.trim(), apiKey: key.value.trim(), remember: $<HTMLInputElement>("ai-remember").checked });
+
+  /** Shows what the chosen mode and provider need, and nothing else. */
+  const refresh = () => {
+    const current = mode();
+    const known = presetFor(current, base.value);
+    preset.replaceChildren(...PRESETS.filter((item) => item.mode === current).map((item) => h("option", { value: item.id }, item.label)), h("option", { value: "" }, "Other (type its base URL)"));
+    preset.value = known?.id ?? "";
+    $("ai-fields").hidden = current === "none";
+    // A known cloud provider needs no address. A local one may be on another port, so it stays editable.
+    $("ai-base-row").hidden = current === "cloud" && known !== null;
+    $("ai-cloud-note").hidden = current !== "cloud";
+    $("ai-key-label").textContent = current === "local" ? "API key (only if you started your server with one)" : "API key";
+    $("ai-gemini-help").hidden = known?.id !== "gemini";
+    $("ai-local-help").hidden = current !== "local";
+    for (const help of document.querySelectorAll<HTMLElement>("[data-help]")) help.hidden = help.dataset.help !== (known?.id ?? "llamacpp");
+  };
+  const offer = (models: readonly string[]) => {
+    offered.replaceChildren(...models.map((id) => h("option", { value: id }, id)));
+    offered.value = model.value;
+    $("ai-models-row").hidden = models.length < 2;
+  };
+  const forgetTest = () => {
+    testing?.abort();
+    $("ai-checks").replaceChildren();
+    setStatus("ai-status", "");
+    offer([]);
+  };
+  const usePreset = (chosen: Preset | null) => {
+    // A key belongs to one provider. Never carry it over to another one.
+    if (!chosen || !base.value.startsWith(new URL(chosen.baseUrl).origin)) key.value = "";
+    base.value = chosen?.baseUrl ?? "";
+    model.value = chosen?.model ?? "";
+    forgetTest();
     refresh();
   };
-  const read = (): LlmSettings => ({
-    mode: (checked("ai-mode")[0] ?? "none") as LlmMode,
-    baseUrl: $<HTMLInputElement>("ai-base").value.trim(),
-    model: $<HTMLInputElement>("ai-model").value.trim(),
-    apiKey: $<HTMLInputElement>("ai-key").value.trim(),
-    remember: $<HTMLInputElement>("ai-remember").checked,
-  });
-  const refresh = () => {
-    const mode = checked("ai-mode")[0] ?? "none";
-    $("ai-fields").hidden = mode === "none";
-    $("ai-local-help").hidden = mode !== "local";
-    $("ai-key-row").hidden = mode === "local";
+  const fill = (value: LlmSettings) => {
+    for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]')) radio.checked = radio.value === value.mode;
+    base.value = value.baseUrl;
+    model.value = value.model;
+    key.value = value.apiKey;
+    $<HTMLInputElement>("ai-remember").checked = value.remember;
+    // Settings saved without an address (it used to be allowed) start from the first provider.
+    if (value.mode !== "none" && !value.baseUrl) {
+      const first = defaultPreset(value.mode);
+      base.value = first.baseUrl;
+      model.value = first.model;
+    }
+    refresh();
+  };
+  /** A plain sentence when the form cannot work yet, else null. */
+  const problem = (draft: LlmSettings): string | null => {
+    if (draft.mode === "none") return null;
+    try {
+      normalizeBaseUrl(draft.baseUrl);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return presetFor(draft.mode, draft.baseUrl)?.mode === "cloud" && !draft.apiKey ? "Paste your API key first." : null;
   };
 
-  for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]')) radio.addEventListener("change", refresh);
+  for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]')) {
+    radio.addEventListener("change", () => {
+      const current = mode();
+      if (current === "none") return refresh();
+      usePreset(defaultPreset(current));
+    });
+  }
   preset.addEventListener("change", () => {
-    const chosen = PRESETS[Number(preset.value)];
-    if (!chosen) return;
-    fill({ ...read(), mode: chosen.mode, baseUrl: chosen.baseUrl, model: chosen.model });
+    usePreset(PRESETS.find((item) => item.id === preset.value) ?? null);
+    if (!preset.value) base.focus();
   });
+  offered.addEventListener("change", () => (model.value = offered.value));
   $("open-ai").addEventListener("click", () => {
     fill(settings);
-    $("ai-checks").replaceChildren();
+    forgetTest();
     dialog.showModal();
   });
+
   $("ai-test").addEventListener("click", async () => {
     const draft = read();
-    const list = $("ai-checks");
-    if (draft.mode === "none") return list.replaceChildren(h("li", {}, "Choose a model first."));
-    list.replaceChildren(h("li", {}, "Testing…"));
-    const steps = await new OpenAiCompatibleProvider(draft).testConnection();
-    list.replaceChildren(...steps.map((step) => h("li", { class: step.ok ? "ok" : "fail" }, `${step.name}: ${step.detail}`)));
+    const wrong = draft.mode === "none" ? "Choose your API key or a model on this computer first." : problem(draft);
+    forgetTest();
+    if (wrong) return setStatus("ai-status", wrong, true);
+    const run = (testing = new AbortController());
+    const started = Date.now();
+    let progress = "";
+    const show = () => setStatus("ai-status", `Testing… ${Math.round((Date.now() - started) / 1000)} s${progress ? `, ${progress}` : ""}`);
+    const timer = setInterval(show, 1000);
+    show();
+    let passed = true;
+    const llm = new OpenAiCompatibleProvider(draft, { signal: run.signal, onProgress: (text) => (progress = text) });
+    const result = await llm.testConnection((step) => {
+      if (run.signal.aborted) return;
+      passed &&= step.ok;
+      progress = "";
+      $("ai-checks").append(h("li", { class: step.ok ? "ok" : "fail" }, `${step.name}: ${step.detail}`));
+    });
+    clearInterval(timer);
+    if (run.signal.aborted) return;
+    if (result.model) model.value = result.model;
+    offer(result.models);
+    setStatus("ai-status", passed ? "It works. Press Save to use it." : "Not working yet. The reason is below.", !passed);
+  });
+
+  $<HTMLFormElement>("ai-form").addEventListener("submit", (event) => {
+    if ((event.submitter as HTMLButtonElement | null)?.value !== "save") return;
+    const wrong = problem(read());
+    if (!wrong) return;
+    event.preventDefault();
+    setStatus("ai-status", wrong, true);
   });
   dialog.addEventListener("close", () => {
+    testing?.abort();
     if (dialog.returnValue !== "save") return;
     const draft = read();
-    settings = draft.mode === "none" ? { ...DEFAULT_SETTINGS } : draft;
-    saveSettings(settings);
-    $("ai-label").textContent = aiLabel();
-    $("ai-profile").hidden = !provider() || !resumeText;
-    $("ai-rank").hidden = !provider() || lastMatches.length === 0;
+    settings = draft.mode === "none" ? { ...DEFAULT_SETTINGS } : { ...draft, baseUrl: normalizeBaseUrl(draft.baseUrl) };
+    try {
+      saveSettings(settings);
+    } catch {
+      // Storage is blocked (some private windows): the settings still work until this page closes.
+    }
+    showAiState();
   });
-  $("ai-label").textContent = aiLabel();
+  showAiState();
 }
 
 // ── Turnstile (only when the site owner configured it) ───────────────────────
@@ -419,4 +603,6 @@ wireProfile();
 wireSearch();
 wireRerank();
 wireAiDialog();
+wireSaved();
+restore();
 void setupTurnstile();

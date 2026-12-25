@@ -108,8 +108,8 @@ export interface SearchResponse {
 
 /** What the LLM returns when it re-ranks one job. Validated before use. */
 export const LlmFitSchema = z.object({
-  id: z.string(),
-  score: z.number().int().min(0).max(100),
+  id: z.coerce.string(),
+  score: z.number().min(0).max(100).transform(Math.round),
   reasons: z.array(z.string().max(200)).max(4),
   missing: z.array(z.string().max(80)).max(6),
 });
