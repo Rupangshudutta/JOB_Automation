@@ -273,6 +273,8 @@ Search results are not kept; press **Find jobs** again after a refresh.
 | `src/worker/schema.ts` | Creates the tables on a new database; safe to repeat |
 | `src/web/main.ts` | The page (plain TypeScript; untrusted text only via `textContent`) |
 | `src/web/llm.ts`, `ai.ts` | Provider presets, OpenAI-compatible client, connection test, profile extraction, re-rank |
+| `src/web/claude.ts`, `provider.ts` | Claude through Anthropic's SDK, and the choice between the two clients |
+| `src/web/auto.ts`, `nana.ts` | Go with AI: the button, the run on the page, the calls to Nana on this computer |
 | `src/web/saved.ts` | What the page remembers between visits |
 | `src/web/extract.ts` | PDF, DOCX and TXT to text in the browser |
 | `src/web/guide.*` | The interactive guide |
@@ -296,7 +298,7 @@ Adzuna's free request allowance is set per account and was not visible without a
 ## Testing
 
 ```bash
-npm test          # vitest, 102 tests
+npm test          # vitest, 131 tests
 npm run typecheck # Worker and web configs
 ```
 

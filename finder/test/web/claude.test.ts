@@ -39,7 +39,7 @@ describe("Claude", () => {
     expect(await new ClaudeProvider(settings()).completeJson("Be brief.", "Go", z.object({ ok: z.boolean() }))).toEqual({ ok: true });
     const [request] = sent;
     expect(request!.url).toBe("https://api.anthropic.com/v1/messages");
-    expect(request!.headers.get("x-api-key")).toBe("made-up-key");
+    expect(request!.headers.get("authorization")).toBe("Bearer made-up-key");
     expect(request!.headers.get("anthropic-dangerous-direct-browser-access")).toBe("true");
     expect(request!.body).toMatchObject({ model: "claude-opus-5-6", messages: [{ role: "user", content: "Go" }] });
     expect(request!.body!.system).toContain("Be brief.");

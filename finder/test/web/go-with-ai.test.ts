@@ -119,7 +119,8 @@ describe("Go with AI", () => {
     ];
     nana.start = () => json(run({ jobs, tokensUsed: 2500, applicant: { name: "Asha Rao", email: "asha@example.com", phone: null, tailored: true } }), 201);
     await press();
-    expect($("auto-jobs-list").querySelector("img, a")).toBeNull();
+    expect($("auto-jobs-list").querySelector("img")).toBeNull();
+    expect([...$("auto-jobs-list").querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual(["https://example.com/1"]); // the javascript: link was dropped
     expect($("auto-jobs-list").textContent).toContain("2 questions need your answers");
     expect($("auto-jobs-list").textContent).toContain("30 of 100");
     expect($("auto-applicant").textContent).toContain("Asha Rao, asha@example.com");

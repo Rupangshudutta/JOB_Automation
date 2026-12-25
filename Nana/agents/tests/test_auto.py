@@ -159,7 +159,7 @@ def test_a_run_prepares_good_jobs_skips_poor_ones_and_never_submits(db, settings
     run = start(db, settings, ai, [job("Apex Developer", 1), job("Kafka Engineer", 2), job("LWC Developer", 3)])
     work()
     row, jobs = read(db, run)
-    assert row["status"] == "done" and "2 applications prepared" in row["message"]
+    assert row["status"] == "done" and row["message"] == "Every job has been checked."
     assert [j["state"] for j in jobs] == ["prepared", "skipped", "prepared"]
     assert "30 of 100" in jobs[1]["reason"] and "Kafka" in jobs[1]["reason"]
     assert [jobs[0]["status"], jobs[2]["status"]] == ["filling", "filling"]
@@ -336,7 +336,7 @@ def test_claude_is_called_through_its_own_api(db, settings, ai, work):
     row, jobs = read(db, run)
     assert jobs[0]["state"] == "prepared" and row["tokens_used"] == 3000
     request = ai.requests[0]
-    assert request["path"] == "/v1/messages" and ai.headers[0]["x-api-key"] == "made-up-key"
+    assert request["path"] == "/v1/messages" and ai.headers[0]["authorization"] == "Bearer made-up-key"
     assert "temperature" not in request and request["output_config"]["format"]["type"] == "json_schema"
     assert request["max_tokens"] <= 20000  # an answer can never cost more than what is left
 

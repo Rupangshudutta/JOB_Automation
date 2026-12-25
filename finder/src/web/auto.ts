@@ -64,7 +64,7 @@ export function wireGoWithAi(page: AutoPage, h: Make, safeHref: (url: string) =>
     $("auto-card").hidden = false;
     const spent = `${run.tokensEstimated ? "about " : ""}${run.tokensUsed.toLocaleString("en")} of ${run.limits.tokens.toLocaleString("en")} AI tokens used`;
     const prepared = run.jobs.filter((job) => job.state === "prepared").length;
-    const heading = { running: "Working", done: "Finished", stopped: "Stopped", failed: "Could not go on" }[run.status];
+    const heading = { running: "Working", done: stillMoving(run) ? "Filling the last forms" : "Finished", stopped: "Stopped", failed: "Could not go on" }[run.status];
     say(`${heading}. ${run.message ? `${run.message} ` : ""}${prepared} of at most ${run.limits.jobs} applications prepared, ${spent}.`, run.status === "failed");
     const who = run.applicant;
     $("auto-applicant").textContent = who

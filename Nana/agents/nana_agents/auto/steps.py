@@ -111,7 +111,7 @@ def _prepare_job(conn: psycopg.Connection, settings: Settings, search: SearchPro
     """Prepare one application. Returns why the job was skipped, or None when it is ready for the form."""
     job = store_site_posting(conn, posting, search)
     if job["status"] not in (None, "pending_review"):
-        return _ALREADY.get(job["status"], "Nana is already working on this job.")
+        return _ALREADY.get(job["status"], "Already prepared: see the Approved tab in Nana.")
     years = run.profile.total_years
     if years is not None and job["experience_min"] is not None and job["experience_min"] > years + YEARS_SLACK:
         return f"Asks for {job['experience_min']}+ years of experience; your profile says {years:g}."
@@ -264,9 +264,9 @@ def _next(conn: psycopg.Connection, settings: Settings, run: Run, position: int)
            FROM auto_run_jobs WHERE run_id = %s""", (position, run.id)
     ).fetchone()
     if counts["prepared"] >= run.max_jobs:
-        _finish(conn, settings, run, f"Prepared {counts['prepared']} applications, your limit for one run.")
+        _finish(conn, settings, run, "That is your limit for one run.")
     elif counts["upcoming"] is None:
-        _finish(conn, settings, run, f"Checked every job. {counts['prepared']} applications prepared.")
+        _finish(conn, settings, run, "Every job has been checked.")
     else:
         enqueue(conn, "auto.job", {"run_id": str(run.id), "position": counts["upcoming"]}, idempotency_key=f"auto.job:{run.id}:{counts['upcoming']}")
 
