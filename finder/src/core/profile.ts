@@ -10,6 +10,8 @@ import type { CandidateProfile, Seniority } from "./types";
 const ROLE_WORDS =
   "developer|engineer|architect|consultant|analyst|administrator|admin|designer|scientist|manager|lead|programmer|specialist|tester|devops|sre";
 const ROLE_LINE = new RegExp(`^[A-Za-z][A-Za-z0-9 .,+#/&()-]{2,70}\\b(${ROLE_WORDS})\\b[A-Za-z0-9 .,+#/&()-]{0,40}$`, "i");
+/** Longer than this and it is a sentence that mentions a role. */
+const MAX_TITLE_WORDS = 7;
 const NOT_A_TITLE = /@|https?:|\d{4}|\+\d|phone|email|linkedin|github|address|curriculum|resume/i;
 
 const YEARS = /(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:years?|yrs?)\b(?:\s+of)?(?:\s+[\w/+.#-]+){0,3}?\s+(?:experience|exp\b)/gi;
@@ -53,9 +55,10 @@ export function extractProfile(resumeText: string): CandidateProfile {
 
   const titles: string[] = [];
   for (const line of lines.slice(0, 60)) {
-    if (line.length > 80 || NOT_A_TITLE.test(line) || !ROLE_LINE.test(line)) continue;
-    const title = line.replace(/\s*[|–—-]\s*.*$/, "").trim();
-    if (title && !titles.some((existing) => existing.toLowerCase() === title.toLowerCase())) titles.push(title);
+    if (line.length > 80 || NOT_A_TITLE.test(line)) continue;
+    // "Salesforce Developer | Apex, LWC" and "Salesforce Developer with one year of experience." both name one role.
+    const title = line.replace(/\s*[|•·–—].*$|\s+-\s.*$/, "").replace(/\s+(?:with|having|who|seeking|looking|skilled|experienced)\b.*$/i, "").replace(/[.,;:\s]+$/, "");
+    if (ROLE_LINE.test(title) && title.split(/\s+/).length <= MAX_TITLE_WORDS && !titles.some((existing) => existing.toLowerCase() === title.toLowerCase())) titles.push(title);
     if (titles.length >= 4) break;
   }
 

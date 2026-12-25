@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { CandidateProfile, JobMatch, JobRecord } from "../core/types";
 import { isClaude, type LlmProvider, type LlmSettings } from "./llm";
 import { skillWording } from "../core/skills";
+import { OTHER_WORK } from "../core/work";
 import {
   allApplications, latestRun, NANA_SCREEN, NanaOffError, nanaReady, readRun, startRun, stillMoving, stopRun, tellNana, toBase64,
   type Run, type RunRequest,
@@ -11,7 +12,7 @@ import { makeRunView } from "./run-view";
 
 /** More than the job limit on purpose: a job you already applied to is skipped and the next match takes its place. */
 const MAX_MATCHES = 30;
-/** Below this the job shares almost nothing with the profile: not a best match, however few results there are. */
+/** Below this the job shares almost nothing with the profile: not a best match, however few results there are. Jobs in another line of work are left out too. */
 export const MIN_MATCH = 35;
 const POLL_MS = 3_000;
 const LIMITS_KEY = "jobfinder.limits";
@@ -204,7 +205,7 @@ export function wireGoWithAi(page: AutoPage, h: Make, safeHref: (url: string) =>
       const matches = await page.search();
       if (!matches) return say("The search did not work. The reason is next to Find jobs.", true);
       if (!matches.length) return say("There are no matching jobs to apply to. Try ticking more boxes.", true);
-      const best = matches.filter((match) => match.score >= MIN_MATCH);
+      const best = matches.filter((match) => match.score >= MIN_MATCH && match.breakdown.work > OTHER_WORK);
       if (!best.length) return say(`None of the ${matches.length} jobs found is a good match for your profile. Add the roles or skills you want in step 2, or tick more boxes.`, true);
       const { run, alreadyRunning } = await startRun(await request(best));
       try {

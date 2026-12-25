@@ -3,12 +3,13 @@
  * visitor, and it says why ("matched 7 of 9 skills"). An LLM can re-rank on top
  * (in the browser), but the site never depends on one.
  *
- *   score = 100 x (0.50 skills + 0.25 title + 0.15 seniority + 0.10 recency)
+ *   score = 100 x (0.50 skills + 0.25 title + 0.15 seniority + 0.10 recency) x line of work (core/work.ts)
  */
 import { describePlace } from "./classify";
 import { skillBySlug, skillWeight, slugForSkillName } from "./skills";
 import { titleTokens } from "./text";
 import type { CandidateProfile, JobMatch, JobRecord, ScoreBreakdown, Seniority } from "./types";
+import { workFit } from "./work";
 
 export const WEIGHTS = { skills: 0.5, title: 0.25, seniority: 0.15, recency: 0.1 } as const;
 const DAY_MS = 86_400_000;
@@ -39,16 +40,28 @@ export function skillCoverage(jobSkills: readonly string[], have: ReadonlySet<st
   return jobSkills.length === 1 ? share * 0.6 : share;
 }
 
-/** Best token overlap between the job title and any of the wanted role titles (0..1). */
+/** Words half of all tech titles share. They say what kind of work it is, not which job. */
+const GENERIC_WORDS = new Set(["developer", "engineer", "programmer", "consultant", "specialist", "analyst", "manager", "software"]);
+const wordWeight = (token: string) => (GENERIC_WORDS.has(token) ? 0.5 : 1);
+/** A developer, an engineer and a programmer do the same work under different names. */
+const roleTokens = (title: string) => [...new Set(titleTokens(title).map((token) => (token === "engineer" || token === "programmer" ? "developer" : token)))];
+
+/**
+ * Best overlap between the job title and any of the wanted role titles (0..1). For "Salesforce Developer",
+ * another Salesforce job is closer than another developer job.
+ */
 export function titleSimilarity(jobTitle: string, wanted: readonly string[]): number {
-  const jobTokens = new Set(titleTokens(jobTitle));
+  const jobTokens = new Set(roleTokens(jobTitle));
   if (jobTokens.size === 0) return 0;
   let best = 0;
   for (const role of wanted) {
-    const roleTokens = titleTokens(role);
-    if (roleTokens.length === 0) continue;
-    const shared = roleTokens.filter((token) => jobTokens.has(token)).length;
-    best = Math.max(best, shared / roleTokens.length);
+    let total = 0;
+    let shared = 0;
+    for (const token of roleTokens(role)) {
+      total += wordWeight(token);
+      if (jobTokens.has(token)) shared += wordWeight(token);
+    }
+    if (total > 0) best = Math.max(best, shared / total);
   }
   return best;
 }
@@ -92,14 +105,17 @@ export function scoreJob(
   roles: readonly string[],
   now: number,
 ): JobMatch {
+  const title = titleSimilarity(job.title, roles);
   const breakdown: ScoreBreakdown = {
     skills: skillCoverage(job.skills, have),
-    title: titleSimilarity(job.title, roles),
+    title,
     seniority: seniorityFit(job, profile.totalYears, profile.seniority),
     recency: recencyScore(job.postedAt, now),
+    work: workFit(job.title, roles, title, have),
   };
   const score = Math.round(
     100 *
+      breakdown.work *
       (WEIGHTS.skills * breakdown.skills +
         WEIGHTS.title * breakdown.title +
         WEIGHTS.seniority * breakdown.seniority +

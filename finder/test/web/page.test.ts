@@ -17,7 +17,7 @@ const RESPONSE: SearchResponse = {
   matches: [
     {
       score: 81,
-      breakdown: { skills: 1, title: 1, seniority: 0.7, recency: 0.8 },
+      breakdown: { skills: 1, title: 1, seniority: 0.7, recency: 0.8, work: 1 },
       matchedSkills: ["Apex"],
       missingSkills: ["Java"],
       scopeReason: "Remote, open to India",
