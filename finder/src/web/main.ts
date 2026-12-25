@@ -8,6 +8,7 @@
  */
 import { extractProfile, seniorityFromYears } from "../core/profile";
 import type { CandidateProfile, JobMatch, LlmFit, SearchResponse, SourceStatus } from "../core/types";
+import { NEAR_WORK, SAME_WORK } from "../core/work";
 import { profileWithLlm, rerankWithLlm } from "./ai";
 import { clearLimits, wireGoWithAi } from "./auto";
 import { extractText } from "./extract";
@@ -340,6 +341,12 @@ function chipList(names: string[], kind: "have" | "miss"): HTMLElement | null {
   return h("ul", { class: "chips", "aria-label": kind === "have" ? "Skills you have" : "Skills you may lack" }, ...names.slice(0, 12).map((name) => h("li", { class: `chip ${kind}` }, name)));
 }
 
+/** Why a job with matching skills still scores low. */
+function workNote(work: number): string {
+  if (work === SAME_WORK) return "";
+  return work === NEAR_WORK ? ". Near your line of work, so it ranks lower" : ". Another line of work, so it ranks much lower";
+}
+
 function renderResults(): void {
   const list = $("results");
   list.replaceChildren();
@@ -351,7 +358,7 @@ function renderResults(): void {
     const credit = safeHref(match.job.sourceCredit.url);
     const posted = match.job.postedAt ? new Date(match.job.postedAt).toLocaleDateString() : "date not stated";
     const reasons = fit?.reasons.length ? h("ul", { class: "why" }, ...fit.reasons.map((reason) => h("li", {}, reason))) : null;
-    const breakdown = `Skills ${Math.round(match.breakdown.skills * 100)}%, title ${Math.round(match.breakdown.title * 100)}%, seniority ${Math.round(match.breakdown.seniority * 100)}%, recency ${Math.round(match.breakdown.recency * 100)}%`;
+    const breakdown = `Skills ${Math.round(match.breakdown.skills * 100)}%, title ${Math.round(match.breakdown.title * 100)}%, seniority ${Math.round(match.breakdown.seniority * 100)}%, recency ${Math.round(match.breakdown.recency * 100)}%${workNote(match.breakdown.work)}`;
     // Set width through the CSSOM, not a style attribute, so the strict Content Security Policy allows it.
     const fill = h("span");
     fill.style.width = `${Math.max(2, Math.min(100, score))}%`;

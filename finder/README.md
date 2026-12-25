@@ -265,6 +265,7 @@ Search results are not kept; press **Find jobs** again after a refresh.
 | `src/core/classify.ts` | Location text to work mode, countries, India / International |
 | `src/core/scope.ts` | The checkbox rule |
 | `src/core/score.ts` | Deterministic score and ranking |
+| `src/core/work.ts` | What kind of work a title names, so shared skills alone do not make a match |
 | `src/core/dedupe.ts` | One card per opening, whatever number of places list it |
 | `src/core/profile.ts` | Rule-based resume to profile |
 | `src/core/text.ts` | HTML to text, canonical URLs, hashing, required years, title words |

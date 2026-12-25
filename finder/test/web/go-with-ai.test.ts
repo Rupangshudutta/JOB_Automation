@@ -10,7 +10,7 @@ const NANA = "http://127.0.0.1:3000/api/runs";
 const RESUME = "Asha Rao\nSalesforce Developer\nasha@example.com\nKolkata, India\n3 years of experience with Apex, LWC and SOQL";
 
 const match = (id: string, title: string) => ({
-  score: 80, breakdown: { skills: 1, title: 1, seniority: 1, recency: 1 }, matchedSkills: ["Apex"], missingSkills: ["Kafka"], scopeReason: "Remote",
+  score: 80, breakdown: { skills: 1, title: 1, seniority: 1, recency: 1, work: 1 }, matchedSkills: ["Apex"], missingSkills: ["Kafka"], scopeReason: "Remote",
   job: { id, source: "greenhouse", url: `https://job-boards.greenhouse.io/acme/jobs/${id}`, applyUrl: `https://job-boards.greenhouse.io/acme/jobs/${id}`, title, company: "Acme",
     location: "Remote", postedAt: Date.UTC(2026, 11, 20), excerpt: "Short text.", sourceCredit: { label: "Greenhouse", url: "https://example.com" } },
 });
@@ -108,6 +108,14 @@ describe("Go with AI", () => {
     expect(status()).toContain("None of the 2 jobs found is a good match");
     expect(calls.some((call) => call.url === NANA)).toBe(false);
     [OPEN.score, CLOSED.score] = [open, closed];
+  });
+
+  it("does not spend AI on a job in another line of work, however many skills it names", async () => {
+    OPEN.breakdown.work = CLOSED.breakdown.work = 0.35;
+    await press();
+    expect(status()).toContain("None of the 2 jobs found is a good match");
+    expect(calls.some((call) => call.url === NANA)).toBe(false);
+    OPEN.breakdown.work = CLOSED.breakdown.work = 1;
   });
 
   it("does not start with limits that make no sense", async () => {

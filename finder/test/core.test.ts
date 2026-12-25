@@ -3,6 +3,7 @@ import { extractProfile, yearsFromDateRanges } from "../src/core/profile";
 import { matchesScope } from "../src/core/scope";
 import { dropRepeats } from "../src/core/dedupe";
 import { rankJobs, skillCoverage, titleSimilarity, seniorityFit } from "../src/core/score";
+import { NEAR_WORK, OTHER_WORK, SAME_WORK, workFit } from "../src/core/work";
 import { findSkills, slugForSkillName } from "../src/core/skills";
 import { canonicalUrl, htmlToText, parseExperienceMin, titleTokens } from "../src/core/text";
 import type { CandidateProfile, JobRecord } from "../src/core/types";
@@ -63,6 +64,12 @@ describe("profile extraction", () => {
     expect(profile.skills.map((skill) => skill.name)).toEqual(expect.arrayContaining(["Apex", "Lightning Web Components", "SOQL", "TypeScript"]));
     expect(profile.skills.find((skill) => skill.name === "Apex")?.evidence).toContain("Apex triggers");
   });
+  it("reads the role, not the sentence or the skills around it", () => {
+    const roles = (text: string) => extractProfile(text).targetRoles;
+    expect(roles("Asha Rao\nSalesforce Developer | Apex, LWC\nSalesforce Developer with one year of experience.")).toEqual(["Salesforce Developer"]);
+    expect(roles("Front-end Developer - Example Pvt Ltd")).toEqual(["Front-end Developer"]);
+    expect(roles("I worked closely with every engineer on the platform team")).toEqual([]);
+  });
   it("counts work date ranges and skips education", () => {
     const years = yearsFromDateRanges(resume, new Date(Date.UTC(2026, 11, 1)));
     expect(years).toBe(3.3); // Sep 2023 to Dec 2026 is 39 months
@@ -119,6 +126,70 @@ describe("scoring", () => {
     expect(ranked[0]!.matchedSkills).toEqual(["Apex", "Lightning Web Components", "SOQL"]);
     expect(ranked[0]!.missingSkills).toEqual(["Salesforce"]);
     expect(ranked[0]!.score).toBeGreaterThan(ranked[1]!.score);
+  });
+});
+
+describe("line of work", () => {
+  const skilled = { ...profile, skills: ["Salesforce", "Apex", "LWC", "SOQL", "JavaScript", "TypeScript", "Python"].map((name) => ({ name, evidence: "" })) };
+  let next = 0;
+  const posting = (title: string, skills: string[], extra: Partial<JobRecord> = {}) => job({ id: String(next++).padStart(32, "0"), title, skills, ...extra });
+  const order = (jobs: JobRecord[], who: CandidateProfile = skilled) => rankJobs(jobs, who, undefined, NOW).map((match) => match.job.title);
+
+  it("puts your own work first, whatever skills other jobs mention (titles and skills seen on the live site)", () => {
+    const old = { postedAt: NOW - 5 * 86_400_000 };
+    const jobs = [
+      posting("Technical Support Engineer", ["python", "salesforce", "shell"]),
+      posting("Account Executive APAC", ["salesforce", "excel"]),
+      posting("Actuarial Analyst - Fully Remote", ["python", "sql"]),
+      posting("Customer Success Partner", ["salesforce", "excel"]),
+      posting("Junior Instructional Designer", ["salesforce"], { experienceMin: 1 }),
+      posting("Salesforce Developer", ["javascript", "salesforce", "apex", "lwc", "soql", "sfcpq", "revenuecloud", "salescloud", "cicd", "git"], old),
+      posting("Salesforce Support Engineer", ["javascript", "salesforce", "apex", "lwc", "visualforce", "sfcpq", "salescloud", "servicecloud", "excel"], old),
+      posting("Salesforce Consultant, Revenue Cloud", ["javascript", "salesforce", "apex", "lwc", "sfcpq", "servicecloud", "mulesoft", "aws"], old),
+      posting("Software Developer", ["javascript", "typescript", "sql", "react", "postgresql"], old),
+      posting("Senior Salesforce Developer", ["salesforce", "apex", "lwc", "soql"], { ...old, experienceMin: 8 }),
+    ];
+    const titles = order(jobs);
+    expect(titles).toHaveLength(jobs.length); // nothing is dropped, senior jobs included
+    expect(titles.slice(0, 5).sort()).toEqual(["Salesforce Consultant, Revenue Cloud", "Salesforce Developer", "Salesforce Support Engineer", "Senior Salesforce Developer", "Software Developer"]);
+    expect(titles.slice(-4).sort()).toEqual(["Account Executive APAC", "Actuarial Analyst - Fully Remote", "Customer Success Partner", "Junior Instructional Designer"]);
+  });
+  it("ranks a software job with none of your skills above a sales job that names one", () => {
+    expect(order([posting("Account Executive", ["salesforce", "excel"]), posting("Software Developer", ["java", "react"], { postedAt: NOW - 5 * 86_400_000 })])[0]).toBe("Software Developer");
+  });
+  it("works the same for people who do not write software", () => {
+    const seller = { ...profile, headline: "Account Executive", targetRoles: ["Account Executive"], skills: [{ name: "Salesforce", evidence: "" }] };
+    expect(order([posting("Salesforce Developer", ["salesforce"]), posting("Sales Manager", ["salesforce", "excel"])], seller)[0]).toBe("Sales Manager");
+  });
+  const fit = (title: string, wanted = ["Salesforce Developer"], titleMatch = titleSimilarity(title, wanted)) => workFit(title, wanted, titleMatch, new Set(["sfcpq"]));
+  it.each([
+    ["Salesforce Developer - Sales Cloud"], ["Salesforce Sales Cloud Consultant"], ["Salesforce Marketing Cloud Developer"], ["Senior Salesforce Engineer, Sales Systems"],
+    ["Software Engineer, Payroll"], ["Software Engineer, Tax"], ["Full Stack Engineer - Talent Products"], ["Backend Engineer, HR Tech"], ["Senior Software Engineer (Growth)"],
+    ["Software Engineer II, Customer Support Platform"], ["Engineer for Marketing Automation"], ["Staff Engineer - Accounting"], ["Service Cloud Architect"], ["UI/UX Developer"],
+    ["Software Engineer II"], ["Salesforce Administrator"], ["Sales Systems Administrator"], ["Integration Developer & Support Engineer I"], ["Member of Technical Staff"], ["Engineering Manager, Payments"],
+    ["Director of Engineering"], ["Forward Deployed Engineer"], ["CPQ Specialist"], ["Salesforce Consultant, Revenue Cloud"], ["AI Builder in Residence | rthmc | Contractor"], ["Robotics and Software Engineering Intern"], ["SDE II"], ["Tech Lead"],
+    ["Lead Software Engineer - Customer Success Platform"], ["Senior Customer Reliability Engineer"], ["Salesforce CPQ Consultant - Revenue Cloud"],
+  ])("knows %s as your line of work", (title) => expect(fit(title)).toBe(SAME_WORK));
+  it.each([
+    ["QA Tester"], ["QA Automation Engineer"], ["Quality Analyst"], ["Data Analyst"], ["Data Scientist II, Community Growth"], ["Business Systems Analyst"], ["Technical Support Engineer"], ["Cloud Support Engineer (Night Shift)"],
+    ["Salesforce Support Engineer (Techno Functional)"], ["2nd Level Support Specialist"], ["Product Manager, Sales Tools"], ["Developer Advocate"],
+    ["Machine Learning Analyst"], ["Software Support Engineer II"], ["L1 Technical Support Engineer, (Spanish Speaking)"], ["Program Manager, Finance – Order-to-Cash Escalations"],
+  ])("knows %s as near it", (title) => expect(fit(title)).toBe(NEAR_WORK));
+  it.each([
+    ["Account Executive"], ["Account Executive APAC"], ["Account Executive, Developer Tools"], ["Sales Engineer"], ["Salesforce Account Executive"], ["Customer Success Manager"], ["Customer Success Partner"],
+    ["Junior Instructional Designer"], ["Actuarial Analyst - Fully Remote | Upto $80/hr"], ["Senior Executive Learning Resources (LR) Marketing"], ["Technical Recruiter, Engineering"], ["Director of Sales"], ["Manager, Marketing"],
+    ["Business Developer"], ["Tax Consultant"], ["Payroll Administrator"], ["Brand Designer"], ["Mechanical Engineer"], ["Truck Driver"],
+    ["Learning and Development Manager"], ["Sr. Sales Commission Analyst"], ["Senior Financial Analyst, Strategic Finance (R&D & Reporting)"], ["Sales Strategy & Operations, Enterprise"], ["Product Marketing Manager, Business Aviation"],
+    ["Associate Manager, Growth Marketing Operations"], ["Customer Service Operations Analyst"], ["Enterprise Sales Executive"],
+  ])("knows %s as another line of work", (title) => expect(fit(title)).toBe(OTHER_WORK));
+  it("takes the closest of the roles you want, and does not judge when you name none", () => {
+    expect(fit("Project Manager", ["Salesforce Developer", "Project Manager"])).toBe(SAME_WORK);
+    expect(fit("Registered Nurse", ["Marine Biologist"])).toBe(OTHER_WORK);
+    expect(fit("Anything", [])).toBe(SAME_WORK);
+  });
+  it("weighs the word that names your field above the word every tech job shares", () => {
+    expect(titleSimilarity("Salesforce Consultant", ["Salesforce Developer"])).toBeGreaterThan(titleSimilarity("ServiceNow Developer", ["Salesforce Developer"]));
+    expect(titleSimilarity("Salesforce Engineer", ["Salesforce Developer"])).toBe(1);
   });
 });
 

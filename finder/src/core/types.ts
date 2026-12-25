@@ -81,6 +81,8 @@ export interface ScoreBreakdown {
   title: number;
   seniority: number;
   recency: number;
+  /** 1 your line of work, 0.75 near it, 0.35 another one. The rest of the score is multiplied by it. */
+  work: number;
 }
 
 export interface JobMatch {
