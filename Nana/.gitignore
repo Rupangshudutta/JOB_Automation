@@ -1,4 +1,5 @@
 .env
+.run-llm.json
 node_modules/
 dist/
 .venv/

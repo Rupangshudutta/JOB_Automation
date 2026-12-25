@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseAshby, parseGreenhouse, parseLever } from "../src/sources/ats";
-import { parseAdzuna, parseHimalayas, parseRemoteOk } from "../src/sources/boards";
+import { parseAdzuna, parseArbeitnow, parseHimalayas, parseJobicy, parseRemoteOk } from "../src/sources/boards";
 import { getJson } from "../src/sources/http";
 import { normalizePosting } from "../src/sources/normalize";
 import { SourceError } from "../src/sources/types";
@@ -66,6 +66,20 @@ describe("job boards", () => {
     expect(developer!.url).not.toContain("utm_source");
     expect(developer!.sourceCredit).toEqual({ label: "Jobs by Adzuna", url: "https://www.adzuna.in" });
     expect(frontend).toMatchObject({ workMode: "remote", inIndia: true });
+  });
+});
+
+describe("boards without a key", () => {
+  it("parses Arbeitnow, newest ones only, and keeps an unstated work mode unknown", async () => {
+    const item = (title: string, remote: boolean) => ({ slug: title, company_name: "Acme", title, description: "<p>We use TypeScript</p>", remote, url: `https://www.arbeitnow.com/jobs/${title}`, location: "Berlin", created_at: 1_766_000_000 });
+    const { postings, skipped } = parseArbeitnow({ data: [item("one", true), { title: "no company" }, item("three", false)] }, 2);
+    expect([postings.length, skipped]).toEqual([1, 1]);
+    expect(await normalizePosting(postings[0]!)).toMatchObject({ workMode: "remote", countries: ["DE"], skills: ["typescript"], sourceCredit: { label: "Arbeitnow" } });
+  });
+  it("parses Jobicy's places and entities", async () => {
+    const { postings } = parseJobicy({ jobs: [{ id: 7, url: "https://jobicy.com/jobs/7", jobTitle: "R&amp;D Developer", companyName: "Acme", jobGeo: "India,  Europe", jobDescription: "<p>Apex</p>", pubDate: "2026-12-20 10:00:00" }] });
+    expect(postings[0]).toMatchObject({ title: "R&D Developer", postedAt: Date.UTC(2026, 11, 20, 10), credit: { label: "Jobicy" } });
+    expect(await normalizePosting(postings[0]!)).toMatchObject({ workMode: "remote", inIndia: true, international: true });
   });
 });
 

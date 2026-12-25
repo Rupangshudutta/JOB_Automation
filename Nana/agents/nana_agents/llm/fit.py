@@ -27,9 +27,10 @@ seniority_fit is 'over' when the job needs clearly more experience than the cand
 Location has already been checked; do not score it."""
 
 
-def score_job(llm: LLMClient, profile_summary: str, *, title: str, company: str, location: str | None, description_md: str) -> FitScore:
-    description = description_md[:MAX_JD_CHARS]
-    truncated = " (truncated)" if len(description_md) > MAX_JD_CHARS else ""
+def score_job(llm: LLMClient, profile_summary: str, *, title: str, company: str, location: str | None, description_md: str,
+              max_jd_chars: int = MAX_JD_CHARS) -> FitScore:
+    description = description_md[:max_jd_chars]
+    truncated = " (truncated)" if len(description_md) > max_jd_chars else ""
     user = (
         f"CANDIDATE PROFILE:\n{profile_summary}\n\n"
         f"JOB:\nTitle: {title}\nCompany: {company}\nLocation: {location or 'not stated'}\n"

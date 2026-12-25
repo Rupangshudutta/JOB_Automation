@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { extractProfile, yearsFromDateRanges } from "../src/core/profile";
 import { matchesScope } from "../src/core/scope";
-import { rankJobs, skillCoverage, titleSimilarity, tooSenior } from "../src/core/score";
+import { dropRepeats } from "../src/core/dedupe";
+import { rankJobs, skillCoverage, titleSimilarity, seniorityFit } from "../src/core/score";
 import { findSkills, slugForSkillName } from "../src/core/skills";
 import { canonicalUrl, htmlToText, parseExperienceMin, titleTokens } from "../src/core/text";
 import type { CandidateProfile, JobRecord } from "../src/core/types";
@@ -95,10 +96,13 @@ describe("scoring", () => {
     expect(titleSimilarity("Sr. SFDC Dev", ["Salesforce Developer"])).toBe(1);
     expect(titleSimilarity("Marketing Manager", ["Salesforce Developer"])).toBe(0);
   });
-  it("drops jobs that ask for far more experience", () => {
-    expect(tooSenior({ experienceMin: 5 }, 1.5)).toBe(true);
-    expect(tooSenior({ experienceMin: 3 }, 1.5)).toBe(false);
-    expect(tooSenior({ experienceMin: null }, 1.5)).toBe(false);
+  it("ranks a job above your level lower, but never drops it", () => {
+    const fit = (experienceMin: number | null) => seniorityFit({ title: "Developer", experienceMin }, 1.5, "junior");
+    expect([fit(1), fit(3), fit(10)]).toEqual([1, 0.6, 0.3]);
+  });
+  it("does not trust a job that lists a single skill as much as one that lists several", () => {
+    const have = new Set(["apex", "python"]);
+    expect(skillCoverage(["python"], have)).toBeLessThan(skillCoverage(["apex", "python"], have));
   });
   it("ranks the fitting job first and explains it", () => {
     const ranked = rankJobs(
@@ -111,7 +115,7 @@ describe("scoring", () => {
       undefined,
       NOW,
     );
-    expect(ranked.map((match) => match.job.id)).toEqual(["c".repeat(32), "b".repeat(32)]);
+    expect(ranked.map((match) => match.job.id)).toEqual(["c".repeat(32), "d".repeat(32), "b".repeat(32)]);
     expect(ranked[0]!.matchedSkills).toEqual(["Apex", "Lightning Web Components", "SOQL"]);
     expect(ranked[0]!.missingSkills).toEqual(["Salesforce"]);
     expect(ranked[0]!.score).toBeGreaterThan(ranked[1]!.score);
@@ -140,5 +144,24 @@ describe("checkbox rule", () => {
     const choice = { where: ["international"] as const, how: ["office"] as const, includeUnclear: false };
     expect(matchesScope(officeAbroad, choice)).toBe(true);
     expect(matchesScope(remoteIndia, choice)).toBe(false);
+  });
+});
+
+describe("repeated jobs", () => {
+  const listed = (id: string, more: Partial<JobRecord>) => job({ id: id.repeat(32), skills: ["apex"], ...more });
+  const open = (jobs: JobRecord[]) => dropRepeats(rankJobs(jobs, profile, undefined, NOW));
+
+  it("shows one opening once, whatever city or site it is listed on", () => {
+    const matches = open([
+      listed("a", { title: "Apex Developer (Remote, India)", company: "Acme Pvt Ltd", source: "himalayas", location: "India" }),
+      listed("b", { title: "Apex Developer - Pune", company: "Acme", source: "greenhouse", location: "Pune" }),
+      listed("c", { title: "Apex Developer", company: "ACME Inc.", source: "adzuna", location: "Kolkata" }),
+    ]);
+    expect(matches.map((match) => match.job.id[0])).toEqual(["b"]); // the employer's own posting is the one kept
+    expect(matches[0]!.alsoIn!.sort()).toEqual(["India", "Kolkata"]);
+  });
+  it("keeps jobs that differ in level, field or company", () => {
+    const titles = ["Engineer", "Senior Engineer", "Engineer - Backend", "Engineer - Frontend"].map((title, index) => listed("abcd"[index]!, { title }));
+    expect(open([...titles, listed("e", { title: "Engineer", company: "Y" })])).toHaveLength(5);
   });
 });

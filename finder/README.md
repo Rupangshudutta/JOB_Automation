@@ -120,6 +120,7 @@ The browser calls the model directly with the OpenAI-compatible `/v1/chat/comple
 |---|---|---|
 | Google Gemini (AI Studio key) | Cloud, needs a key | Address, Flash model |
 | OpenAI, OpenRouter, Groq | Cloud, needs a key | Address, a small model |
+| Claude (Anthropic key) | Cloud, needs a key | Address, `claude-opus-5-6` |
 | llamafile or llama.cpp server | On this device | `127.0.0.1:8080`; the loaded model is found by the test |
 | LM Studio | On this device | `127.0.0.1:1234`; the loaded model is found by the test |
 | Ollama | On this device | `localhost:11434`, `llama3.1:8b` |
@@ -130,6 +131,8 @@ The list always shows all of them, and picking one switches between **My API key
 A local model must run on the **same device as the browser**. On a phone, `127.0.0.1` is the phone, so it cannot reach a model on your computer; use an API key there.
 
 **Google Gemini.** Choose **Google Gemini**, paste the key from [Google AI Studio](https://aistudio.google.com/apikey), test, save. The preset holds Google's OpenAI-compatible address and a Flash model; if your key does not offer that model, the test picks the newest Flash it does offer. With a free key, [Google's terms](https://ai.google.dev/gemini-api/terms) allow it to use what is sent to improve its products and let people read it, and ask you not to send personal information. The page takes email addresses and phone numbers out of the resume text before any cloud call; names and employers stay in.
+
+**Claude.** Choose **Claude (Anthropic key)** and paste a key from the [Claude Console](https://platform.claude.com/settings/keys); a Claude.ai plan does not include one. `src/web/claude.ts` calls Claude through Anthropic's own SDK, because its OpenAI-compatible address is meant only for trying models out. The SDK loads only when a Claude key is used. `claude-opus-5-6` is the preset; `claude-haiku-5-5` costs far less. Set a spending limit in the Console.
 
 **llamafile or llama.cpp.** Start the server, wait until it says it is listening, then choose **llamafile or llama.cpp server**:
 
@@ -165,9 +168,13 @@ sudo systemctl edit ollama.service && sudo systemctl daemon-reload && sudo syste
 
 **Other cloud keys.** Any OpenAI-compatible provider (OpenAI, OpenRouter, Groq presets included). The key is kept in `sessionStorage` (gone when the tab closes) unless the visitor ticks Remember. A strict Content Security Policy (`src/web/public/_headers`) allows scripts only from this site and Cloudflare Turnstile, which protects the key from injected code. Some providers refuse browser calls; the test says so.
 
+## Go with AI
+
+The second button hands the best matches to [Nana](../Nana/docs/go-with-ai.md) at `http://127.0.0.1:3000` on the visitor's own computer, because a website cannot fill in another company's form. `src/web/auto.ts` is the button and the run, `src/web/run-view.ts` draws each job, and `src/web/nana.ts` is the calls. The Worker is not involved beyond the search and `GET /api/jobs/:id`: the resume and the key go from the browser straight to `127.0.0.1`. If you deploy your own copy, add its address to `NANA_SITE_ORIGINS` in `Nana/.env`.
+
 ## How ingest works
 
-`config/sources.json` becomes about 40 **units** (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.
+`config/sources.json` becomes 109 **units**, 74 without an Adzuna key (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.
 
 ```mermaid
 flowchart TB
@@ -187,7 +194,7 @@ flowchart TB
     E --> ST["Record status and next run"]
 ```
 
-To add a company, add one line to `companies` with its board slug (the part after `boards.greenhouse.io/`, `jobs.lever.co/` or `jobs.ashbyhq.com/`). A wrong slug shows as `gone` on `/api/sources` and never affects other units. The three companies shipped are the ones whose recorded responses the tests use; add the Indian and global employers you care about.
+To add a company, add one line to `companies` with its board slug (the part after `boards.greenhouse.io/`, `jobs.lever.co/` or `jobs.ashbyhq.com/`). A wrong slug shows as `gone` on `/api/sources` and never affects other units. The 65 companies shipped were found with web searches for employers that hire in India or remotely, and are read once a day; three of them have recorded responses in the tests.
 
 ## API
 
@@ -195,7 +202,7 @@ All responses are JSON with `Cache-Control: no-store`. Errors are `{ "error": "<
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `POST /api/search` | `SearchRequest` (below), header `X-Turnstile-Token` when Turnstile is on | `{ matches: JobMatch[], candidates, sources: SourceStatus[] }`. 400 bad input, 403 bot check, 413 body over 64 KB, 429 over 20 searches a minute per IP |
+| `POST /api/search` | `SearchRequest` (below), header `X-Turnstile-Token` when Turnstile is on | `{ matches: JobMatch[], candidates, repeats, sources: SourceStatus[] }`. 400 bad input, 403 bot check, 413 body over 64 KB, 429 over 20 searches a minute per IP |
 | `GET /api/jobs/:id` | none | One `JobRecord`, or 404 when it has closed |
 | `GET /api/sources` | none | Status of every unit: `ok`, `empty`, `blocked`, `gone`, `error`, `skipped`, `never` |
 | `GET /api/config` | none | `{ turnstileSiteKey }` |
@@ -244,6 +251,8 @@ Nothing about visitors is stored on the server.
 | `localStorage` `jobfinder.saved` | Resume text, profile fields as typed, search choices | **Clear saved data** |
 | `localStorage` `jobfinder.llm` | AI provider, address, model; the API key only if Remember is ticked | **Clear saved data**, or saving other settings |
 | `sessionStorage` `jobfinder.llm.key` | The API key when Remember is not ticked | The tab closes |
+| `sessionStorage` `jobfinder.hunter` | The optional Hunter.io key | The tab closes |
+| `localStorage` `jobfinder.nana` | That Go with AI was used here, so the page picks up the last run after a refresh | **Clear saved data** |
 
 Search results are not kept; press **Find jobs** again after a refresh.
 
@@ -255,7 +264,8 @@ Search results are not kept; press **Find jobs** again after a refresh.
 | `src/core/skills.ts` | Skills dictionary (tech roles), used on resumes and job descriptions alike |
 | `src/core/classify.ts` | Location text to work mode, countries, India / International |
 | `src/core/scope.ts` | The checkbox rule |
-| `src/core/score.ts` | Deterministic score, hard filter, ranking |
+| `src/core/score.ts` | Deterministic score and ranking |
+| `src/core/dedupe.ts` | One card per opening, whatever number of places list it |
 | `src/core/profile.ts` | Rule-based resume to profile |
 | `src/core/text.ts` | HTML to text, canonical URLs, hashing, required years, title words |
 | `src/sources/*` | One adapter per source, polite HTTP client, normalization |
@@ -266,6 +276,8 @@ Search results are not kept; press **Find jobs** again after a refresh.
 | `src/worker/schema.ts` | Creates the tables on a new database; safe to repeat |
 | `src/web/main.ts` | The page (plain TypeScript; untrusted text only via `textContent`) |
 | `src/web/llm.ts`, `ai.ts` | Provider presets, OpenAI-compatible client, connection test, profile extraction, re-rank |
+| `src/web/claude.ts`, `provider.ts` | Claude through Anthropic's SDK, and the choice between the two clients |
+| `src/web/auto.ts`, `run-view.ts`, `nana.ts` | Go with AI: the button and the run, one card per job (score, questions, email), the calls to Nana on this computer |
 | `src/web/saved.ts` | What the page remembers between visits |
 | `src/web/extract.ts` | PDF, DOCX and TXT to text in the browser |
 | `src/web/guide.*` | The interactive guide |
@@ -289,7 +301,7 @@ Adzuna's free request allowance is set per account and was not visible without a
 ## Testing
 
 ```bash
-npm test          # vitest, 102 tests
+npm test          # vitest, 131 tests
 npm run typecheck # Worker and web configs
 ```
 

@@ -42,7 +42,7 @@ describe("AI settings", () => {
 
   it("offers every provider whichever kind is chosen, No AI included", () => {
     const all = [...PRESETS.map((preset) => preset.id), ""].sort();
-    expect(PRESETS.map((preset) => preset.id)).toEqual(expect.arrayContaining(["gemini", "openai", "openrouter", "groq", "llamacpp", "lmstudio", "ollama"]));
+    expect(PRESETS.map((preset) => preset.id)).toEqual(expect.arrayContaining(["gemini", "openai", "openrouter", "groq", "claude", "llamacpp", "lmstudio", "ollama"]));
     for (const kind of ["none", "cloud", "local"]) {
       use(kind);
       expect(choices().sort()).toEqual(all);

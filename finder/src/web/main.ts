@@ -9,11 +9,13 @@
 import { extractProfile, seniorityFromYears } from "../core/profile";
 import type { CandidateProfile, JobMatch, LlmFit, SearchResponse, SourceStatus } from "../core/types";
 import { profileWithLlm, rerankWithLlm } from "./ai";
+import { clearLimits, wireGoWithAi } from "./auto";
 import { extractText } from "./extract";
 import {
-  clearSettings, DEFAULT_SETTINGS, defaultPreset, isLoopback, loadSettings, normalizeBaseUrl, OpenAiCompatibleProvider, presetFor, PRESETS, saveSettings,
-  type ClientOptions, type LlmMode, type LlmSettings, type Preset,
+  clearSettings, DEFAULT_SETTINGS, defaultPreset, isLoopback, loadSettings, normalizeBaseUrl, presetFor, PRESETS, saveSettings,
+  type ClientOptions, type LlmMode, type LlmProvider, type LlmSettings, type Preset,
 } from "./llm";
+import { createProvider } from "./provider";
 import { clearSaved, loadSaved, save, type SavedState } from "./saved";
 
 // ── tiny DOM helpers ─────────────────────────────────────────────────────────
@@ -52,6 +54,8 @@ const splitList = (text: string): string[] => [...new Set(text.split(/[,\n]/).ma
 
 let resumeText = "";
 let resumeName = "";
+/** The PDF itself, only while this page is open: Nana can attach it to a form when no tailored one is made. */
+let resumePdf: Blob | null = null;
 let profile: CandidateProfile | null = null;
 let lastMatches: JobMatch[] = [];
 let llmFits = new Map<string, LlmFit>();
@@ -59,10 +63,10 @@ let settings: LlmSettings = loadSettings();
 let turnstileToken: string | null = null;
 let turnstileWidget: string | null = null;
 
-function provider(options: ClientOptions = {}): OpenAiCompatibleProvider | null {
+function provider(options: ClientOptions = {}): LlmProvider | null {
   if (settings.mode === "none") return null;
   try {
-    return new OpenAiCompatibleProvider(settings, options);
+    return createProvider(settings, options);
   } catch {
     return null; // Saved before the address was checked. The AI settings button says it needs setup.
   }
@@ -72,7 +76,7 @@ function provider(options: ClientOptions = {}): OpenAiCompatibleProvider | null 
  * Runs one AI job from a button. While it works, the button reads "Stop" and the status counts the seconds,
  * because a local model can take minutes. `work` returns the sentence to end on.
  */
-function wireAiJob(buttonId: string, statusId: string, failed: string, work: (llm: OpenAiCompatibleProvider, say: (text: string) => void) => Promise<string>): void {
+function wireAiJob(buttonId: string, statusId: string, failed: string, work: (llm: LlmProvider, say: (text: string) => void) => Promise<string>): void {
   const button = $<HTMLButtonElement>(buttonId);
   const label = button.textContent;
   let running: AbortController | null = null;
@@ -102,8 +106,9 @@ function wireAiJob(buttonId: string, statusId: string, failed: string, work: (ll
 
 // ── step 1: resume ───────────────────────────────────────────────────────────
 
-async function useResume(text: string, source: string): Promise<void> {
+async function useResume(text: string, source: string, pdf: Blob | null = null): Promise<void> {
   resumeText = text;
+  resumePdf = pdf;
   resumeName = source;
   profile = extractProfile(text);
   showProfile(profile);
@@ -122,7 +127,7 @@ async function onFile(file: File | undefined): Promise<void> {
   if (!file) return;
   setStatus("resume-status", `Reading ${file.name}…`);
   try {
-    await useResume(await extractText(file), file.name);
+    await useResume(await extractText(file), file.name, /\.pdf$/i.test(file.name) || file.type === "application/pdf" ? file : null);
   } catch (error) {
     setStatus("resume-status", (error as Error).message, true);
   }
@@ -255,6 +260,7 @@ function wireSaved(): void {
     if (!confirm("Clear your resume, profile, search choices and AI settings (API key included) from this browser?")) return;
     clearSaved();
     clearSettings();
+    clearLimits();
     location.reload();
   });
 }
@@ -276,13 +282,14 @@ function wireSearch(): void {
   $("search").addEventListener("click", () => void runSearch());
 }
 
-async function runSearch(): Promise<void> {
+/** Returns the matches, or null when it could not search (the reason is then on the page). */
+async function runSearch(): Promise<JobMatch[] | null> {
   profile = readProfile();
   const mode = (checked("mode")[0] ?? "auto") as "auto" | "role" | "headline";
   const text = $<HTMLInputElement>("s-text").value.trim();
-  if (mode !== "auto" && !text) return setStatus("search-status", "Type a role or headline, or choose 'My profile'.", true);
+  if (mode !== "auto" && !text) return cannotSearch("Type a role or headline, or choose 'My profile'.");
   if (mode === "auto" && profile.targetRoles.length === 0 && profile.skills.length === 0) {
-    return setStatus("search-status", "Add at least one role or skill to your profile first.", true);
+    return cannotSearch("Add at least one role or skill to your profile first.");
   }
   const days = $<HTMLSelectElement>("s-days").value;
   const body = {
@@ -309,15 +316,21 @@ async function runSearch(): Promise<void> {
     renderResults();
     renderSources(data.sources);
     renderElsewhere(mode === "auto" ? (profile.targetRoles[0] ?? profile.headline ?? "") : text);
-    setStatus("search-status", data.matches.length ? `${data.matches.length} matches from ${data.candidates} candidates.` : "No matches yet. Try ticking more boxes or 'Include unclear'.");
+    setStatus("search-status", data.matches.length ? `${data.matches.length} matches from ${data.candidates} candidates.${data.repeats ? ` ${data.repeats} repeated listings were left out.` : ""}` : "No matches yet. Try ticking more boxes or 'Include unclear'.");
     $("results-card").hidden = false;
     $("ai-rank").hidden = !provider() || data.matches.length === 0;
+    return data.matches;
   } catch (error) {
-    setStatus("search-status", (error as Error).message, true);
+    return cannotSearch((error as Error).message);
   } finally {
     button.disabled = false;
     resetTurnstile();
   }
+}
+
+function cannotSearch(reason: string): null {
+  setStatus("search-status", reason, true);
+  return null;
 }
 
 // ── results ──────────────────────────────────────────────────────────────────
@@ -351,6 +364,7 @@ function renderResults(): void {
         bar,
         h("p", { class: "muted small" }, fit ? "Scored by your AI model." : breakdown),
         reasons,
+        match.alsoIn?.length ? h("p", { class: "muted small" }, `Also listed in: ${match.alsoIn.join(", ")}`) : null,
         chipList(match.matchedSkills, "have"),
         chipList(fit?.missing.length ? fit.missing : match.missingSkills, "miss"),
         h("p", { class: "small" }, match.job.excerpt),
@@ -470,6 +484,7 @@ function wireAiDialog(): void {
     $("ai-cloud-note").hidden = current !== "cloud";
     $("ai-key-label").textContent = current === "local" ? "API key (only if you started your server with one)" : "API key";
     $("ai-gemini-help").hidden = picked?.id !== "gemini";
+    $("ai-claude-help").hidden = picked?.id !== "claude";
     $("ai-local-note").hidden = current !== "local";
     $("ai-local-help").hidden = current !== "local";
     for (const help of document.querySelectorAll<HTMLElement>("[data-help]")) help.hidden = help.dataset.help !== (picked?.id ?? "llamacpp");
@@ -573,7 +588,7 @@ function wireAiDialog(): void {
     const timer = setInterval(show, 1000);
     show();
     let passed = true;
-    const llm = new OpenAiCompatibleProvider(draft, { signal: run.signal, onProgress: (text) => (progress = text) });
+    const llm = createProvider(draft, { signal: run.signal, onProgress: (text) => (progress = text) });
     const result = await llm.testConnection((step) => {
       if (run.signal.aborted) return;
       passed &&= step.ok;
@@ -650,5 +665,17 @@ wireSearch();
 wireRerank();
 wireAiDialog();
 wireSaved();
+wireGoWithAi(
+  {
+    settings: () => settings,
+    provider,
+    openAiSettings: () => $("open-ai").click(),
+    resume: () => ({ name: resumeName, text: resumeText, pdf: resumePdf }),
+    profile: readProfile,
+    search: runSearch,
+  },
+  h as Parameters<typeof wireGoWithAi>[1],
+  safeHref,
+);
 restore();
 void setupTurnstile();

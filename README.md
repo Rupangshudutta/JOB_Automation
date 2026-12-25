@@ -9,7 +9,7 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 | [`finder/`](finder/README.md) | **Job Finder**, the public website | Anyone | Cloudflare Workers + D1 |
 | [`Nana/`](Nana/README.md) | **Nana**: finds, scores and tracks jobs, tailors the resume truthfully, fills application forms (never submits), drafts HR emails | One person, on their laptop | Python + NestJS + Angular + PostgreSQL |
 
-**Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 102 tests and a deploy dry run pass in CI. The AI options are tested in Chromium against stand-in servers, not yet against a real Gemini key, llamafile or LM Studio. A real Adzuna key is untested too.
+**Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 143 tests and a deploy dry run pass in CI. The AI options and **Go with AI** are tested in Chromium against stand-in AI servers and stand-in job forms, not yet against a real key, llamafile or LM Studio, or a real employer's form. A real Adzuna key is untested too.
 
 ## Contents
 
@@ -32,7 +32,8 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 2. **Searches the way you choose:** by your profile (relevant jobs), by a job role name, or by a technical headline.
 3. **Looks only where you tick:** India, International, Remote / WFH, Hybrid, Office. You can also limit how recently a job was posted.
 4. **Ranks and explains:** each job shows its score, the skills that matched and the ones missing. **Apply** opens the original posting.
-5. **Uses AI only if you want it:** your own API key (a Google AI Studio key is enough), or a model on your own computer (llamafile, llama.cpp, LM Studio, Ollama). Everything works without AI.
+5. **Uses AI only if you want it:** your own API key (a Google AI Studio key is enough; Claude, OpenAI, OpenRouter and Groq work too), or a model on your own computer (llamafile, llama.cpp, LM Studio, Ollama). Everything works without AI.
+6. **Go with AI** (needs [Nana](Nana/docs/go-with-ai.md) running on the same computer): refines your resume for each of the best jobs until it scores 98 of 100 (or as high as the truth allows), fills the application forms, finds a hiring contact and drafts the email. The page shows the state of every job and asks you what Nana does not know. You press Submit and send the emails yourself.
 
 To see the matching rules in action, open the interactive guide at `/guide.html` on a running copy ([source](finder/src/web/guide.html)). It lets you try the checkboxes, the location rules and the score.
 
@@ -55,7 +56,7 @@ Open `http://127.0.0.1:8787` for the site and `http://127.0.0.1:8787/guide.html`
 curl -X POST -H "Authorization: Bearer local-only" http://127.0.0.1:8787/api/admin/ingest
 ```
 
-Each call reads the next source that is due. Eight sources need no key, so eight calls read them all. `http://127.0.0.1:8787/api/sources` shows how each one went. To add Adzuna, put `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` in `.dev.vars` and restart.
+Each call reads the next entry that is due, and 74 entries need no key. A few calls are enough to try the site. `http://127.0.0.1:8787/api/sources` shows how each one went. To add Adzuna, put `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` in `.dev.vars` and restart.
 
 ## Deploy to Cloudflare
 
@@ -91,7 +92,7 @@ flowchart TB
         ING["Ingest<br/>one unit per tick"]
         D1[("D1 jobs index<br/>FTS5, source_state, usage")]
     end
-    SRC["Job sources<br/>Greenhouse, Lever, Ashby,<br/>Himalayas, Remote OK, Adzuna"]
+    SRC["Job sources<br/>Greenhouse, Lever, Ashby,<br/>Himalayas, Remote OK, Adzuna,<br/>Arbeitnow, Jobicy"]
     UP --> EX --> PR --> UI
     PR -. optional .-> LLM
     UI -->|"profile JSON + boxes"| API
@@ -108,7 +109,7 @@ flowchart TB
 **The three rules that shape the design**
 
 1. **Our server never gets the resume.** The page reads the file and drafts a profile on the visitor's device, and keeps its text, the profile and the search choices in that browser until they press **Clear saved data**. A cloud AI gets the text only if the visitor connects one and presses **Improve with AI**. Only the profile they reviewed (headline, roles, skills, years) is sent with a search, used for that request, and not stored.
-2. **A deployed server cannot reach anyone's `localhost`.** So every LLM call, to a cloud key or a local model, is made by the visitor's browser. Our server never sees keys, and the site works fully with no LLM at all.
+2. **A deployed server cannot reach anyone's `localhost`.** So every LLM call, to a cloud key or a local model, is made by the visitor's browser, or by Nana on their own computer during a Go with AI run. Our server never sees keys, and the site works fully with no LLM at all.
 3. **Facts about a job are stored once; fit is computed per search.** The index holds where a job is and how it is worked. Whether it suits *you* is decided at search time from your profile.
 
 ## One search, end to end
@@ -133,7 +134,7 @@ sequenceDiagram
     B->>A: POST /api/search (profile JSON, boxes)
     A->>D: scope rule + full-text match on roles and skills
     D-->>A: up to 300 candidates
-    A->>A: score, drop far-too-senior jobs, sort
+    A->>A: score, drop repeats, sort
     A-->>B: top 30 with score breakdown and credits
     opt LLM configured
         B->>L: re-rank and explain top 30
@@ -159,10 +160,12 @@ A job shows when it fits a ticked Where box **and** a ticked How box. Ticking no
 
 | Part | How it is measured |
 |---|---|
-| Skills | Share of the job's skill weight you have (core skills weigh 2, generic ones like SQL 0.5). Covering a short list fully beats covering a long one by half. |
+| Skills | Share of the job's skill weight you have (core skills weigh 2, generic ones like SQL 0.5). Covering a short list fully beats covering a long one by half. A job that names only one skill counts 60%, because one match says little. |
 | Title | Word overlap between the job title and your wanted roles, after synonyms (Sr. SFDC Dev = Salesforce Developer). |
-| Seniority | 1 when the job asks for at most your years, 0.5 within two more, 0.7 when it does not say. Capped at 0.3 for a senior title when you are junior, and at 0.4 for a junior title when you are senior. Jobs asking for more than two years beyond yours are hidden. |
+| Seniority | 1 when the job asks for at most your years, 0.6 within two more, 0.3 above that, 0.7 when it does not say. Capped at 0.3 for a senior title when you are junior, and at 0.4 for a junior title when you are senior. Senior jobs rank lower but are never hidden. |
 | Recency | 1 within 3 days, 0.8 within 7, 0.5 within 30, 0.2 older, 0.4 when undated. |
+
+**Repeats:** the same opening from two sources, or from several cities, shows once, with the other places listed on it ([`dedupe.ts`](finder/src/core/dedupe.ts)).
 
 With an LLM connected, the browser can re-rank the top 30 (the top 10 for a local model, which is slower) and add reasons. Jobs the model skips, or a model that fails, fall back to this score.
 
@@ -197,16 +200,18 @@ Other local servers in short: Ollama needs `OLLAMA_ORIGINS` set to the site's ex
 
 | Source | Covers | Rule we follow | In Job Finder |
 |---|---|---|---|
-| Greenhouse, Lever, Ashby boards | Company careers pages, India and abroad | Public JSON published for embedding | Yes |
+| Greenhouse, Lever, Ashby boards | Careers pages of 65 companies, India and abroad | Public JSON published for embedding | Yes |
 | [Adzuna](https://developer.adzuna.com/docs/terms_of_service) | India and 15 more countries; `sources.json` starts with 7: India, UK, US, Singapore, Germany, Canada, Australia | Free display with an Adzuna label (at least 116 × 23 px) linking back, excerpts only, no login wall | Yes, with a key |
 | [Himalayas](https://himalayas.app/api.md) | Remote, filtered by country | Show only on our own site, credit it, use its `applicationLink`, call it server-side | Yes |
 | [Remote OK](https://www.remoteok.com/legal) | Remote | Link back | Yes |
+| [Arbeitnow](https://www.arbeitnow.com/api/job-board-api) | Mostly Europe, office and remote | Free API without a key; link back | Yes |
+| [Jobicy](https://jobicy.com/jobs-rss-feed) | Remote | Keep Jobicy as the source with its own job link, ask at most hourly | Yes |
 | [We Work Remotely](https://weworkremotely.com/api-terms-and-guidelines), [Remotive](https://github.com/remotive-com/remote-jobs-api) | Remote | Terms forbid a public job search site | No (Nana only) |
 | LinkedIn, Naukri, Indeed | Everything | Terms forbid scraping | Never scraped; results offer a LinkedIn search link the visitor opens |
 
-Which feeds, searches and companies are read is set in [`finder/config/sources.json`](finder/config/sources.json). Each shipped entry is one small unit of work, about 40 in all.
+Which feeds, searches and companies are read is set in [`finder/config/sources.json`](finder/config/sources.json). Each shipped entry is one small unit of work: 109 in all, or 74 without an Adzuna key. One runs every 5 minutes, so a new site needs about 6 hours to read them all once. The company addresses came from web searches; one that is wrong shows as `gone` on `/api/sources` and harms nothing else.
 
-Terms were checked on Dec 23, 2026 and change over time; recheck before launch.
+Terms were checked on Dec 23 to 25, 2026 and change over time; recheck before launch.
 
 ## Repository layout
 
@@ -227,7 +232,7 @@ Nana/                   the personal assistant (see Nana/README.md)
 
 ```bash
 cd finder
-npm test             # 102 tests: core rules, sources, Worker on a real local D1, schema, page, AI client, guide
+npm test             # 143 tests: core rules, sources, Worker on a real local D1, schema, page, AI client, guide
 npm run typecheck
 ```
 

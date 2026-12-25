@@ -185,3 +185,16 @@ export function findSkillsWithEvidence(text: string): { slug: string; name: stri
 export function skillWeight(slug: string): number {
   return BY_SLUG.get(slug)?.weight ?? 1;
 }
+
+/** How each named skill is written in these texts: {"Kubernetes": ["K8s", "kubernetes"]}. Skills we have no patterns for are left out. */
+export function skillWording(names: readonly string[], ...texts: string[]): Record<string, string[]> {
+  const found: Record<string, string[]> = {};
+  for (const name of names) {
+    const skill = COMPILED.find((candidate) => candidate.name === name);
+    if (!skill) continue;
+    const everywhere = new RegExp(skill.regex.source, "gi");
+    const words = new Set(texts.flatMap((text) => [...text.matchAll(everywhere)].map((match) => match[0].slice(0, 60))));
+    if (words.size) found[name] = [...words].slice(0, 10);
+  }
+  return found;
+}

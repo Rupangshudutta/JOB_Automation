@@ -4,7 +4,7 @@ A local-first, single-user job search assistant: it finds jobs that match your r
 
 Looking for the public website where anyone uploads a resume and gets matching jobs? That is [Job Finder](../finder/README.md), a separate Cloudflare app in this repo. The [repo README](../README.md) explains how the two relate.
 
-**Status:** Phase 0 built (2026-11-06). Nana finds real jobs from Himalayas, Remote OK, We Work Remotely, Remotive and any company's Greenhouse, Lever or Ashby board. It filters them for India eligibility, seniority and required years, scores them against your skills, and serves a review screen (Angular) where you approve or reject them. Phases 2 to 4 (tailoring, form filling, HR outreach) were built on 2026-11-09 and are described below. LLM scoring is built but switched off until `uv run nana llm-check` passes against your model. The repo defines 108 Python, 33 Node and 23 Angular tests, most of them against a real PostgreSQL; the GitHub workflow in `.github/workflows/ci.yml` runs them on every pull request.
+**Status:** Phase 0 built (2026-11-06). Nana finds real jobs from Himalayas, Remote OK, We Work Remotely, Remotive and any company's Greenhouse, Lever or Ashby board. It filters them for India eligibility, seniority and required years, scores them against your skills, and serves a review screen (Angular) where you approve or reject them. Phases 2 to 4 (tailoring, form filling, HR outreach) were built on 2026-11-09 and are described below. LLM scoring is built but switched off until `uv run nana llm-check` passes against your model. The repo defines 207 Python, 49 Node and 23 Angular tests, most of them against a real PostgreSQL; the GitHub workflow in `.github/workflows/ci.yml` runs them on every pull request.
 
 - Run it and learn the code: [docs/PHASE0_WALKTHROUGH.md](docs/PHASE0_WALKTHROUGH.md)
 - The full design, and why: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md)
@@ -23,6 +23,8 @@ All commands below run from the `Nana/` folder.
 ## Quick start
 
 **Windows, one click:** double-click `start-nana.bat`. It stops anything left from an earlier run, starts PostgreSQL in Docker, runs migrations, opens the API, worker and web windows, and opens the review screen. `stop-nana.bat` stops them again (the database keeps running).
+
+**Go with AI (built 2026-12-25):** press one button on the Job Finder site and Nana takes the best matches, refines the resume you gave there for each one until it scores 98 of 100 (or as high as the truth allows), fills the forms and drafts an email to a hiring contact, within limits on applications, AI tokens and minutes. The site shows every job's state and asks you what Nana does not know. How it works, and what stays yours: [docs/go-with-ai.md](docs/go-with-ai.md).
 
 **Phase 2, truthful tailoring (built 2026-11-09):** run `cd agents && uv run nana resume import` once (and again whenever `cv/Resume.pdf` changes). It turns your resume into `cv/resume_master.json`, checked word for word against the PDF. From then on, approving a job makes the worker tailor your resume for it: the LLM picks, orders and rewords bullets, and a code validator rejects any new skill, changed number, invented years, certification or SBQQ claim. Open the job in the Approved tab to see what changed, open the PDF (`output/resumes/`), and approve it or regenerate. Contact details never go to the LLM; they are added when the PDF is rendered on your laptop.
 
@@ -53,7 +55,7 @@ curl "http://127.0.0.1:3000/api/jobs?limit=20"                # or: uv run nana 
 
 | Folder | What lives there |
 |---|---|
-| `agents/` | Python worker (uv): task queue and worker loop (`harness/`), job finders (`scouts/`), filters and scoring (`pipeline/`), LLM client (`llm/`), truthful resume tailoring (`tailoring/`), form filling (`apply/`), HR email drafts (`outreach/`), CLI (`uv run nana --help`) |
+| `agents/` | Python worker (uv): task queue and worker loop (`harness/`), job finders (`scouts/`), filters and scoring (`pipeline/`), LLM client (`llm/`), truthful resume tailoring (`tailoring/`), form filling (`apply/`), HR email drafts (`outreach/`), Go with AI runs (`auto/`), CLI (`uv run nana --help`) |
 | `apps/web/` | Angular 22 review screen: approve or reject jobs, filter by score and posting time, see why a job scored as it did |
 | `apps/api/` | Node.js API (NestJS 12, TypeScript): migrations (`scripts/migrate.mjs`), scheduler, review list, approve and reject, resume, apply and outreach endpoints |
 | `config/` | Your search profile (skills, weights, filters) and the facts-only profile summary the LLM reads |
@@ -63,7 +65,7 @@ curl "http://127.0.0.1:3000/api/jobs?limit=20"                # or: uv run nana 
 | `docs/` | System design, the Phase 0 walkthrough, and the review of job_search_agent |
 | `start-nana.bat`, `stop-nana.bat` | One-click start and stop on Windows |
 
-Stack: Node.js (NestJS) API, Angular UI, PostgreSQL (data + task queue), Python agents and harness, any OpenAI-compatible LLM: a local server (llama.cpp, LM Studio, Ollama, vLLM) at `NANA_LLM_BASE_URL`, default `http://127.0.0.1:8080/v1`, or a cloud provider with `NANA_LLM_API_KEY` set in `.env`.
+Stack: Node.js (NestJS) API, Angular UI, PostgreSQL (data + task queue), Python agents and harness, any OpenAI-compatible LLM: a local server (llama.cpp, LM Studio, Ollama, vLLM) at `NANA_LLM_BASE_URL`, default `http://127.0.0.1:8080/v1`, or a cloud provider with `NANA_LLM_API_KEY` set in `.env`. With `NANA_LLM_BASE_URL=https://api.anthropic.com` it uses Claude through Anthropic's own SDK.
 
 Job sources today: Himalayas, Remote OK, We Work Remotely, Remotive and Greenhouse, Lever and Ashby company boards. Nana is for your own use; some of these feeds forbid republishing in a public site, which is why Job Finder uses a different set.
 

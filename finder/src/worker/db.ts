@@ -152,8 +152,9 @@ export async function expireJobs(db: D1Database, unit: string, now: number, days
 
 export async function ensureUnits(db: D1Database, unitIds: readonly string[]): Promise<number> {
   if (unitIds.length === 0) return 0;
-  const results = await db.batch(unitIds.map((id) => db.prepare("INSERT OR IGNORE INTO source_state (unit) VALUES (?)").bind(id)));
-  return results.reduce((sum, result) => sum + (result.meta?.rows_written ?? 0), 0);
+  // One statement with one parameter, however many units there are: D1 limits both per run.
+  const result = await db.prepare("INSERT OR IGNORE INTO source_state (unit) SELECT value FROM json_each(?)").bind(JSON.stringify(unitIds)).run();
+  return result.meta?.rows_written ?? 0;
 }
 
 export async function listSourceStatus(db: D1Database, unitIds: readonly string[], notReady: ReadonlySet<string> = new Set()): Promise<SourceStatus[]> {

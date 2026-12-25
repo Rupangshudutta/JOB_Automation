@@ -90,6 +90,8 @@ export interface JobMatch {
   matchedSkills: string[];
   missingSkills: string[];
   scopeReason: string;
+  /** Other places the same opening is listed in. Its repeats are not shown on their own. */
+  alsoIn?: string[];
 }
 
 export interface SourceStatus {
@@ -103,6 +105,8 @@ export interface SourceStatus {
 export interface SearchResponse {
   matches: JobMatch[];
   candidates: number;
+  /** Copies of an opening that is already in the list. */
+  repeats: number;
   sources: SourceStatus[];
 }
 

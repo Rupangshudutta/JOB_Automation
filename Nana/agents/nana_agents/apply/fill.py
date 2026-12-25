@@ -27,6 +27,7 @@ from nana_agents.applications import move_application
 from nana_agents.apply.answers import FormField, Resolution, Stored, company_key, profile_values, question_hash, resolve, traits
 from nana_agents.apply.browser import form_page
 from nana_agents.apply.form import ATS_NAMES, LAYOUTS, Filler, detect_form, read_fields
+from nana_agents.apply.suggest import Suggest
 from nana_agents.config import Settings
 from nana_agents.errors import PermanentError
 from nana_agents.tailoring.facts import FactStore
@@ -40,7 +41,7 @@ UNSUPPORTED = ("Nana can fill Greenhouse, Lever and Ashby forms only. Open the p
 
 def fill_application(
     conn: psycopg.Connection, settings: Settings, facts: FactStore, application_id: UUID | str,
-    *, open_page: PageOpener = form_page,
+    *, open_page: PageOpener = form_page, suggest: Suggest | None = None,
 ) -> str:
     row = conn.execute(
         """SELECT a.id, a.status, a.apply_url, j.canonical_url, j.title, j.company_name,
@@ -78,8 +79,10 @@ def fill_application(
         decisions = decide_all(conn, row["id"], fields, facts, row["company_name"])
         asks = [(f, d) for f, d in decisions if d.action == "ask"]
         if asks:
-            save_asks(conn, row["id"], asks, row["company_name"])
             page.close()
+            if suggest is not None:
+                asks = suggest(asks)
+            save_asks(conn, row["id"], asks, row["company_name"])
             return finish(conn, row["id"], ats, form_url, "needs_input", report(fields, decisions, {}, ats))
 
         filler = Filler(page, pdf)

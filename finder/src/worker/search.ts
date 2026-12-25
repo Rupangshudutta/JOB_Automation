@@ -3,9 +3,10 @@
  *
  * 1. SQL narrows the index: the checkbox rule (same as core/scope.ts) and a
  *    full-text match on role words and the profile's skills.
- * 2. TypeScript scores the candidates (core/score.ts) and returns the best.
+ * 2. TypeScript scores the candidates (core/score.ts), drops repeats (core/dedupe.ts) and returns the best.
  * The profile is used for this request only; nothing about the visitor is stored.
  */
+import { dropRepeats } from "../core/dedupe";
 import { profileSkillSlugs, rankJobs, wantedRoles } from "../core/score";
 import { titleTokens } from "../core/text";
 import type { SearchRequest, SearchResponse, SourceStatus } from "../core/types";
@@ -91,7 +92,9 @@ export async function searchJobs(env: Env, request: SearchRequest, now: number):
     rows = results;
   }
 
-  const matches = rankJobs(rows.map(rowToJob), request.profile, text, now).slice(0, request.limit);
+  const ranked = rankJobs(rows.map(rowToJob), request.profile, text, now);
+  const openings = dropRepeats(ranked);
+  const matches = openings.slice(0, request.limit);
   const sources = await sourceStatuses(db, env);
-  return { matches, candidates: rows.length, sources };
+  return { matches, candidates: rows.length, repeats: ranked.length - openings.length, sources };
 }

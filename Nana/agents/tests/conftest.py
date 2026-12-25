@@ -56,5 +56,5 @@ def database_url() -> str:
 @pytest.fixture()
 def db(database_url: str):
     with connect(database_url) as conn:
-        conn.execute("TRUNCATE tasks, fill_runs, question_asks, answers, outreach_emails, contacts, resume_versions, application_events, applications, job_matches, jobs, companies, source_state CASCADE")
+        conn.execute("TRUNCATE confirmed_skills, auto_run_jobs, auto_runs, tasks, fill_runs, question_asks, answers, outreach_emails, contacts, resume_versions, application_events, applications, job_matches, jobs, companies, source_state CASCADE")
         yield conn

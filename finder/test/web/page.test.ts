@@ -12,6 +12,7 @@ const body = html.slice(html.indexOf("<body>") + 6, html.indexOf("</body>"));
 
 const RESPONSE: SearchResponse = {
   candidates: 2,
+  repeats: 1,
   sources: [{ unit: "remoteok", status: "ok", lastRunAt: 1, lastError: null, lastCount: 3 }],
   matches: [
     {
