@@ -22,3 +22,7 @@ class SourceError(Exception):
 
 class LLMOutputError(Exception):
     """The model's reply did not match the expected JSON schema, even after one repair attempt."""
+
+
+class PromptTooLong(LLMOutputError):
+    """The text does not fit in the model. Asking again will not help; using less text might."""

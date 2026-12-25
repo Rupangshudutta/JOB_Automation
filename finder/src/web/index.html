@@ -44,7 +44,7 @@
 
       <section class="card" aria-labelledby="step2" id="profile-card" hidden>
         <h2 id="step2"><span class="step">2</span> Check your profile</h2>
-        <p class="muted">This is what we search with. Fix anything that looks wrong; only this profile is sent, never your resume.</p>
+        <p class="muted">This is what we search with. Fix anything that looks wrong; Find jobs sends only this profile, never your resume.</p>
         <div class="grid">
           <label>Headline <input id="p-headline" maxlength="120" placeholder="Salesforce Developer" /></label>
           <label>Years of experience <input id="p-years" type="number" min="0" max="50" step="0.5" /></label>
@@ -95,8 +95,40 @@
         <div id="turnstile"></div>
         <div class="row">
           <button type="button" id="search" class="primary">Find jobs</button>
+          <button type="button" id="go-ai" class="primary">Go with AI</button>
           <span class="status" id="search-status" role="status"></span>
         </div>
+        <p class="muted small"><strong>Go with AI</strong> finds jobs, then hands the best ones to Nana on this computer. Nana checks the fit, tailors your resume and fills the application forms. You check each form and press Submit yourself.</p>
+        <details id="auto-limits">
+          <summary>Limits for Go with AI</summary>
+          <div class="grid limits">
+            <label>Applications <input type="number" id="auto-jobs" min="1" max="20" step="1" value="5" /></label>
+            <label>AI tokens <input type="number" id="auto-tokens" min="1000" max="5000000" step="1000" value="60000" /></label>
+            <label>Minutes <input type="number" id="auto-minutes" min="5" max="600" step="5" value="60" /></label>
+          </div>
+          <p class="muted small">Nana stops at whichever limit comes first. It checks the tokens before each question to the AI, so the last answer can go a little over. Your provider's own spending limit is the safest cap on money.</p>
+        </details>
+      </section>
+
+      <section class="card" id="auto-card" aria-labelledby="auto-title" hidden>
+        <div class="row space">
+          <h2 id="auto-title">Go with AI</h2>
+          <button type="button" id="auto-stop" class="ghost" hidden>Stop</button>
+        </div>
+        <p class="status" id="auto-status" role="status"></p>
+        <div class="help" id="nana-help" hidden>
+          <p>Go with AI needs Nana, the free assistant from this project. It runs on your own Windows computer, so it works only when you open this site there, not on a phone.</p>
+          <ol>
+            <li>In the project's folder, open <code>Nana</code> and run <code>start-nana.bat</code>. The first time, follow its <a href="https://github.com/Rupangshudutta/JOB_Automation/tree/main/Nana#readme" target="_blank" rel="noopener noreferrer">setup steps</a>.</li>
+            <li>Wait until its review screen opens, then press Go with AI again.</li>
+            <li>If Nana was already open, it is older than this page: run <code>git pull</code> in the project's folder, then <code>start-nana.bat</code> again.</li>
+            <li>When the browser asks to let this site reach your device or local network, choose Allow.</li>
+          </ol>
+          <p>Find jobs works without it.</p>
+        </div>
+        <p class="muted small" id="auto-applicant"></p>
+        <ol id="auto-jobs-list" class="run"></ol>
+        <a id="auto-nana" class="apply" target="_blank" rel="noopener noreferrer" hidden>Open Nana to answer questions and finish</a>
       </section>
 
       <section id="results-card" hidden aria-labelledby="results-title">
@@ -121,7 +153,7 @@
         <fieldset>
           <legend>Use</legend>
           <label><input type="radio" name="ai-mode" value="none" /> No AI</label>
-          <label><input type="radio" name="ai-mode" value="cloud" /> My API key (Google Gemini, OpenAI and others)</label>
+          <label><input type="radio" name="ai-mode" value="cloud" /> My API key (Google Gemini, OpenAI, Claude and others)</label>
           <label><input type="radio" name="ai-mode" value="local" /> A model on this computer (llamafile, llama.cpp, LM Studio, Ollama)</label>
         </fieldset>
         <label>Provider <select id="ai-preset"></select></label>
@@ -130,7 +162,8 @@
           <label>Base URL <input id="ai-base" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:8080/v1" /></label>
           <label id="ai-key-row"><span id="ai-key-label">API key</span> <input id="ai-key" type="password" autocomplete="off" /></label>
           <p id="ai-gemini-help" class="muted small" hidden>The key is all you need. Get one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The project name and number are not used here. With a free key, Google may use what you send to improve its products, and people may read it.</p>
-          <p id="ai-cloud-note" class="muted small" hidden><strong>Improve with AI</strong> sends your resume's text to this provider, with email addresses and phone numbers taken out.</p>
+          <p id="ai-claude-help" class="muted small" hidden>Get a key in the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a>. A Claude.ai plan does not include one. <code>claude-opus-5-6</code> is the strongest choice here, and Anthropic keeps what it is sent for 30 days. <code>claude-haiku-5-5</code> costs far less. Set a spending limit in the Console.</p>
+          <p id="ai-cloud-note" class="muted small" hidden><strong>Improve with AI</strong> sends your resume's text to this provider, with email addresses and phone numbers taken out. <strong>Go with AI</strong> also takes out your name and links.</p>
           <label>Model <input id="ai-model" spellcheck="false" autocomplete="off" placeholder="Leave empty to use the model your server has loaded" /></label>
           <p id="ai-filled-note" class="muted small">The base URL and model are filled in for you. Change them only if yours are different.</p>
           <label id="ai-models-row" hidden>Or pick from the models on offer <select id="ai-models"></select></label>

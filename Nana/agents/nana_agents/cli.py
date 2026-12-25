@@ -10,7 +10,7 @@ from nana_agents.config import get_settings
 from nana_agents.db import connect
 from nana_agents.harness.handlers import HANDLERS, check_contract
 from nana_agents.harness.worker import Worker
-from nana_agents.llm.client import LLMClient
+from nana_agents.llm.client import make_client
 from nana_agents.pipeline.keyword_score import KeywordScorer
 from nana_agents.pipeline.store import prepare, rescore_jobs, store_postings
 from nana_agents.profile import load_profile
@@ -25,7 +25,7 @@ def _http(settings) -> PoliteClient:
 def cmd_llm_check(_args: argparse.Namespace) -> int:
     settings = get_settings()
     print(f"Checking {settings.llm_base_url} (model setting: {settings.llm_model})")
-    steps = LLMClient(settings).check()
+    steps = make_client(settings).check()
     for step in steps:
         print(f"  [{'PASS' if step.ok else 'FAIL'}] {step.name}: {step.detail}")
     return 0 if steps and steps[0].ok and any(s.ok for s in steps if s.name.startswith("JSON")) else 1
@@ -109,7 +109,7 @@ def cmd_resume_import(args: argparse.Namespace) -> int:
 
     settings = get_settings()
     pdf = args.pdf or settings.resume_pdf_path
-    facts = import_resume(LLMClient(settings), pdf_text(pdf))
+    facts = import_resume(make_client(settings), pdf_text(pdf))
     save_facts(facts, settings.resume_master_path)
     bullets = facts.bullets()
     print(f"Read {pdf.name}: {len(facts.entries)} entries, {len(bullets)} bullets, {len(facts.skills())} skills.")

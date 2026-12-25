@@ -1,6 +1,6 @@
 /** The two jobs the LLM does, both in the browser: read the resume, and re-rank the top matches. */
 import { CandidateProfileSchema, LlmFitListSchema, type CandidateProfile, type JobMatch, type LlmFit } from "../core/types";
-import { THINKING_TOKENS, type OpenAiCompatibleProvider } from "./llm";
+import { THINKING_TOKENS, type LlmProvider } from "./llm";
 
 const MAX_RESUME_CHARS = 12_000;
 const MIN_RESUME_CHARS = 3_000;
@@ -38,7 +38,7 @@ export function withoutContacts(text: string): string {
 }
 
 /** Returns the profile and how many characters of the resume were read, so the page can say when it was cut. */
-export async function profileWithLlm(provider: OpenAiCompatibleProvider, resumeText: string): Promise<{ profile: CandidateProfile; readChars: number }> {
+export async function profileWithLlm(provider: LlmProvider, resumeText: string): Promise<{ profile: CandidateProfile; readChars: number }> {
   const text = resumeText.slice(0, resumeCharsFor(await provider.contextTokens()));
   return { profile: await provider.completeJson(PROFILE_SYSTEM, `RESUME:\n${provider.local ? text : withoutContacts(text)}`, CandidateProfileSchema), readChars: text.length };
 }
@@ -62,7 +62,7 @@ function profileSummary(profile: CandidateProfile): string {
  * or a Stop halfway keeps the work already done. Jobs the model skips keep their code score.
  */
 export async function rerankWithLlm(
-  provider: OpenAiCompatibleProvider,
+  provider: LlmProvider,
   profile: CandidateProfile,
   matches: readonly JobMatch[],
   onBatch: (fits: Map<string, LlmFit>, done: number, total: number) => void,

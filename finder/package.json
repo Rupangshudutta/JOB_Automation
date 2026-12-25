@@ -19,6 +19,7 @@
     "dev:web": "vite"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "mammoth": "1.13.1",
     "pdfjs-dist": "6.5.438",
     "zod": "4.6.7"

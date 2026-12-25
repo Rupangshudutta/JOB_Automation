@@ -32,7 +32,8 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 2. **Searches the way you choose:** by your profile (relevant jobs), by a job role name, or by a technical headline.
 3. **Looks only where you tick:** India, International, Remote / WFH, Hybrid, Office. You can also limit how recently a job was posted.
 4. **Ranks and explains:** each job shows its score, the skills that matched and the ones missing. **Apply** opens the original posting.
-5. **Uses AI only if you want it:** your own API key (a Google AI Studio key is enough), or a model on your own computer (llamafile, llama.cpp, LM Studio, Ollama). Everything works without AI.
+5. **Uses AI only if you want it:** your own API key (a Google AI Studio key is enough; Claude, OpenAI, OpenRouter and Groq work too), or a model on your own computer (llamafile, llama.cpp, LM Studio, Ollama). Everything works without AI.
+6. **Go with AI** (needs [Nana](Nana/docs/go-with-ai.md) running on the same computer): checks each job's fit, tailors your resume, fills the application forms and keeps track of them, within the limits you set. You check each form and press Submit yourself.
 
 To see the matching rules in action, open the interactive guide at `/guide.html` on a running copy ([source](finder/src/web/guide.html)). It lets you try the checkboxes, the location rules and the score.
 
@@ -108,7 +109,7 @@ flowchart TB
 **The three rules that shape the design**
 
 1. **Our server never gets the resume.** The page reads the file and drafts a profile on the visitor's device, and keeps its text, the profile and the search choices in that browser until they press **Clear saved data**. A cloud AI gets the text only if the visitor connects one and presses **Improve with AI**. Only the profile they reviewed (headline, roles, skills, years) is sent with a search, used for that request, and not stored.
-2. **A deployed server cannot reach anyone's `localhost`.** So every LLM call, to a cloud key or a local model, is made by the visitor's browser. Our server never sees keys, and the site works fully with no LLM at all.
+2. **A deployed server cannot reach anyone's `localhost`.** So every LLM call, to a cloud key or a local model, is made by the visitor's browser, or by Nana on their own computer during a Go with AI run. Our server never sees keys, and the site works fully with no LLM at all.
 3. **Facts about a job are stored once; fit is computed per search.** The index holds where a job is and how it is worked. Whether it suits *you* is decided at search time from your profile.
 
 ## One search, end to end

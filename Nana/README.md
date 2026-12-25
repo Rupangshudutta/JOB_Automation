@@ -24,6 +24,8 @@ All commands below run from the `Nana/` folder.
 
 **Windows, one click:** double-click `start-nana.bat`. It stops anything left from an earlier run, starts PostgreSQL in Docker, runs migrations, opens the API, worker and web windows, and opens the review screen. `stop-nana.bat` stops them again (the database keeps running).
 
+**Go with AI (built 2026-12-25):** press one button on the Job Finder site and Nana checks the best matches, tailors the resume you gave there and fills the forms, within limits on applications, AI tokens and minutes. How it works, and what stays yours: [docs/go-with-ai.md](docs/go-with-ai.md).
+
 **Phase 2, truthful tailoring (built 2026-11-09):** run `cd agents && uv run nana resume import` once (and again whenever `cv/Resume.pdf` changes). It turns your resume into `cv/resume_master.json`, checked word for word against the PDF. From then on, approving a job makes the worker tailor your resume for it: the LLM picks, orders and rewords bullets, and a code validator rejects any new skill, changed number, invented years, certification or SBQQ claim. Open the job in the Approved tab to see what changed, open the PDF (`output/resumes/`), and approve it or regenerate. Contact details never go to the LLM; they are added when the PDF is rendered on your laptop.
 
 **Phase 4, HR outreach (built 2026-11-09):** when you approve a tailored resume, the worker looks for a contact email in that job's own posting text, never anywhere else. Privacy, accommodation, no-reply and "e.g." addresses are skipped, and addresses on free mail or another company's domain are flagged "unverified" and stay locked until you tick them. If there is a contact, the LLM drafts a short email (code checks it for invented claims and adds your signature); it appears in the **Outreach** tab. Nana never sends email: click "Open in Gmail" or "Open in mail app", attach the resume PDF, send, then "Mark as sent". Limits: 10 a day, never the same address twice in 30 days, one email when several approved jobs share an address.
@@ -53,7 +55,7 @@ curl "http://127.0.0.1:3000/api/jobs?limit=20"                # or: uv run nana 
 
 | Folder | What lives there |
 |---|---|
-| `agents/` | Python worker (uv): task queue and worker loop (`harness/`), job finders (`scouts/`), filters and scoring (`pipeline/`), LLM client (`llm/`), truthful resume tailoring (`tailoring/`), form filling (`apply/`), HR email drafts (`outreach/`), CLI (`uv run nana --help`) |
+| `agents/` | Python worker (uv): task queue and worker loop (`harness/`), job finders (`scouts/`), filters and scoring (`pipeline/`), LLM client (`llm/`), truthful resume tailoring (`tailoring/`), form filling (`apply/`), HR email drafts (`outreach/`), Go with AI runs (`auto/`), CLI (`uv run nana --help`) |
 | `apps/web/` | Angular 22 review screen: approve or reject jobs, filter by score and posting time, see why a job scored as it did |
 | `apps/api/` | Node.js API (NestJS 12, TypeScript): migrations (`scripts/migrate.mjs`), scheduler, review list, approve and reject, resume, apply and outreach endpoints |
 | `config/` | Your search profile (skills, weights, filters) and the facts-only profile summary the LLM reads |
@@ -63,7 +65,7 @@ curl "http://127.0.0.1:3000/api/jobs?limit=20"                # or: uv run nana 
 | `docs/` | System design, the Phase 0 walkthrough, and the review of job_search_agent |
 | `start-nana.bat`, `stop-nana.bat` | One-click start and stop on Windows |
 
-Stack: Node.js (NestJS) API, Angular UI, PostgreSQL (data + task queue), Python agents and harness, any OpenAI-compatible LLM: a local server (llama.cpp, LM Studio, Ollama, vLLM) at `NANA_LLM_BASE_URL`, default `http://127.0.0.1:8080/v1`, or a cloud provider with `NANA_LLM_API_KEY` set in `.env`.
+Stack: Node.js (NestJS) API, Angular UI, PostgreSQL (data + task queue), Python agents and harness, any OpenAI-compatible LLM: a local server (llama.cpp, LM Studio, Ollama, vLLM) at `NANA_LLM_BASE_URL`, default `http://127.0.0.1:8080/v1`, or a cloud provider with `NANA_LLM_API_KEY` set in `.env`. With `NANA_LLM_BASE_URL=https://api.anthropic.com` it uses Claude through Anthropic's own SDK.
 
 Job sources today: Himalayas, Remote OK, We Work Remotely, Remotive and Greenhouse, Lever and Ashby company boards. Nana is for your own use; some of these feeds forbid republishing in a public site, which is why Job Finder uses a different set.
 

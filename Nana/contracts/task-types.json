@@ -54,9 +54,23 @@
       }
     },
     "apply.fill": {
-      "description": "Fill one job's Greenhouse, Lever or Ashby application form in Nana's browser window and stop before Submit (you submit). Enqueued by the API when you click Fill or answer its questions.",
+      "description": "Fill one job's Greenhouse, Lever or Ashby application form in Nana's browser window and stop before Submit (you submit). Enqueued by the API when you click Fill or answer its questions, and by a Go with AI run (auto: true).",
       "payload": {
-        "application_id": "uuid"
+        "application_id": "uuid",
+        "auto": "bool, optional"
+      }
+    },
+    "auto.start": {
+      "description": "Go with AI: read the resume the person gave on the site, then queue the first job. Enqueued by the API.",
+      "payload": {
+        "run_id": "uuid"
+      }
+    },
+    "auto.job": {
+      "description": "Go with AI: check one job's fit, tailor the resume, approve it when the code checks pass, and queue the form fill. Each one queues the next.",
+      "payload": {
+        "run_id": "uuid",
+        "position": "int"
       }
     }
   }

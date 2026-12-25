@@ -12,6 +12,8 @@ import { JobsController } from "./jobs/jobs.controller.js";
 import { JobsService } from "./jobs/jobs.service.js";
 import { OutreachController } from "./outreach/outreach.controller.js";
 import { OutreachService } from "./outreach/outreach.service.js";
+import { RunsController } from "./runs/runs.controller.js";
+import { RunsService } from "./runs/runs.service.js";
 
 /**
  * forRoot(config) instead of a static @Module: the config is checked before Nest starts,
@@ -22,7 +24,7 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, JobsController, ApplyController, AnswersController, DiscoveryController, OutreachController],
+      controllers: [HealthController, JobsController, ApplyController, AnswersController, DiscoveryController, OutreachController, RunsController],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         { provide: TaskContract, useFactory: () => TaskContract.load(config.contractPath) },
@@ -32,6 +34,7 @@ export class AppModule {
         ApplyService,
         DiscoveryService,
         SchedulerService,
+        RunsService,
       ],
     };
   }

@@ -14,10 +14,12 @@ from psycopg.types.json import Jsonb
 
 from nana_agents.applications import move_application
 from nana_agents.apply.fill import fill_application, finish
+from nana_agents.auto.resume import load_site_resume
+from nana_agents.auto.steps import run_job, start_run
 from nana_agents.config import Settings
 from nana_agents.errors import LLMOutputError, PermanentError, SourceBlocked, SourceError
 from nana_agents.harness.queue import Task
-from nana_agents.llm.client import LLMClient
+from nana_agents.llm.client import LLMClient, make_client
 from nana_agents.llm.fit import score_job
 from nana_agents.outreach.draft import draft_for_application
 from nana_agents.pipeline.keyword_score import KeywordScorer
@@ -25,7 +27,7 @@ from nana_agents.pipeline.store import StoreStats, high_water, record_source_sta
 from nana_agents.profile import SearchProfile
 from nana_agents.scouts import ats, feeds
 from nana_agents.scouts.base import PoliteClient, ScoutResult
-from nana_agents.tailoring.facts import load_facts
+from nana_agents.tailoring.facts import FactStore, load_facts
 from nana_agents.tailoring.render import pdf_filename, render_pdf, resume_html
 from nana_agents.tailoring.tailor import ValidationReport, tailor
 
@@ -45,7 +47,7 @@ class TaskContext:
     @property
     def llm(self) -> LLMClient:
         if self._llm is None:
-            self._llm = LLMClient(self.settings)
+            self._llm = make_client(self.settings)
         return self._llm
 
 
@@ -150,6 +152,18 @@ def handle_score_llm(ctx: TaskContext) -> None:
     log.info("score.llm: %s @ %s scored %d", job["title"], job["company_name"], fit.score)
 
 
+def facts_for(ctx: TaskContext, application_id: str, task: str) -> FactStore:
+    """The resume behind one application: the one given on the site for a Go with AI run, else your imported resume."""
+    row = ctx.conn.execute(
+        "SELECT r.resume_key FROM applications a JOIN auto_runs r ON r.id = a.auto_run_id WHERE a.id = %s", (application_id,)
+    ).fetchone()
+    if row is not None:
+        return load_site_resume(ctx.settings, row["resume_key"]).facts
+    if not ctx.settings.resume_master_path.exists():
+        raise PermanentError(f"{task}: no fact store yet. Run `uv run nana resume import` in agents/, then try again.")
+    return load_facts(ctx.settings.resume_master_path)
+
+
 def handle_tailor_resume(ctx: TaskContext) -> None:
     """Approved job -> tailored, validated resume draft (+ PDF) waiting for your review."""
     app_id = ctx.task.payload.get("application_id")
@@ -163,9 +177,7 @@ def handle_tailor_resume(ctx: TaskContext) -> None:
     if row["status"] not in ("approved", "tailoring"):
         log.info("tailor.resume: skipping %s @ %s (status is now %s)", row["title"], row["company_name"], row["status"])
         return
-    if not ctx.settings.resume_master_path.exists():
-        raise PermanentError("tailor.resume: no fact store yet. Run `uv run nana resume import` in agents/, then regenerate.")
-    facts = load_facts(ctx.settings.resume_master_path)
+    facts = facts_for(ctx, app_id, "tailor.resume")
     move_application(ctx.conn, row["id"], ("approved",), "tailoring", {"task_id": str(ctx.task.id)})
 
     try:
@@ -208,9 +220,7 @@ def handle_outreach_draft(ctx: TaskContext) -> None:
     app_id = ctx.task.payload.get("application_id")
     if not app_id:
         raise PermanentError("outreach.draft: payload has no application_id")
-    if not ctx.settings.resume_master_path.exists():
-        raise PermanentError("outreach.draft: no fact store yet. Run `uv run nana resume import` in agents/.")
-    facts = load_facts(ctx.settings.resume_master_path)
+    facts = facts_for(ctx, app_id, "outreach.draft")
     outcome = draft_for_application(ctx.conn, ctx.llm, facts, ctx.profile, app_id, ctx.llm.model)
     log.info("outreach.draft: application %s: %s", app_id, outcome)
 
@@ -220,9 +230,11 @@ def handle_apply_fill(ctx: TaskContext) -> None:
     app_id = ctx.task.payload.get("application_id")
     if not app_id:
         raise PermanentError("apply.fill: payload has no application_id")
-    if not ctx.settings.resume_master_path.exists():
-        raise PermanentError("apply.fill: no fact store yet. Run `uv run nana resume import` in agents/.")
-    facts = load_facts(ctx.settings.resume_master_path)
+    if ctx.task.payload.get("auto") and _run_was_stopped(ctx, app_id):
+        finish(ctx.conn, app_id, None, "", "manual_required", {
+            "reason": "You stopped the Go with AI run before Nana filled this form. Click Fill again to fill it now.", "fields": []})
+        return
+    facts = facts_for(ctx, app_id, "apply.fill")
     try:
         outcome = fill_application(ctx.conn, ctx.settings, facts, app_id)
     except PermanentError:
@@ -237,6 +249,32 @@ def handle_apply_fill(ctx: TaskContext) -> None:
     log.info("apply.fill: application %s: %s", app_id, outcome)
 
 
+def _run_was_stopped(ctx: TaskContext, application_id: str) -> bool:
+    return ctx.conn.execute(
+        "SELECT 1 FROM applications a JOIN auto_runs r ON r.id = a.auto_run_id WHERE a.id = %s AND r.status = 'stopped'", (application_id,)
+    ).fetchone() is not None
+
+
+def handle_auto_start(ctx: TaskContext) -> None:
+    """Go with AI, step 1: read the resume given on the site."""
+    start_run(ctx.conn, ctx.settings, _run_id(ctx), last_attempt=ctx.task.attempts >= ctx.task.max_attempts)
+
+
+def handle_auto_job(ctx: TaskContext) -> None:
+    """Go with AI, step 2: one job, from fit check to a queued form."""
+    position = ctx.task.payload.get("position")
+    if not isinstance(position, int):
+        raise PermanentError("auto.job: payload has no position")
+    run_job(ctx.conn, ctx.settings, ctx.profile, _run_id(ctx), position, last_attempt=ctx.task.attempts >= ctx.task.max_attempts)
+
+
+def _run_id(ctx: TaskContext) -> str:
+    run_id = ctx.task.payload.get("run_id")
+    if not run_id:
+        raise PermanentError(f"{ctx.task.type}: payload has no run_id")
+    return run_id
+
+
 HANDLERS: dict[str, Handler] = {
     "discover.himalayas": handle_himalayas,
     "discover.himalayas_search": handle_himalayas_search,
@@ -248,6 +286,8 @@ HANDLERS: dict[str, Handler] = {
     "tailor.resume": handle_tailor_resume,
     "outreach.draft": handle_outreach_draft,
     "apply.fill": handle_apply_fill,
+    "auto.start": handle_auto_start,
+    "auto.job": handle_auto_job,
 }
 
 

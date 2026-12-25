@@ -120,6 +120,7 @@ The browser calls the model directly with the OpenAI-compatible `/v1/chat/comple
 |---|---|---|
 | Google Gemini (AI Studio key) | Cloud, needs a key | Address, Flash model |
 | OpenAI, OpenRouter, Groq | Cloud, needs a key | Address, a small model |
+| Claude (Anthropic key) | Cloud, needs a key | Address, `claude-opus-5-6` |
 | llamafile or llama.cpp server | On this device | `127.0.0.1:8080`; the loaded model is found by the test |
 | LM Studio | On this device | `127.0.0.1:1234`; the loaded model is found by the test |
 | Ollama | On this device | `localhost:11434`, `llama3.1:8b` |
@@ -130,6 +131,8 @@ The list always shows all of them, and picking one switches between **My API key
 A local model must run on the **same device as the browser**. On a phone, `127.0.0.1` is the phone, so it cannot reach a model on your computer; use an API key there.
 
 **Google Gemini.** Choose **Google Gemini**, paste the key from [Google AI Studio](https://aistudio.google.com/apikey), test, save. The preset holds Google's OpenAI-compatible address and a Flash model; if your key does not offer that model, the test picks the newest Flash it does offer. With a free key, [Google's terms](https://ai.google.dev/gemini-api/terms) allow it to use what is sent to improve its products and let people read it, and ask you not to send personal information. The page takes email addresses and phone numbers out of the resume text before any cloud call; names and employers stay in.
+
+**Claude.** Choose **Claude (Anthropic key)** and paste a key from the [Claude Console](https://platform.claude.com/settings/keys); a Claude.ai plan does not include one. `src/web/claude.ts` calls Claude through Anthropic's own SDK, because its OpenAI-compatible address is meant only for trying models out. The SDK loads only when a Claude key is used. `claude-opus-5-6` is the preset; `claude-haiku-5-5` costs far less. Set a spending limit in the Console.
 
 **llamafile or llama.cpp.** Start the server, wait until it says it is listening, then choose **llamafile or llama.cpp server**:
 
@@ -164,6 +167,10 @@ sudo systemctl edit ollama.service && sudo systemctl daemon-reload && sudo syste
 **Chrome.** From Chrome 142, a public HTTPS site calling `localhost` asks for "local network access". Choose Allow. The client sends `targetAddressSpace: "loopback"` with those requests, as Chrome's Local Network Access guide requires. Firefox and Safari have not been tested.
 
 **Other cloud keys.** Any OpenAI-compatible provider (OpenAI, OpenRouter, Groq presets included). The key is kept in `sessionStorage` (gone when the tab closes) unless the visitor ticks Remember. A strict Content Security Policy (`src/web/public/_headers`) allows scripts only from this site and Cloudflare Turnstile, which protects the key from injected code. Some providers refuse browser calls; the test says so.
+
+## Go with AI
+
+The second button hands the best matches to [Nana](../Nana/docs/go-with-ai.md) at `http://127.0.0.1:3000` on the visitor's own computer, because a website cannot fill in another company's form. `src/web/auto.ts` is the button and the run on the page; `src/web/nana.ts` is the calls. The Worker is not involved beyond the search and `GET /api/jobs/:id`: the resume and the key go from the browser straight to `127.0.0.1`. If you deploy your own copy, add its address to `NANA_SITE_ORIGINS` in `Nana/.env`.
 
 ## How ingest works
 

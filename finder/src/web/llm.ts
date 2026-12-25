@@ -1,8 +1,9 @@
 /**
- * The browser's LLM client. One class covers both choices the visitor can make:
+ * The browser's LLM client. OpenAiCompatibleProvider covers most choices the visitor can make:
  *   - their own cloud key (Google Gemini, OpenAI, any OpenAI-compatible provider), and
  *   - their own local model (llamafile, llama.cpp, Ollama, LM Studio) on this computer.
- * They differ only by base URL. Calls go straight from this browser to the model:
+ * They differ only by base URL. Claude has its own API: see claude.ts. `createProvider` in
+ * provider.ts picks the right one. Calls go straight from this browser to the model:
  * our server never sees the key, and only this browser can reach their localhost.
  */
 import type { ZodType } from "zod";
@@ -31,12 +32,22 @@ export interface Preset {
 export const PRESETS: Preset[] = [
   { id: "gemini", label: "Google Gemini (AI Studio key)", mode: "cloud", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.8-flash" },
   { id: "openai", label: "OpenAI", mode: "cloud", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  { id: "claude", label: "Claude (Anthropic key)", mode: "cloud", baseUrl: "https://api.anthropic.com", model: "claude-opus-5-6" },
   { id: "openrouter", label: "OpenRouter", mode: "cloud", baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini" },
   { id: "groq", label: "Groq", mode: "cloud", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.1-8b-instant" },
   { id: "llamacpp", label: "llamafile or llama.cpp server", mode: "local", baseUrl: "http://127.0.0.1:8080/v1", model: "" },
   { id: "lmstudio", label: "LM Studio", mode: "local", baseUrl: "http://127.0.0.1:1234/v1", model: "" },
   { id: "ollama", label: "Ollama", mode: "local", baseUrl: "http://localhost:11434/v1", model: "llama3.1:8b" },
 ];
+
+const CLAUDE_HOST = "api.anthropic.com";
+export function isClaude(baseUrl: string): boolean {
+  try {
+    return new URL(baseUrl).hostname === CLAUDE_HOST;
+  } catch {
+    return false;
+  }
+}
 
 export const defaultPreset = (mode: Exclude<LlmMode, "none">): Preset => PRESETS.find((preset) => preset.mode === mode)!;
 const presetAddress = (baseUrl: string): string => baseUrl.trim().replace(/\/+$/, "").replace("//localhost:", "//127.0.0.1:");
@@ -112,6 +123,7 @@ export function normalizeBaseUrl(raw: string): string {
   }
   let path = url.pathname.replace(/\/+$/, "").replace(/\/(chat\/completions|models)$/, "");
   if (!path && isLoopbackHost(url.hostname)) path = "/v1";
+  if (url.hostname === CLAUDE_HOST) path = ""; // Anthropic's SDK adds /v1 itself
   return `${url.origin}${path}`;
 }
 
@@ -171,7 +183,7 @@ function explain(status: number, text: string, local: boolean): LlmError {
 }
 
 /** True when the visitor (or the browser's settings) has blocked this site from reaching this computer. */
-async function loopbackBlocked(): Promise<boolean> {
+export async function loopbackBlocked(): Promise<boolean> {
   try {
     return (await navigator.permissions.query({ name: "loopback-network" as PermissionName })).state === "denied";
   } catch {
@@ -180,7 +192,7 @@ async function loopbackBlocked(): Promise<boolean> {
 }
 
 /** Chrome's Local Network Access asks requests to say they target this computer. Older browsers may not know the value. */
-function loopbackOption(url: string): RequestInit {
+export function loopbackOption(url: string): RequestInit {
   const option = { targetAddressSpace: "loopback" } as RequestInit;
   try {
     new Request(url, option);
@@ -262,7 +274,7 @@ export interface CheckStep {
   detail: string;
 }
 
-interface Message {
+export interface Message {
   role: "system" | "user" | "assistant";
   content: string;
 }
@@ -282,65 +294,25 @@ const ASSUMED_LOCAL_CONTEXT = 4096;
 /** Thinking models can think for thousands of words. llama.cpp honours this cap; other servers ignore it. */
 export const THINKING_TOKENS = 1024;
 
-export class OpenAiCompatibleProvider {
+/** What every provider can do. Subclasses say how to list models and how to ask one question. */
+export abstract class LlmProvider {
   readonly local: boolean;
-  private readonly baseUrl: string;
-  private model: string;
-  private models: { ids: string[]; context: number | null } | null = null;
+  protected readonly baseUrl: string;
+  protected model: string;
 
   /** Throws an LlmError when the base URL cannot be used, so nothing is ever sent to a wrong address. */
   constructor(
-    private readonly settings: LlmSettings,
-    private readonly options: ClientOptions = {},
+    protected readonly settings: LlmSettings,
+    protected readonly options: ClientOptions = {},
   ) {
     this.baseUrl = normalizeBaseUrl(settings.baseUrl);
     this.local = isLoopback(this.baseUrl);
     this.model = cleanModelId(settings.model.trim());
   }
 
-  private async request(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-    const headers: Record<string, string> = {};
-    if (init.body) headers["Content-Type"] = "application/json";
-    if (this.settings.apiKey) headers.Authorization = `Bearer ${this.settings.apiKey.trim()}`;
-    const url = `${this.baseUrl}${path}`;
-    const timeout = AbortSignal.timeout(timeoutMs);
-    const signal = this.options.signal ? AbortSignal.any([timeout, this.options.signal]) : timeout;
-    try {
-      return await fetch(url, { ...init, ...(this.local ? loopbackOption(url) : {}), headers, signal });
-    } catch (error) {
-      throw await this.connectionError(error as Error, timeoutMs);
-    }
-  }
-
-  private async connectionError(error: Error, timeoutMs: number): Promise<LlmError> {
-    if (error instanceof LlmError) return error;
-    if (this.options.signal?.aborted) return new LlmError("Stopped.");
-    if (error.name === "TimeoutError") return new LlmError(`The model did not answer within ${timeoutMs >= 120_000 ? `${timeoutMs / 60_000} minutes` : `${timeoutMs / 1000} seconds`}.`);
-    if (!this.local) return new LlmError("Could not reach the provider. Check the base URL and your internet connection. Some providers refuse calls from a browser.");
-    if (await loopbackBlocked()) return new LlmError("Your browser is blocking this site from reaching this computer. Click the icon left of the site's address, allow local network (or loopback) access, and reload.");
-    return new LlmError(
-      `Nothing answered at ${this.baseUrl}. Check that the model is running on this same computer, that the port matches the one its window shows, that it allows other sites (CORS), and that you chose Allow when the browser asked.`,
-    );
-  }
-
   /** The models this key or server offers, and how much text one request can hold when the server says so. */
-  async listModels(): Promise<{ ids: string[]; context: number | null }> {
-    if (this.models) return this.models;
-    const response = await this.request("/models", { method: "GET" }, 15_000);
-    const text = await response.text();
-    if (!response.ok) throw explain(response.status, text, this.local);
-    let data: { data?: { id?: unknown; meta?: { n_ctx?: unknown } | null }[] };
-    try {
-      data = JSON.parse(text) as typeof data;
-    } catch {
-      throw new LlmError(looksLikeHtml(text) ? HTML_REPLY : "That address did not answer like an AI model. Check the base URL.");
-    }
-    const entries = Array.isArray(data?.data) ? data.data : [];
-    const ids = entries.flatMap((entry) => (typeof entry.id === "string" ? [cleanModelId(entry.id)] : [])).filter((id) => this.local || canChat(id));
-    const context = entries[0]?.meta?.n_ctx;
-    this.models = { ids, context: typeof context === "number" && context > 0 ? context : null };
-    return this.models;
-  }
+  abstract listModels(): Promise<{ ids: string[]; context: number | null }>;
+  abstract chat(messages: Message[], options?: { json?: boolean; thinkingTokens?: number }): Promise<string>;
 
   /** The model to call: the visitor's choice, or the server's own when they left it empty. */
   async resolveModel(): Promise<string> {
@@ -353,60 +325,6 @@ export class OpenAiCompatibleProvider {
   async contextTokens(): Promise<number | null> {
     if (!this.local) return null;
     return (await this.listModels()).context ?? ASSUMED_LOCAL_CONTEXT;
-  }
-
-  async chat(messages: Message[], options: { json?: boolean; thinkingTokens?: number } = {}): Promise<string> {
-    const timeoutMs = this.local ? LOCAL_TIMEOUT_MS : CLOUD_TIMEOUT_MS;
-    const basic = { model: await this.resolveModel(), temperature: 0, messages, ...(this.local ? { stream: true } : {}) };
-    const thinking = options.thinkingTokens ?? THINKING_TOKENS;
-    const extras = {
-      ...(options.json ? { response_format: { type: "json_object" } } : {}),
-      // llama.cpp has used both names for its thinking limit.
-      ...(this.local ? { reasoning_budget_tokens: thinking, thinking_budget_tokens: thinking } : {}),
-    };
-    const send = (body: object) => this.request("/chat/completions", { method: "POST", body: JSON.stringify(body) }, timeoutMs);
-
-    let response = await send({ ...basic, ...extras });
-    if (!response.ok) {
-      let text = await response.text();
-      const failure = readFailure(text);
-      // Some servers reject response_format; ask again without the extras and rely on the prompt.
-      const retry = response.status === 400 && Object.keys(extras).length > 0 && !isBadKey(400, failure) && !isTooLong(failure);
-      if (retry) {
-        response = await send(basic);
-        if (!response.ok) text = await response.text();
-      }
-      if (!response.ok) throw explain(response.status, text, this.local);
-    }
-    return this.answer(await this.readReply(response, timeoutMs));
-  }
-
-  private async readReply(response: Response, timeoutMs: number): Promise<Reply> {
-    const reply: Reply = { content: "", thinking: "", finish: null };
-    try {
-      if (response.body && response.headers.get("Content-Type")?.includes("text/event-stream")) {
-        await readStream(response.body, reply, () => {
-          const answer = stripThinking(reply.content);
-          const working = reply.thinking || reply.content;
-          if (working) this.options.onProgress?.(answer ? `writing the answer, ${wordCount(answer)} words so far` : `thinking, ${wordCount(working)} words so far`);
-        });
-      } else {
-        const text = await response.text();
-        if (looksLikeHtml(text)) throw new LlmError(HTML_REPLY);
-        addChunk(reply, JSON.parse(text) as ReplyChunk);
-      }
-    } catch (error) {
-      if (error instanceof SyntaxError) throw new LlmError("The model's reply could not be read. Check the base URL.");
-      throw await this.connectionError(error as Error, timeoutMs);
-    }
-    return reply;
-  }
-
-  private answer(reply: Reply): string {
-    const content = stripThinking(reply.content);
-    if (reply.finish === "length") throw new LlmError(`The model ran out of room ${content ? "before it finished its answer" : "while it was still thinking"}. ${this.local ? MORE_ROOM : "Try another model."}`);
-    if (!content) throw new LlmError(reply.thinking || reply.content ? "The model only sent its thinking, with no answer. Try again, or use a model without thinking." : "The model sent an empty answer. Try again, or choose another model.");
-    return content;
   }
 
   /** Ask for JSON, validate it, and on a bad reply ask once more with the error (same pattern as Nana's client). */
@@ -475,6 +393,107 @@ export class OpenAiCompatibleProvider {
       return "The model can return structured answers.";
     });
     return { model: this.model, models };
+  }
+}
+
+export class OpenAiCompatibleProvider extends LlmProvider {
+  private models: { ids: string[]; context: number | null } | null = null;
+
+  private async request(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+    const headers: Record<string, string> = {};
+    if (init.body) headers["Content-Type"] = "application/json";
+    if (this.settings.apiKey) headers.Authorization = `Bearer ${this.settings.apiKey.trim()}`;
+    const url = `${this.baseUrl}${path}`;
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = this.options.signal ? AbortSignal.any([timeout, this.options.signal]) : timeout;
+    try {
+      return await fetch(url, { ...init, ...(this.local ? loopbackOption(url) : {}), headers, signal });
+    } catch (error) {
+      throw await this.connectionError(error as Error, timeoutMs);
+    }
+  }
+
+  private async connectionError(error: Error, timeoutMs: number): Promise<LlmError> {
+    if (error instanceof LlmError) return error;
+    if (this.options.signal?.aborted) return new LlmError("Stopped.");
+    if (error.name === "TimeoutError") return new LlmError(`The model did not answer within ${timeoutMs >= 120_000 ? `${timeoutMs / 60_000} minutes` : `${timeoutMs / 1000} seconds`}.`);
+    if (!this.local) return new LlmError("Could not reach the provider. Check the base URL and your internet connection. Some providers refuse calls from a browser.");
+    if (await loopbackBlocked()) return new LlmError("Your browser is blocking this site from reaching this computer. Click the icon left of the site's address, allow local network (or loopback) access, and reload.");
+    return new LlmError(
+      `Nothing answered at ${this.baseUrl}. Check that the model is running on this same computer, that the port matches the one its window shows, that it allows other sites (CORS), and that you chose Allow when the browser asked.`,
+    );
+  }
+
+  async listModels(): Promise<{ ids: string[]; context: number | null }> {
+    if (this.models) return this.models;
+    const response = await this.request("/models", { method: "GET" }, 15_000);
+    const text = await response.text();
+    if (!response.ok) throw explain(response.status, text, this.local);
+    let data: { data?: { id?: unknown; meta?: { n_ctx?: unknown } | null }[] };
+    try {
+      data = JSON.parse(text) as typeof data;
+    } catch {
+      throw new LlmError(looksLikeHtml(text) ? HTML_REPLY : "That address did not answer like an AI model. Check the base URL.");
+    }
+    const entries = Array.isArray(data?.data) ? data.data : [];
+    const ids = entries.flatMap((entry) => (typeof entry.id === "string" ? [cleanModelId(entry.id)] : [])).filter((id) => this.local || canChat(id));
+    const context = entries[0]?.meta?.n_ctx;
+    this.models = { ids, context: typeof context === "number" && context > 0 ? context : null };
+    return this.models;
+  }
+
+  async chat(messages: Message[], options: { json?: boolean; thinkingTokens?: number } = {}): Promise<string> {
+    const timeoutMs = this.local ? LOCAL_TIMEOUT_MS : CLOUD_TIMEOUT_MS;
+    const basic = { model: await this.resolveModel(), temperature: 0, messages, ...(this.local ? { stream: true } : {}) };
+    const thinking = options.thinkingTokens ?? THINKING_TOKENS;
+    const extras = {
+      ...(options.json ? { response_format: { type: "json_object" } } : {}),
+      // llama.cpp has used both names for its thinking limit.
+      ...(this.local ? { reasoning_budget_tokens: thinking, thinking_budget_tokens: thinking } : {}),
+    };
+    const send = (body: object) => this.request("/chat/completions", { method: "POST", body: JSON.stringify(body) }, timeoutMs);
+
+    let response = await send({ ...basic, ...extras });
+    if (!response.ok) {
+      let text = await response.text();
+      const failure = readFailure(text);
+      // Some servers reject response_format; ask again without the extras and rely on the prompt.
+      const retry = response.status === 400 && Object.keys(extras).length > 0 && !isBadKey(400, failure) && !isTooLong(failure);
+      if (retry) {
+        response = await send(basic);
+        if (!response.ok) text = await response.text();
+      }
+      if (!response.ok) throw explain(response.status, text, this.local);
+    }
+    return this.answer(await this.readReply(response, timeoutMs));
+  }
+
+  private async readReply(response: Response, timeoutMs: number): Promise<Reply> {
+    const reply: Reply = { content: "", thinking: "", finish: null };
+    try {
+      if (response.body && response.headers.get("Content-Type")?.includes("text/event-stream")) {
+        await readStream(response.body, reply, () => {
+          const answer = stripThinking(reply.content);
+          const working = reply.thinking || reply.content;
+          if (working) this.options.onProgress?.(answer ? `writing the answer, ${wordCount(answer)} words so far` : `thinking, ${wordCount(working)} words so far`);
+        });
+      } else {
+        const text = await response.text();
+        if (looksLikeHtml(text)) throw new LlmError(HTML_REPLY);
+        addChunk(reply, JSON.parse(text) as ReplyChunk);
+      }
+    } catch (error) {
+      if (error instanceof SyntaxError) throw new LlmError("The model's reply could not be read. Check the base URL.");
+      throw await this.connectionError(error as Error, timeoutMs);
+    }
+    return reply;
+  }
+
+  private answer(reply: Reply): string {
+    const content = stripThinking(reply.content);
+    if (reply.finish === "length") throw new LlmError(`The model ran out of room ${content ? "before it finished its answer" : "while it was still thinking"}. ${this.local ? MORE_ROOM : "Try another model."}`);
+    if (!content) throw new LlmError(reply.thinking || reply.content ? "The model only sent its thinking, with no answer. Try again, or use a model without thinking." : "The model sent an empty answer. Try again, or choose another model.");
+    return content;
   }
 }
 

@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Nana's Python workers: job finders, scoring and the agent harness."
 requires-python = ">=3.11"
 dependencies = [
+  "anthropic>=2.25,<3",
   "defusedxml>=0.7",
   "playwright>=1.45",
   "pypdf>=5",

@@ -4,6 +4,9 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
@@ -23,6 +26,9 @@ describe("API against a real database", { skip: DATABASE_URL ? false : "NANA_TES
   let app: INestApplication;
   let baseUrl: string;
   let db: pg.Client;
+  const folder = mkdtempSync(path.join(tmpdir(), "nana-api-"));
+  const runLlmPath = path.join(folder, "run-llm.json");
+  const siteResumeDir = path.join(folder, "site");
 
   before(async () => {
     db = new pg.Client({ connectionString: DATABASE_URL });
@@ -30,7 +36,7 @@ describe("API against a real database", { skip: DATABASE_URL ? false : "NANA_TES
     await db.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
     execFileSync(process.execPath, [MIGRATE_SCRIPT], { env: { ...process.env, DATABASE_URL }, stdio: "pipe" });
 
-    app = await createApp({ ...loadConfig({ DATABASE_URL }), schedulerEnabled: false }, false);
+    app = await createApp({ ...loadConfig({ DATABASE_URL }), schedulerEnabled: false, runLlmPath, siteResumeDir }, false);
     await app.listen(0, "127.0.0.1"); // port 0: the OS picks a free port
     baseUrl = `${await app.getUrl()}/api`;
   });
@@ -38,10 +44,11 @@ describe("API against a real database", { skip: DATABASE_URL ? false : "NANA_TES
   after(async () => {
     await app?.close();
     await db?.end();
+    rmSync(folder, { recursive: true, force: true });
   });
 
   beforeEach(async () => {
-    await db.query("TRUNCATE tasks, fill_runs, question_asks, answers, outreach_emails, contacts, resume_versions, application_events, applications, job_matches, jobs, companies, source_state CASCADE");
+    await db.query("TRUNCATE auto_run_jobs, auto_runs, tasks, fill_runs, question_asks, answers, outreach_emails, contacts, resume_versions, application_events, applications, job_matches, jobs, companies, source_state CASCADE");
   });
 
   async function call(method: string, path: string, body?: unknown): Promise<{ status: number; body: Json }> {
@@ -75,7 +82,7 @@ describe("API against a real database", { skip: DATABASE_URL ? false : "NANA_TES
     const { status, body } = await call("GET", "/health");
     assert.equal(status, 200);
     assert.equal(body.ok, true);
-    assert.deepEqual(body.migrations.map((m: Json) => m.name), ["0001_init.sql", "0002_resume_versions.sql", "0003_backfill_tailoring.sql", "0004_outreach.sql", "0005_answer_memory.sql"]);
+    assert.deepEqual(body.migrations.map((m: Json) => m.name), ["0001_init.sql", "0002_resume_versions.sql", "0003_backfill_tailoring.sql", "0004_outreach.sql", "0005_answer_memory.sql", "0006_auto_runs.sql"]);
     assert.deepEqual(body.queue, { queued: 0, running: 0, done: 0, dead: 0 });
   });
 
@@ -349,5 +356,57 @@ describe("API against a real database", { skip: DATABASE_URL ? false : "NANA_TES
 
     await db.query("UPDATE tasks SET status = 'done'"); // the worker caught up
     assert.equal(await discovery.enqueueDue(new Date("2026-11-06T10:36:00Z")), 1); // only the 30-minute Himalayas window is new
+  });
+
+  const runBody = {
+    resume: { name: "asha.pdf", text: "Asha Rao\nasha@example.com\n".repeat(5), pdfBase64: Buffer.from("%PDF-1.4 made up").toString("base64") },
+    profile: { headline: "Salesforce Developer", targetRoles: ["Salesforce Developer"], skills: ["Apex"], totalYears: 2 },
+    jobs: [
+      { title: "Apex Developer", company: "Acme", url: "https://remoteok.com/1", applyUrl: "https://remoteok.com/1", description: "Apex" },
+      { title: "LWC Developer", company: "Beta", url: "https://jobs.lever.co/beta/1", applyUrl: "https://jobs.lever.co/beta/1", description: "LWC" },
+    ],
+    limits: { jobs: 2, tokens: 60000, minutes: 60 },
+    llm: { provider: "claude", baseUrl: "https://api.anthropic.com", model: "claude-opus-5-6", apiKey: "made-up-key" },
+  };
+
+  it("starts a Go with AI run: jobs in order, one task, and the key only in its file", async () => {
+    const { status, body } = await call("POST", "/runs", runBody);
+    assert.equal(status, 201);
+    assert.deepEqual([body.status, body.tokensUsed, body.limits.jobs], ["running", 0, 2]);
+    assert.deepEqual(body.jobs.map((job: Json) => [job.position, job.title, job.state]), [[1, "LWC Developer", "waiting"], [2, "Apex Developer", "waiting"]]);
+
+    const tasks = await db.query("SELECT type, payload FROM tasks");
+    assert.deepEqual(tasks.rows, [{ type: "auto.start", payload: { run_id: body.id } }]);
+    assert.equal(JSON.parse(readFileSync(runLlmPath, "utf8")).apiKey, "made-up-key");
+    assert.deepEqual(readdirSync(siteResumeDir).map((name) => path.extname(name)).sort(), [".pdf", ".txt"]);
+    const stored = await db.query("SELECT (SELECT json_agg(r) FROM auto_runs r)::text || (SELECT json_agg(j) FROM auto_run_jobs j)::text || (SELECT json_agg(t) FROM tasks t)::text AS everything");
+    assert.ok(!stored.rows[0].everything.includes("made-up-key"), "the key must never reach the database");
+    assert.ok(!JSON.stringify(body).includes("made-up-key"), "the key must never be sent back");
+  });
+
+  it("works on one run at a time, and leaves the running one's settings alone", async () => {
+    const first = await call("POST", "/runs", runBody);
+    const second = await call("POST", "/runs", { ...runBody, llm: { ...runBody.llm, apiKey: "another-key" } });
+    assert.deepEqual([second.status, second.body.runId], [409, first.body.id]);
+    assert.equal(JSON.parse(readFileSync(runLlmPath, "utf8")).apiKey, "made-up-key");
+  });
+
+  it("stops a run, forgets the key, and can start the next one", async () => {
+    const { body } = await call("POST", "/runs", runBody);
+    const stopped = await call("POST", `/runs/${body.id}/stop`);
+    assert.equal(stopped.body.status, "stopped");
+    assert.ok(stopped.body.jobs.every((job: Json) => job.state === "skipped"));
+    assert.equal(existsSync(runLlmPath), false);
+    assert.equal((await call("GET", `/runs/${body.id}`)).body.message, "You stopped the run.");
+    assert.equal((await call("POST", "/runs", runBody)).status, 201);
+    assert.equal((await call("POST", "/runs/7b0f8a52-1c1e-4f3e-9a51-0c3f5d2e8b11/stop")).status, 404);
+  });
+
+  it("lets only the listed site call /api/runs, and gives no other route to websites", async () => {
+    const ask = (route: string, origin: string) => fetch(`${baseUrl}${route}`, { headers: { origin } });
+    const site = await ask("/runs/ready", "https://job-finder.rupangshusu.workers.dev");
+    assert.deepEqual([site.status, site.headers.get("access-control-allow-origin")], [200, "https://job-finder.rupangshusu.workers.dev"]);
+    assert.equal((await ask("/runs/ready", "https://evil.example")).status, 403);
+    assert.equal((await ask("/jobs", "https://job-finder.rupangshusu.workers.dev")).headers.get("access-control-allow-origin"), null);
   });
 });
