@@ -3,7 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, it } from "node:test";
 import { loadConfig } from "../src/config.js";
 import { type RunPosting, startRunSchema } from "../src/runs/runs.schemas.js";
-import { fillableFirst } from "../src/runs/runs.service.js";
+import { emailFile } from "../src/outreach/eml.js";
+import { bestFirst } from "../src/runs/runs.service.js";
 import { siteAccess } from "../src/runs/site-access.js";
 
 const SITE = "https://job-finder.example.dev";
@@ -81,12 +82,29 @@ describe("what the site may send", () => {
   });
 });
 
-it("puts the forms Nana can fill first and keeps the match order inside each group", () => {
+it("takes the best match first, and lets a form Nana can fill decide only between near ties", () => {
   const jobs = [
-    posting("A", "https://remoteok.com/1"),
-    posting("B", "https://jobs.lever.co/acme/1"),
-    posting("C", "https://example.com/2"),
-    posting("D", "https://jobs.ashbyhq.com/acme/2"),
+    { ...posting("poor but fillable", "https://jobs.lever.co/acme/1"), matchScore: 45 },
+    { ...posting("good", "https://example.com/2"), matchScore: 80 },
+    { ...posting("nearly as good and fillable", "https://jobs.ashbyhq.com/acme/2"), matchScore: 75 },
+    { ...posting("best", "https://example.com/3"), matchScore: 95 },
   ] as unknown as RunPosting[];
-  assert.deepEqual(fillableFirst(jobs).map((job) => job.title), ["B", "D", "A", "C"]);
+  assert.deepEqual(bestFirst(jobs).map((job) => job.title), ["best", "nearly as good and fillable", "good", "poor but fillable"]);
+});
+
+describe("the email file", () => {
+  const file = emailFile({ to: "hr@acme.com\r\nBcc: x@evil.example", subject: "Bewerbung für die Stelle als Entwicklerin bei Müller und Söhne", body: "Grüße\nAsha", files: [{ filename: "Asha \"Rao\".pdf", content: Buffer.from("%PDF-1.4 made up") }] });
+  const [head = "", ...parts] = file.split(/\r\n--nana-[0-9a-f]+(?:--)?\r\n/);
+  it("opens as an unsent message, and an address cannot smuggle in another header", () => {
+    assert.match(head, /^X-Unsent: 1\r\nTo: hr@acme\.com Bcc: x@evil\.example\r\n/);
+    assert.doesNotMatch(head, /^(Bcc|Message-ID):/im);
+    assert.ok(head.split("\r\n").every((line) => line.length <= 78));
+  });
+  it("keeps accents, and carries the resume", () => {
+    const subject = [...head.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)].map((word) => Buffer.from(word[1]!, "base64").toString("utf8")).join("");
+    assert.equal(subject, "Bewerbung für die Stelle als Entwicklerin bei Müller und Söhne");
+    const content = (part: string) => Buffer.from(part.split("\r\n\r\n")[1]!, "base64").toString("utf8");
+    assert.deepEqual([content(parts[0]!), content(parts[1]!)], ["Grüße\r\nAsha", "%PDF-1.4 made up"]);
+    assert.match(parts[1]!, /filename="Asha _Rao_\.pdf"/);
+  });
 });

@@ -69,6 +69,14 @@ class Contact(BaseModel):
     links: list[str] = []
 
 
+class ConfirmedSkill(BaseModel):
+    """Something the resume does not show, answered by you: has=False means "I have not used this"."""
+
+    skill: str
+    has: bool
+    detail: str | None = None
+
+
 class FactStore(BaseModel):
     contact: Contact
     headline: str | None = None
@@ -77,12 +85,13 @@ class FactStore(BaseModel):
     entries: list[Entry]
     education: list[Education] = []
     certifications: list[str] = []
+    confirmed: list[ConfirmedSkill] = []
 
     def bullets(self) -> dict[str, tuple[Entry, Group, Bullet]]:
         return {b.id: (e, g, b) for e in self.entries for g in e.groups for b in g.bullets}
 
     def skills(self) -> list[str]:
-        return [s for group in self.skill_groups for s in group.skills]
+        return [s for group in self.skill_groups for s in group.skills] + [c.skill for c in self.confirmed if c.has]
 
     def all_text(self) -> str:
         """Everything you have written about yourself, for "is this fact in my resume?" checks."""
@@ -92,11 +101,14 @@ class FactStore(BaseModel):
             for group in entry.groups:
                 parts += [group.name or "", group.subtitle or "", *(b.text for b in group.bullets)]
         parts += [f"{e.degree} {e.institution}" for e in self.education]
+        parts += [c.detail for c in self.confirmed if c.has and c.detail]
         return "\n".join(parts)
 
     def for_llm(self) -> dict[str, object]:
         """The facts the LLM may see: no name, phone, email or links."""
-        return self.model_dump(exclude={"contact"})
+        facts = self.model_dump(exclude={"contact", "confirmed"})
+        confirmed = [c.model_dump(exclude={"has"}) for c in self.confirmed if c.has]
+        return {**facts, "also_confirmed": confirmed} if confirmed else facts
 
 
 def load_facts(path: Path) -> FactStore:

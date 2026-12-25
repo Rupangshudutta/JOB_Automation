@@ -150,8 +150,6 @@ function drawScores(): void {
     );
     list.append(item);
   }
-  const hidden = JOBS.length - rankJobs(JOBS, profile(), undefined, NOW).length;
-  if (hidden > 0) list.append(el("li", "small", `${hidden} sample job${hidden > 1 ? "s" : ""} hidden for asking far more years than you have.`));
 }
 
 const chips = $("skill-chips");
@@ -214,6 +212,8 @@ const SOURCES: [string, string, string][] = [
   ["Adzuna", "India and 15 more countries, any work mode", "Free display with a visible Adzuna label linking back; excerpts only; no login wall"],
   ["Himalayas", "Remote jobs, filtered by country", "Show only on our own site, credit Himalayas, Apply uses its own link"],
   ["Remote OK", "Remote jobs worldwide", "Link back to Remote OK"],
+  ["Arbeitnow", "Jobs mostly in Europe, office and remote", "Free API without a key; link back to Arbeitnow"],
+  ["Jobicy", "Remote jobs worldwide", "Show Jobicy as the source with its own job link; ask at most hourly"],
   ["We Work Remotely, Remotive", "Remote jobs", "Not used: their terms forbid a public job search site"],
   ["LinkedIn, Naukri, Indeed", "Everything", "Never scraped. The results page offers a LinkedIn search link you open yourself"],
 ];

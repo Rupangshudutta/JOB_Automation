@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -36,7 +36,7 @@ describe("API against a real database", { skip: DATABASE_URL ? false : "NANA_TES
     await db.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
     execFileSync(process.execPath, [MIGRATE_SCRIPT], { env: { ...process.env, DATABASE_URL }, stdio: "pipe" });
 
-    app = await createApp({ ...loadConfig({ DATABASE_URL }), schedulerEnabled: false, runLlmPath, siteResumeDir }, false);
+    app = await createApp({ ...loadConfig({ DATABASE_URL }), schedulerEnabled: false, runLlmPath, siteResumeDir, outputDir: folder }, false);
     await app.listen(0, "127.0.0.1"); // port 0: the OS picks a free port
     baseUrl = `${await app.getUrl()}/api`;
   });
@@ -48,7 +48,7 @@ describe("API against a real database", { skip: DATABASE_URL ? false : "NANA_TES
   });
 
   beforeEach(async () => {
-    await db.query("TRUNCATE auto_run_jobs, auto_runs, tasks, fill_runs, question_asks, answers, outreach_emails, contacts, resume_versions, application_events, applications, job_matches, jobs, companies, source_state CASCADE");
+    await db.query("TRUNCATE confirmed_skills, auto_run_jobs, auto_runs, tasks, fill_runs, question_asks, answers, outreach_emails, contacts, resume_versions, application_events, applications, job_matches, jobs, companies, source_state CASCADE");
   });
 
   async function call(method: string, path: string, body?: unknown): Promise<{ status: number; body: Json }> {
@@ -82,7 +82,7 @@ describe("API against a real database", { skip: DATABASE_URL ? false : "NANA_TES
     const { status, body } = await call("GET", "/health");
     assert.equal(status, 200);
     assert.equal(body.ok, true);
-    assert.deepEqual(body.migrations.map((m: Json) => m.name), ["0001_init.sql", "0002_resume_versions.sql", "0003_backfill_tailoring.sql", "0004_outreach.sql", "0005_answer_memory.sql", "0006_auto_runs.sql"]);
+    assert.deepEqual(body.migrations.map((m: Json) => m.name), ["0001_init.sql", "0002_resume_versions.sql", "0003_backfill_tailoring.sql", "0004_outreach.sql", "0005_answer_memory.sql", "0006_auto_runs.sql", "0007_go_with_ai_refine.sql"]);
     assert.deepEqual(body.queue, { queued: 0, running: 0, done: 0, dead: 0 });
   });
 
@@ -400,6 +400,93 @@ describe("API against a real database", { skip: DATABASE_URL ? false : "NANA_TES
     assert.equal((await call("GET", `/runs/${body.id}`)).body.message, "You stopped the run.");
     assert.equal((await call("POST", "/runs", runBody)).status, 201);
     assert.equal((await call("POST", "/runs/7b0f8a52-1c1e-4f3e-9a51-0c3f5d2e8b11/stop")).status, 404);
+  });
+
+  /** A run whose first job waits for answers and whose second one is prepared, as the worker leaves it. */
+  async function workedRun() {
+    const { body } = await call("POST", "/runs", runBody);
+    const run: string = body.id;
+    await db.query("UPDATE auto_runs SET status = 'done', finished_at = now(), tokens_used = 59000, applicant = $2 WHERE id = $1", [run, { name: "Asha Rao", email: "Asha@example.com" }]);
+    rmSync(runLlmPath);
+    await db.query("DELETE FROM tasks");
+    await db.query("UPDATE auto_run_jobs SET state = 'asking', ats = $2 WHERE run_id = $1 AND position = 1", [run, { before: 60, score: 71.0, missing: ["Kafka", "Go"], ask: [{ skill: "Kafka", key: "kafka" }, { skill: "Go", key: "go" }] }]);
+    const jobId = await addJob("Apex Developer", 88);
+    const app = (await db.query("INSERT INTO applications (job_id, status, auto_run_id) VALUES ($1, 'needs_input', $2) RETURNING id", [jobId, run])).rows[0].id as string;
+    await db.query("UPDATE auto_run_jobs SET state = 'prepared', application_id = $2, ats = '{\"score\": 99, \"before\": 80, \"missing\": []}' WHERE run_id = $1 AND position = 2", [run, app]);
+    const pdf = path.join(folder, "asha-rao.pdf");
+    writeFileSync(pdf, "%PDF-1.4 tailored");
+    await db.query("INSERT INTO resume_versions (application_id, version, status, content, pdf_path) VALUES ($1, 1, 'approved', '{}', $2)", [app, pdf]);
+    const ask = (await db.query(
+      `INSERT INTO question_asks (application_id, question_text, question_hash, kind, options, required, sensitivity, company_key, suggestion, reason)
+       VALUES ($1, 'Notice period?', 'h', 'text', '[]', true, 'high', 'acme', '30 days', 'Check it.') RETURNING id`, [app])).rows[0].id as string;
+    await db.query("INSERT INTO outreach_emails (to_email, subject, body, job_ids, domain_verified) VALUES ('', 'Application', 'Hello', ARRAY[$1::uuid], false)", [jobId]);
+    return { run, jobId, ask };
+  }
+  const more = { limits: { jobs: 5, tokens: 20000, minutes: 30 }, llm: runBody.llm, hunterKey: "made-up-hunter-key" };
+
+  it("shows the site each job's score, questions and email, also after a reload", async () => {
+    const { run, ask } = await workedRun();
+    const { body } = await call("GET", "/runs/latest");
+    assert.equal(body.run.id, run);
+    const [first, second] = body.run.jobs;
+    assert.deepEqual([first.state, first.ats], ["asking", { before: 60, score: 71, missing: ["Kafka", "Go"], ask: ["Kafka", "Go"] }]);
+    assert.deepEqual(second.questions, [{ id: ask, text: "Notice period?", kind: "text", options: [], required: true, sensitive: true, companyOnly: false, suggestion: "30 days", reason: "Check it." }]);
+    assert.deepEqual([second.email.to, second.email.status, second.email.evidence], ["", "draft", null]);
+    const all = (await call("GET", "/runs/applications")).body.jobs;
+    assert.deepEqual(all.map((job: Json) => [job.runId, job.position]), [[run, 1], [run, 2]]);
+  });
+
+  it("goes on with a finished run when the job's skill questions are answered", async () => {
+    const { run } = await workedRun();
+    const send = (answers: object[]) => call("POST", `/runs/${run}/jobs/1/skills`, { answers, ...more });
+    assert.match((await send([{ skill: "Kafka", has: true }])).body.message, /answer every one: Go/);
+    assert.equal((await send([{ skill: "Rust", has: true }])).status, 400);
+    assert.equal((await db.query("SELECT 1 FROM confirmed_skills")).rowCount, 0); // a refused answer saves nothing
+
+    const { status, body } = await send([{ skill: "Kafka", has: true, detail: " Streams at Acme. " }, { skill: "Go", has: false, detail: "ignored" }]);
+    assert.deepEqual([status, body.status, body.jobs[0].state, body.limits.tokens], [200, "running", "waiting", 79000]);
+    const saved = await db.query("SELECT person, skill_key, has, detail FROM confirmed_skills ORDER BY skill_key");
+    assert.deepEqual(saved.rows, [
+      { person: "asha@example.com", skill_key: "go", has: false, detail: null },
+      { person: "asha@example.com", skill_key: "kafka", has: true, detail: "Streams at Acme." },
+    ]);
+    assert.deepEqual((await db.query("SELECT type, payload FROM tasks")).rows, [{ type: "auto.job", payload: { run_id: run, position: 1 } }]);
+    const stored = JSON.parse(readFileSync(runLlmPath, "utf8"));
+    assert.deepEqual([stored.apiKey, stored.hunterKey], ["made-up-key", "made-up-hunter-key"]);
+    assert.equal((await send([{ skill: "Go", has: true }])).status, 409); // already answered
+  });
+
+  it("keeps the answers for later when another run is working", async () => {
+    const { run } = await workedRun();
+    assert.equal((await call("POST", "/runs", runBody)).status, 201);
+    const answers = [{ skill: "Kafka", has: true }, { skill: "Go", has: false }];
+    const refused = await call("POST", `/runs/${run}/jobs/1/skills`, { answers, ...more });
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.message, /another run/);
+    assert.equal((await db.query("SELECT 1 FROM confirmed_skills")).rowCount, 0);
+  });
+
+  it("takes form answers, the email's changes and what you sent or submitted, and hands out the files", async () => {
+    const { run, jobId, ask } = await workedRun();
+    const at = `/runs/${run}/jobs/2`;
+    assert.equal((await call("POST", `${at}/answers`, { answers: [{ askId: ask, answer: "30 days", remember: "global" }] })).body.jobs[1].applicationStatus, "filling");
+
+    assert.match((await call("POST", `${at}/email/sent`)).body.message, /no address/);
+    assert.equal((await call("POST", `${at}/email`, { to: "not an address", subject: "s", body: "b" })).status, 400);
+    const edited = await call("POST", `${at}/email`, { to: "priya@acme.com", subject: "Application: Apex", body: "Hello Priya" });
+    assert.deepEqual([edited.body.jobs[1].email.to, edited.body.jobs[1].email.verified], ["priya@acme.com", true]);
+
+    const resume = await fetch(`${baseUrl}${at}/resume`);
+    assert.deepEqual([resume.headers.get("content-disposition"), await resume.text()], ['attachment; filename="asha-rao.pdf"', "%PDF-1.4 tailored"]);
+    const file = await (await fetch(`${baseUrl}${at}/email/file`)).text();
+    assert.match(file, /^X-Unsent: 1\r\nTo: priya@acme\.com\r\n/);
+    assert.ok(file.includes(Buffer.from("%PDF-1.4 tailored").toString("base64")));
+
+    assert.equal((await call("POST", `${at}/email/sent`)).body.jobs[1].email.status, "sent");
+    assert.equal((await call("POST", `${at}/email`, { to: "", subject: "s", body: "b" })).status, 409);
+    await db.query("UPDATE applications SET status = 'ready_to_submit' WHERE job_id = $1", [jobId]);
+    assert.equal((await call("POST", `${at}/submitted`)).body.jobs[1].applicationStatus, "submitted");
+    assert.equal((await call("GET", `/runs/${run}/jobs/1/resume`)).status, 404); // not prepared yet
   });
 
   it("lets only the listed site call /api/runs, and gives no other route to websites", async () => {

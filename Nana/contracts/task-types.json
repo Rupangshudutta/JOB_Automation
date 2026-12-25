@@ -48,9 +48,10 @@
       }
     },
     "outreach.draft": {
-      "description": "Look for a contact email in an approved job's own posting and, if there is one, draft an email you send yourself. Enqueued by the API when you approve a tailored resume.",
+      "description": "Look for a contact email in an approved job's own posting and, if there is one, draft an email you send yourself. Enqueued by the API when you approve a tailored resume, and by a Go with AI run (auto: true), which can also ask Hunter.io with the person's own key and writes the draft even without an address.",
       "payload": {
-        "application_id": "uuid"
+        "application_id": "uuid",
+        "auto": "bool, optional"
       }
     },
     "apply.fill": {
@@ -67,10 +68,16 @@
       }
     },
     "auto.job": {
-      "description": "Go with AI: check one job's fit, tailor the resume, approve it when the code checks pass, and queue the form fill. Each one queues the next.",
+      "description": "Go with AI: list one job's keywords, refine the resume until it scores 98 of 100, ask the person about skills it does not show, then queue the form and the email. Each one queues the next.",
       "payload": {
         "run_id": "uuid",
         "position": "int"
+      }
+    },
+    "auto.finish": {
+      "description": "Go with AI: runs after the last form and email, then closes the run and deletes its AI key.",
+      "payload": {
+        "run_id": "uuid"
       }
     }
   }

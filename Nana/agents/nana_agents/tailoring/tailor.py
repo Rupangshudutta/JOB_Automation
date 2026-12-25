@@ -209,10 +209,15 @@ def build_content(draft: TailorDraft, facts: FactStore) -> dict[str, Any]:
         {"category": g.category, "skills": sorted(g.skills, key=lambda s: first.get(s.lower(), len(first)))}
         for g in facts.skill_groups
     ]
+    confirmed = [c for c in facts.confirmed if c.has]
+    if confirmed:
+        skill_groups.append({"category": "Additional", "skills": [c.skill for c in confirmed]})
     return {
         "headline": facts.headline, "summary": " ".join(draft.summary.split()), "master_summary": facts.summary,
         "skill_groups": skill_groups, "entries": entries,
         "education": [e.model_dump() for e in facts.education], "certifications": facts.certifications,
+        # In your own words: the AI never rewrites these.
+        "additional": [c.detail if c.skill.lower() in c.detail.lower() else f"{c.skill}: {c.detail}" for c in confirmed if c.detail],
     }
 
 

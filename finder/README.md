@@ -170,11 +170,11 @@ sudo systemctl edit ollama.service && sudo systemctl daemon-reload && sudo syste
 
 ## Go with AI
 
-The second button hands the best matches to [Nana](../Nana/docs/go-with-ai.md) at `http://127.0.0.1:3000` on the visitor's own computer, because a website cannot fill in another company's form. `src/web/auto.ts` is the button and the run on the page; `src/web/nana.ts` is the calls. The Worker is not involved beyond the search and `GET /api/jobs/:id`: the resume and the key go from the browser straight to `127.0.0.1`. If you deploy your own copy, add its address to `NANA_SITE_ORIGINS` in `Nana/.env`.
+The second button hands the best matches to [Nana](../Nana/docs/go-with-ai.md) at `http://127.0.0.1:3000` on the visitor's own computer, because a website cannot fill in another company's form. `src/web/auto.ts` is the button and the run, `src/web/run-view.ts` draws each job, and `src/web/nana.ts` is the calls. The Worker is not involved beyond the search and `GET /api/jobs/:id`: the resume and the key go from the browser straight to `127.0.0.1`. If you deploy your own copy, add its address to `NANA_SITE_ORIGINS` in `Nana/.env`.
 
 ## How ingest works
 
-`config/sources.json` becomes about 40 **units** (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.
+`config/sources.json` becomes 109 **units**, 74 without an Adzuna key (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.
 
 ```mermaid
 flowchart TB
@@ -194,7 +194,7 @@ flowchart TB
     E --> ST["Record status and next run"]
 ```
 
-To add a company, add one line to `companies` with its board slug (the part after `boards.greenhouse.io/`, `jobs.lever.co/` or `jobs.ashbyhq.com/`). A wrong slug shows as `gone` on `/api/sources` and never affects other units. The three companies shipped are the ones whose recorded responses the tests use; add the Indian and global employers you care about.
+To add a company, add one line to `companies` with its board slug (the part after `boards.greenhouse.io/`, `jobs.lever.co/` or `jobs.ashbyhq.com/`). A wrong slug shows as `gone` on `/api/sources` and never affects other units. The 65 companies shipped were found with web searches for employers that hire in India or remotely, and are read once a day; three of them have recorded responses in the tests.
 
 ## API
 
@@ -202,7 +202,7 @@ All responses are JSON with `Cache-Control: no-store`. Errors are `{ "error": "<
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `POST /api/search` | `SearchRequest` (below), header `X-Turnstile-Token` when Turnstile is on | `{ matches: JobMatch[], candidates, sources: SourceStatus[] }`. 400 bad input, 403 bot check, 413 body over 64 KB, 429 over 20 searches a minute per IP |
+| `POST /api/search` | `SearchRequest` (below), header `X-Turnstile-Token` when Turnstile is on | `{ matches: JobMatch[], candidates, repeats, sources: SourceStatus[] }`. 400 bad input, 403 bot check, 413 body over 64 KB, 429 over 20 searches a minute per IP |
 | `GET /api/jobs/:id` | none | One `JobRecord`, or 404 when it has closed |
 | `GET /api/sources` | none | Status of every unit: `ok`, `empty`, `blocked`, `gone`, `error`, `skipped`, `never` |
 | `GET /api/config` | none | `{ turnstileSiteKey }` |
@@ -251,6 +251,8 @@ Nothing about visitors is stored on the server.
 | `localStorage` `jobfinder.saved` | Resume text, profile fields as typed, search choices | **Clear saved data** |
 | `localStorage` `jobfinder.llm` | AI provider, address, model; the API key only if Remember is ticked | **Clear saved data**, or saving other settings |
 | `sessionStorage` `jobfinder.llm.key` | The API key when Remember is not ticked | The tab closes |
+| `sessionStorage` `jobfinder.hunter` | The optional Hunter.io key | The tab closes |
+| `localStorage` `jobfinder.nana` | That Go with AI was used here, so the page picks up the last run after a refresh | **Clear saved data** |
 
 Search results are not kept; press **Find jobs** again after a refresh.
 
@@ -262,7 +264,8 @@ Search results are not kept; press **Find jobs** again after a refresh.
 | `src/core/skills.ts` | Skills dictionary (tech roles), used on resumes and job descriptions alike |
 | `src/core/classify.ts` | Location text to work mode, countries, India / International |
 | `src/core/scope.ts` | The checkbox rule |
-| `src/core/score.ts` | Deterministic score, hard filter, ranking |
+| `src/core/score.ts` | Deterministic score and ranking |
+| `src/core/dedupe.ts` | One card per opening, whatever number of places list it |
 | `src/core/profile.ts` | Rule-based resume to profile |
 | `src/core/text.ts` | HTML to text, canonical URLs, hashing, required years, title words |
 | `src/sources/*` | One adapter per source, polite HTTP client, normalization |
@@ -274,7 +277,7 @@ Search results are not kept; press **Find jobs** again after a refresh.
 | `src/web/main.ts` | The page (plain TypeScript; untrusted text only via `textContent`) |
 | `src/web/llm.ts`, `ai.ts` | Provider presets, OpenAI-compatible client, connection test, profile extraction, re-rank |
 | `src/web/claude.ts`, `provider.ts` | Claude through Anthropic's SDK, and the choice between the two clients |
-| `src/web/auto.ts`, `nana.ts` | Go with AI: the button, the run on the page, the calls to Nana on this computer |
+| `src/web/auto.ts`, `run-view.ts`, `nana.ts` | Go with AI: the button and the run, one card per job (score, questions, email), the calls to Nana on this computer |
 | `src/web/saved.ts` | What the page remembers between visits |
 | `src/web/extract.ts` | PDF, DOCX and TXT to text in the browser |
 | `src/web/guide.*` | The interactive guide |

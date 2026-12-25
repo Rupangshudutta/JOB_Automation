@@ -128,3 +128,12 @@ def test_an_application_you_moved_on_from_is_left_alone(db, tmp_path, settings, 
     app = _application(db, tmp_path, status="submitted")
     assert fill_application(db, settings, FACTS, app, open_page=opener).startswith("skipped")
     assert opener.opened == []
+
+
+def test_suggestions_are_shown_with_the_questions_but_never_typed_into_the_form(db, tmp_path, settings, opener):
+    from dataclasses import replace
+    app = _application(db, tmp_path)
+    outcome = fill_application(db, settings, FACTS, app, open_page=opener, suggest=lambda asks: [(f, replace(d, suggestion="No", reason="Check it.")) for f, d in asks])
+    assert outcome == "needs_input"
+    asks = db.execute("SELECT suggestion, status, answer FROM question_asks WHERE application_id = %s", (app,)).fetchall()
+    assert asks and all((a["suggestion"], a["status"], a["answer"]) == ("No", "open", None) for a in asks)

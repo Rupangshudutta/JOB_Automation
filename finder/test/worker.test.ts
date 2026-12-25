@@ -70,7 +70,7 @@ async function search(body: unknown): Promise<{ status: number; data: SearchResp
 describe("ingest", () => {
   it("runs every due unit once, then reports nothing due", async () => {
     const seen = new Set<string>();
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 150; i++) {
       const report = await runNextUnit(env, fixtureFetch, NOW);
       if (report.unit === null) break;
       expect(seen.has(report.unit)).toBe(false);

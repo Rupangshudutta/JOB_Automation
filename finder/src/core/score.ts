@@ -34,7 +34,9 @@ export function skillCoverage(jobSkills: readonly string[], have: ReadonlySet<st
     total += weight;
     if (have.has(slug)) matched += weight;
   }
-  return total === 0 ? 0 : matched / total;
+  const share = total === 0 ? 0 : matched / total;
+  // One listed skill says little: a job that only names "Python" must not beat one that names five of yours.
+  return jobSkills.length === 1 ? share * 0.6 : share;
 }
 
 /** Best token overlap between the job title and any of the wanted role titles (0..1). */
@@ -55,8 +57,8 @@ export function seniorityFit(job: Pick<JobRecord, "title" | "experienceMin">, ye
   let fit = 0.7;
   if (job.experienceMin !== null && years !== null) {
     if (job.experienceMin <= years) fit = 1;
-    else if (job.experienceMin <= years + 2) fit = 0.5;
-    else fit = 0;
+    else if (job.experienceMin <= years + 2) fit = 0.6;
+    else fit = 0.3; // ranked lower, never hidden: whether to try for a senior job is the visitor's choice
   }
   const junior = seniority === "intern" || seniority === "junior";
   if (junior && SENIOR_TITLE.test(job.title)) fit = Math.min(fit, 0.3);
@@ -71,11 +73,6 @@ export function recencyScore(postedAt: number | null, now: number): number {
   if (days <= 7) return 0.8;
   if (days <= 30) return 0.5;
   return 0.2;
-}
-
-/** Hard filter: a job asking for more than 2 years beyond the candidate's experience is not shown. */
-export function tooSenior(job: Pick<JobRecord, "experienceMin">, years: number | null): boolean {
-  return job.experienceMin !== null && years !== null && job.experienceMin > years + 2;
 }
 
 export function wantedRoles(profile: CandidateProfile, text?: string): string[] {
@@ -120,12 +117,11 @@ export function scoreJob(
   };
 }
 
-/** Scores, drops jobs that are clearly too senior, and sorts best first (newest first on ties). */
+/** Scores every job and sorts best first (newest first on ties). Senior jobs stay in, ranked by how well the level fits. */
 export function rankJobs(jobs: readonly JobRecord[], profile: CandidateProfile, text: string | undefined, now: number): JobMatch[] {
   const have = profileSkillSlugs(profile);
   const roles = wantedRoles(profile, text);
   return jobs
-    .filter((job) => !tooSenior(job, profile.totalYears))
     .map((job) => scoreJob(job, profile, have, roles, now))
     .sort((a, b) => b.score - a.score || (b.job.postedAt ?? 0) - (a.job.postedAt ?? 0));
 }

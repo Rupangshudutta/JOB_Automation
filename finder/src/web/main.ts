@@ -316,7 +316,7 @@ async function runSearch(): Promise<JobMatch[] | null> {
     renderResults();
     renderSources(data.sources);
     renderElsewhere(mode === "auto" ? (profile.targetRoles[0] ?? profile.headline ?? "") : text);
-    setStatus("search-status", data.matches.length ? `${data.matches.length} matches from ${data.candidates} candidates.` : "No matches yet. Try ticking more boxes or 'Include unclear'.");
+    setStatus("search-status", data.matches.length ? `${data.matches.length} matches from ${data.candidates} candidates.${data.repeats ? ` ${data.repeats} repeated listings were left out.` : ""}` : "No matches yet. Try ticking more boxes or 'Include unclear'.");
     $("results-card").hidden = false;
     $("ai-rank").hidden = !provider() || data.matches.length === 0;
     return data.matches;
@@ -364,6 +364,7 @@ function renderResults(): void {
         bar,
         h("p", { class: "muted small" }, fit ? "Scored by your AI model." : breakdown),
         reasons,
+        match.alsoIn?.length ? h("p", { class: "muted small" }, `Also listed in: ${match.alsoIn.join(", ")}`) : null,
         chipList(match.matchedSkills, "have"),
         chipList(fit?.missing.length ? fit.missing : match.missingSkills, "miss"),
         h("p", { class: "small" }, match.job.excerpt),

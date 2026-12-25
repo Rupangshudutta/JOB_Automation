@@ -1,7 +1,7 @@
 """Find contact emails in a job posting's own text (design sections 9.1 to 9.3).
 
-The rule: Nana only emails an address the posting itself gives. No scraping, no guessing
-firstname.lastname@, no email-finder services. A regex can only return characters that are
+The rule here: only an address the posting itself gives. No scraping and no guessing firstname.lastname@.
+(A Go with AI run can also ask Hunter.io, with your own key: see hunter.py.) A regex can only return characters that are
 in the posting, so the To: address is always copied from here, never from LLM output.
 """
 from __future__ import annotations
@@ -42,6 +42,7 @@ class Contact:
     email: str
     sentence: str
     domain_verified: bool
+    name: str | None = None
 
 
 def sentence_around(text: str, start: int, end: int) -> str:

@@ -30,10 +30,9 @@ export async function pickDueUnit(db: D1Database, units: readonly Unit[], now: n
   const ids = units.map((unit) => unit.id);
   if (ids.length === 0) return null;
   // Units that have never run have next_run_at = 0, so they go first.
-  const placeholders = ids.map(() => "?").join(",");
   const row = await db
-    .prepare(`SELECT unit FROM source_state WHERE unit IN (${placeholders}) AND next_run_at <= ? ORDER BY next_run_at, unit LIMIT 1`)
-    .bind(...ids, now)
+    .prepare("SELECT unit FROM source_state WHERE unit IN (SELECT value FROM json_each(?)) AND next_run_at <= ? ORDER BY next_run_at, unit LIMIT 1")
+    .bind(JSON.stringify(ids), now)
     .first<{ unit: string }>();
   return units.find((unit) => unit.id === row?.unit) ?? null;
 }

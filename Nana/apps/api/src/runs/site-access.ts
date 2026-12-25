@@ -22,6 +22,7 @@ export function siteAccess(allowedOrigins: readonly string[]) {
     }
     if (origin !== undefined) {
       response.setHeader("Access-Control-Allow-Origin", origin);
+      response.setHeader("Access-Control-Expose-Headers", "Content-Disposition"); // the name of a downloaded resume
       response.setHeader("Vary", "Origin");
       if (request.method === "OPTIONS") {
         response.setHeader("Access-Control-Allow-Methods", "GET, POST");

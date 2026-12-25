@@ -77,6 +77,8 @@ class RunLlm(BaseModel):
     model: str
     api_key: str = Field(default="", alias="apiKey", repr=False)
     context_tokens: int | None = Field(default=None, alias="contextTokens")
+    # The person's own Hunter.io key, when they typed one: used only to look up a hiring contact.
+    hunter_key: str = Field(default="", alias="hunterKey", repr=False)
 
 
 def load_run(conn: psycopg.Connection, run_id: UUID | str) -> Run | None:
@@ -117,14 +119,19 @@ class RunMeter:
         )
 
 
-def run_client(conn: psycopg.Connection, settings: Settings, run: Run) -> tuple[LLMClient, int | None]:
-    """The AI this run uses, and how many tokens it can hold (None: more than we ever send)."""
+def run_settings(settings: Settings, run: Run) -> RunLlm:
     try:
         llm = RunLlm.model_validate_json(settings.run_llm_path.read_text(encoding="utf-8"))
     except (OSError, ValidationError, json.JSONDecodeError) as exc:
         raise RunFailed("Nana no longer has this run's AI settings. Press Go with AI again.") from exc
     if llm.run_id != run.id:
         raise RunFailed("Nana has the AI settings of another run. Press Go with AI again.")
+    return llm
+
+
+def run_client(conn: psycopg.Connection, settings: Settings, run: Run) -> tuple[LLMClient, int | None]:
+    """The AI this run uses, and how many tokens it can hold (None: more than we ever send)."""
+    llm = run_settings(settings, run)
     own = settings.model_copy(update={
         "llm_provider": "claude" if llm.provider == "claude" else "openai", "llm_base_url": llm.base_url,
         "llm_model": llm.model, "llm_api_key": llm.api_key, "llm_response_format": "auto", "llm_timeout_s": AI_TIMEOUT_S,

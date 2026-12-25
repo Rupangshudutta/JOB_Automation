@@ -6,7 +6,7 @@
  */
 import config from "../../config/sources.json";
 import { fetchBoard, type AtsType } from "../sources/ats";
-import { fetchAdzuna, fetchHimalayas, fetchRemoteOk } from "../sources/boards";
+import { fetchAdzuna, fetchArbeitnow, fetchHimalayas, fetchJobicy, fetchRemoteOk } from "../sources/boards";
 import type { FetchLike } from "../sources/http";
 import type { ParseResult } from "../sources/types";
 import type { Env } from "./env";
@@ -28,6 +28,8 @@ export interface SourcesConfig {
     searches: { query: string; country?: string; everyMinutes: number; pages: number }[];
   };
   adzuna: { enabled: boolean; everyMinutes: number; maxDaysOld: number; perPage: number; countries: string[]; queries: string[] };
+  arbeitnow: { enabled: boolean; everyMinutes: number; keep: number };
+  jobicy: { enabled: boolean; everyMinutes: number; searches: { count: number; tag?: string }[] };
   companies: { type: AtsType; slug: string; name: string; everyMinutes: number }[];
   expireAfterDays: number;
 }
@@ -78,6 +80,14 @@ export function buildUnits(cfg: SourcesConfig = SOURCES): Unit[] {
           },
         });
       }
+    }
+  }
+  if (cfg.arbeitnow.enabled) {
+    units.push({ id: "arbeitnow", everyMinutes: cfg.arbeitnow.everyMinutes, ready: always, run: (fetcher) => fetchArbeitnow(fetcher, cfg.arbeitnow.keep) });
+  }
+  if (cfg.jobicy.enabled) {
+    for (const search of cfg.jobicy.searches) {
+      units.push({ id: `jobicy:${search.tag ?? "newest"}`, everyMinutes: cfg.jobicy.everyMinutes, ready: always, run: (fetcher) => fetchJobicy(fetcher, search) });
     }
   }
   for (const company of cfg.companies) {

@@ -43,7 +43,7 @@ export class OutreachService {
   async overview() {
     const [drafts, recent, [today]] = await Promise.all([
       this.db.query<OutreachEmail>(
-        `SELECT ${EMAIL_COLUMNS} FROM outreach_emails o WHERE o.status = 'draft'
+        `SELECT ${EMAIL_COLUMNS} FROM outreach_emails o WHERE o.status = 'draft' AND o.to_email <> ''
          ORDER BY o.domain_verified DESC, o.created_at`,
       ),
       this.db.query<OutreachEmail>(
@@ -69,6 +69,7 @@ export class OutreachService {
       const email = rows[0];
       if (!email) throw new NotFoundException(`Outreach email ${id} not found`);
       if (email.status !== "draft") throw new ConflictException(`This email is already ${email.status}.`);
+      if (!email.to_email) throw new ConflictException("This email has no address yet. Type one and save it first.");
       const sentToday = await tx.query<{ n: number }>(
         "SELECT count(*)::int AS n FROM outreach_emails WHERE status = 'sent' AND sent_at >= date_trunc('day', now())",
       );
@@ -86,6 +87,33 @@ export class OutreachService {
       await tx.query("UPDATE outreach_emails SET status = 'sent', sent_at = now(), updated_at = now() WHERE id = $1", [id]);
       return { id, status: "sent" as const };
     });
+  }
+
+  /** The newest email about a job. */
+  async forJob(jobId: string): Promise<{ id: string; to: string; subject: string; body: string; status: string; jobIds: string[] }> {
+    const [row] = await this.db.query<{ id: string; to: string; subject: string; body: string; status: string; jobIds: string[] }>(
+      `SELECT id, to_email AS "to", subject, body, status, job_ids AS "jobIds" FROM outreach_emails WHERE $1 = ANY(job_ids)
+       ORDER BY created_at DESC LIMIT 1`,
+      [jobId],
+    );
+    if (!row) throw new NotFoundException("Nana has not written an email for this job.");
+    return row;
+  }
+
+  /** Your changes to a draft. From now on Nana leaves it alone. An address you typed yourself counts as checked. */
+  async edit(jobId: string, change: { to: string; subject: string; body: string }): Promise<void> {
+    const email = await this.forJob(jobId);
+    if (email.status !== "draft") throw new ConflictException(`This email is already ${email.status}.`);
+    try {
+      await this.db.query(
+        `UPDATE outreach_emails SET domain_verified = domain_verified OR lower(to_email) <> lower($2), to_email = $2, subject = $3, body = $4,
+                edited = true, updated_at = now() WHERE id = $1 AND status = 'draft'`,
+        [email.id, change.to, change.subject, change.body],
+      );
+    } catch (error) {
+      if ((error as { constraint?: string }).constraint !== "outreach_one_open_draft_per_address") throw error;
+      throw new ConflictException(`You already have an open draft to ${change.to} for another job. Send or skip that one first.`);
+    }
   }
 
   async skip(id: string): Promise<{ id: string; status: "skipped" }> {

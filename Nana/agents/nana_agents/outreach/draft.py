@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -16,7 +17,8 @@ from uuid import UUID
 import psycopg
 from pydantic import BaseModel, Field
 
-from nana_agents.outreach.finder import find_jd_contacts
+from nana_agents.errors import LLMOutputError
+from nana_agents.outreach.finder import Contact, find_jd_contacts
 from nana_agents.profile import SearchProfile
 from nana_agents.tailoring.facts import FactStore, JsonLLM
 from nana_agents.tailoring.tailor import unsupported_claims
@@ -74,15 +76,19 @@ def fallback_email(resume_summary: str, jobs: list[JobRef]) -> EmailDraft:
 
 
 def write_email(llm: JsonLLM, facts: FactStore, profile: SearchProfile, resume: dict[str, Any], jobs: list[JobRef],
-                attempts: int = 2) -> tuple[EmailDraft, bool]:
+                attempts: int = 2, *, to_name: str | None = None) -> tuple[EmailDraft, bool]:
     """Returns (draft, written_by_llm). Falls back to the template after two rejected drafts."""
     points = [b["text"] for e in resume.get("entries", []) for g in e["groups"] for b in g["bullets"]][:8]
     user = (
         "JOBS:\n" + "\n".join(f"- {j.title} at {j.company}\n  {j.description_md[:1500]}" for j in jobs)
         + f"\n\nRESUME:\nSummary: {resume.get('summary', facts.summary)}\nPoints:\n" + "\n".join(f"- {p}" for p in points)
+        + (f"\n\nThe email goes to {to_name}: greet them by first name." if to_name else "")
     )
     for _ in range(attempts):
-        draft = llm.complete_json(SYSTEM_PROMPT, user, EmailDraft)
+        try:
+            draft = llm.complete_json(SYSTEM_PROMPT, user, EmailDraft)
+        except LLMOutputError:
+            break  # the template needs no AI
         problems = check_email(draft, facts, profile, jobs)
         if not problems:
             return draft, True
@@ -99,8 +105,13 @@ def with_signature(body: str, facts: FactStore, jobs: list[JobRef]) -> str:
 
 
 def draft_for_application(conn: psycopg.Connection, llm: JsonLLM, facts: FactStore, profile: SearchProfile,
-                          application_id: UUID | str, model: str) -> str:
-    """Find the posting's contact, then create or extend the open draft to that address. Returns what happened."""
+                          application_id: UUID | str, model: str, *, look_up: Callable[[str], Contact | None] | None = None,
+                          without_address: bool = False) -> str:
+    """Find the posting's contact, then create or extend the open draft to that address. Returns what happened.
+
+    look_up: another way to find a contact at the company, asked only when the posting names none.
+    without_address: still write the draft when no address is found; the person types one before sending.
+    """
     row = conn.execute(
         """SELECT a.id, a.status, j.id AS job_id, j.title, j.company_name, j.canonical_url, j.description_md
            FROM applications a JOIN jobs j ON j.id = a.job_id WHERE a.id = %s""",
@@ -111,18 +122,21 @@ def draft_for_application(conn: psycopg.Connection, llm: JsonLLM, facts: FactSto
     if row["status"] in ("pending_review", "rejected"):
         return f"skipped: the application is {row['status']}"
 
-    contacts = find_jd_contacts(row["description_md"] or "", row["company_name"])
+    contacts, found_in = find_jd_contacts(row["description_md"] or "", row["company_name"]), "jd_text"
+    if not contacts and look_up is not None:
+        looked_up = _asked_before(conn, row["company_name"]) or look_up(row["company_name"])
+        contacts, found_in = [looked_up] if looked_up else [], "hunter"
     for c in contacts:
         conn.execute(
-            """INSERT INTO contacts (job_id, email, sentence, domain_verified) VALUES (%s, %s, %s, %s)
+            """INSERT INTO contacts (job_id, email, sentence, domain_verified, name, found_in) VALUES (%s, %s, %s, %s, %s, %s)
                ON CONFLICT (job_id, email) DO NOTHING""",
-            (row["job_id"], c.email, c.sentence, c.domain_verified),
+            (row["job_id"], c.email, c.sentence, c.domain_verified, c.name, found_in),
         )
-    if not contacts:
+    if not contacts and not without_address:
         return "no contact email in this posting; Nana does not look anywhere else"
-    contact = next((c for c in contacts if c.domain_verified), contacts[0])
+    contact = next((c for c in contacts if c.domain_verified), contacts[0]) if contacts else Contact("", "", False)
 
-    recent = conn.execute(
+    recent = contact.email and conn.execute(
         """SELECT sent_at FROM outreach_emails WHERE lower(to_email) = %s AND status = 'sent'
            AND sent_at > now() - make_interval(days => %s) LIMIT 1""",
         (contact.email, RECENT_DAYS),
@@ -130,9 +144,14 @@ def draft_for_application(conn: psycopg.Connection, llm: JsonLLM, facts: FactSto
     if recent:
         return f"skipped: you emailed {contact.email} on {recent['sent_at']:%Y-%m-%d}, less than {RECENT_DAYS} days ago"
 
+    # Without an address there is nothing to share: each job keeps its own draft.
     open_draft = conn.execute(
-        "SELECT id, job_ids FROM outreach_emails WHERE lower(to_email) = %s AND status = 'draft'", (contact.email,)
+        """SELECT id, job_ids, edited FROM outreach_emails WHERE status = 'draft'
+           AND CASE WHEN %(to)s = '' THEN to_email = '' AND %(job)s = ANY(job_ids) ELSE lower(to_email) = %(to)s END""",
+        {"to": contact.email, "job": row["job_id"]},
     ).fetchone()
+    if open_draft and open_draft["edited"]:
+        return f"you already have a draft to {contact.email or 'this company'} that you changed by hand, so Nana left it alone"
     job_ids = list(open_draft["job_ids"]) if open_draft else []
     if row["job_id"] not in job_ids:
         job_ids.append(row["job_id"])
@@ -144,7 +163,7 @@ def draft_for_application(conn: psycopg.Connection, llm: JsonLLM, facts: FactSto
            ORDER BY (v.status = 'approved') DESC, v.version DESC LIMIT 1""",
         (row["id"],),
     ).fetchone()
-    draft, by_llm = write_email(llm, facts, profile, resume["content"] if resume else {}, jobs)
+    draft, by_llm = write_email(llm, facts, profile, resume["content"] if resume else {}, jobs, to_name=contact.name)
     body = with_signature(draft.body, facts, jobs)
 
     with conn.transaction():
@@ -161,4 +180,15 @@ def draft_for_application(conn: psycopg.Connection, llm: JsonLLM, facts: FactSto
                 (contact.email, draft.subject, body, job_ids, contact.domain_verified, model if by_llm else "template"),
             )
     kind = "updated the draft" if open_draft else "drafted an email"
+    if not contact.email:
+        return "drafted an email without an address: none was found"
     return f"{kind} to {contact.email} ({len(job_ids)} job(s){', written from the template' if not by_llm else ''})"
+
+
+def _asked_before(conn: psycopg.Connection, company: str) -> Contact | None:
+    """The contact found at this company in the last 30 days, so a second job there does not cost another search."""
+    row = conn.execute(
+        """SELECT c.email, c.sentence, c.domain_verified, c.name FROM contacts c JOIN jobs j ON j.id = c.job_id
+           WHERE c.found_in = 'hunter' AND lower(j.company_name) = lower(%s) AND c.created_at > now() - make_interval(days => %s)
+           ORDER BY c.created_at DESC LIMIT 1""", (company, RECENT_DAYS)).fetchone()
+    return Contact(**row) if row else None

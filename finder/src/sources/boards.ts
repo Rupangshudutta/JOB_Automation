@@ -5,10 +5,13 @@
  *   Remote OK (remote; link back)
  *   Adzuna    (India + 15 more countries; free display with an "Adzuna" label
  *              linking back, no login wall, only the excerpt Adzuna provides)
+ *   Arbeitnow (mostly Europe; free API without a key; asks for a fee only for commercial use)
+ *   Jobicy    (remote; own products allowed; keep Jobicy as the source with its own job link; at most hourly)
  *
  * We Work Remotely and Remotive are deliberately absent: their terms forbid a
  * public job search service (see README "Job sources").
  */
+import { decodeEntities } from "../core/text";
 import type { WorkMode } from "../core/types";
 import { getJson, type FetchLike } from "./http";
 import { clean, fromIso, fromUnixSeconds, type ParseResult } from "./types";
@@ -186,4 +189,78 @@ export async function fetchAdzuna(
   });
   const url = `https://api.adzuna.com/v1/api/jobs/${encodeURIComponent(options.country.toLowerCase())}/search/1?${params}`;
   return parseAdzuna(await getJson(fetcher, url), options.country);
+}
+
+// ── Arbeitnow ────────────────────────────────────────────────────────────────
+
+export const ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api";
+
+/** One page can hold 300 jobs, newest first. `keep` caps the work one run does on a free Worker. */
+export function parseArbeitnow(data: unknown, keep = 100): ParseResult {
+  const result: ParseResult = { postings: [], skipped: 0 };
+  for (const raw of ((asRecord(data).data as unknown[]) ?? []).slice(0, keep)) {
+    const item = asRecord(raw);
+    const title = clean(item.title);
+    const company = clean(item.company_name);
+    const url = clean(item.url);
+    if (!title || !company || !url) {
+      result.skipped++;
+      continue;
+    }
+    result.postings.push({
+      source: "arbeitnow",
+      externalId: clean(item.slug) || null,
+      url,
+      title,
+      company,
+      location: clean(item.location) || null,
+      statedMode: item.remote === true ? "remote" : null,
+      descriptionHtml: clean(item.description) || null,
+      postedAt: fromUnixSeconds(item.created_at),
+      credit: { label: "Arbeitnow", url },
+    });
+  }
+  return result;
+}
+
+export async function fetchArbeitnow(fetcher: FetchLike, keep: number): Promise<ParseResult> {
+  return parseArbeitnow(await getJson(fetcher, ARBEITNOW_URL), keep);
+}
+
+// ── Jobicy ───────────────────────────────────────────────────────────────────
+
+export const JOBICY_URL = "https://jobicy.com/api/jobs";
+
+export function parseJobicy(data: unknown): ParseResult {
+  const result: ParseResult = { postings: [], skipped: 0 };
+  for (const raw of (asRecord(data).jobs as unknown[]) ?? []) {
+    const item = asRecord(raw);
+    const title = decodeEntities(clean(item.jobTitle));
+    const company = decodeEntities(clean(item.companyName));
+    const url = clean(item.url);
+    if (!title || !company || !url) {
+      result.skipped++;
+      continue;
+    }
+    const places = decodeEntities(clean(item.jobGeo));
+    result.postings.push({
+      source: "jobicy",
+      externalId: item.id != null ? String(item.id) : null,
+      url,
+      title,
+      company,
+      location: places || null,
+      restrictions: places.split(",").map((place) => place.trim()).filter(Boolean),
+      statedMode: "remote",
+      descriptionHtml: clean(item.jobDescription) || clean(item.jobExcerpt) || null,
+      postedAt: fromIso(clean(item.pubDate).replace(" ", "T")),
+      credit: { label: "Jobicy", url },
+    });
+  }
+  return result;
+}
+
+export async function fetchJobicy(fetcher: FetchLike, options: { count: number; tag?: string }): Promise<ParseResult> {
+  const params = new URLSearchParams({ count: String(options.count), ...(options.tag ? { tag: options.tag } : {}) });
+  return parseJobicy(await getJson(fetcher, `${JOBICY_URL}?${params}`));
 }

@@ -42,6 +42,7 @@ def resume_html(content: dict[str, Any], contact: Contact) -> str:
     parts = [
         f"<h1>{_e(contact.name)}</h1>",
         f'<p class="headline">{_e(content.get("headline"))}</p>' if content.get("headline") else "",
+        f'<p class="headline">Applying for: {_e(content["target_role"])}</p>' if content.get("target_role") else "",
         f'<p class="contact">{contact_line}</p>',
         f'<p class="contact">{links}</p>' if links else "",
         "<h2>Professional Summary</h2>",
@@ -66,6 +67,9 @@ def resume_html(content: dict[str, Any], contact: Contact) -> str:
                 if group.get("subtitle"):
                     parts.append(f'<p class="subtitle">{_e(group["subtitle"])}</p>')
                 parts.append("<ul>" + "".join(f"<li>{_e(b['text'])}</li>" for b in group["bullets"]) + "</ul>")
+    if content.get("additional"):
+        parts.append("<h2>Additional Experience</h2>")
+        parts.append("<ul>" + "".join(f"<li>{_e(line)}</li>" for line in content["additional"]) + "</ul>")
     if content.get("education"):
         parts.append("<h2>Education</h2>")
         for edu in content["education"]:

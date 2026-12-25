@@ -111,6 +111,13 @@ function placesIn(text: string): { countries: Set<string>; regions: Set<string> 
   return { countries, regions };
 }
 
+/** A title without its place and work-mode words, so "Engineer (Pune)" and "Engineer - Remote, India" read the same. */
+export function withoutPlaces(text: string): string {
+  let rest = text;
+  for (const pattern of [COUNTRY_RE, US_RE, CITY_RE, REGION_RE]) rest = rest.replace(pattern, " ");
+  return rest.replace(new RegExp(`${REMOTE_RE.source}|${HYBRID_RE.source}|${OFFICE_RE.source}`, "gi"), " ");
+}
+
 function modeFromWords(text: string): WorkMode | null {
   if (HYBRID_RE.test(text)) return "hybrid";
   if (OFFICE_RE.test(text)) return "office";

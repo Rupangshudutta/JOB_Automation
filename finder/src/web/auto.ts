@@ -2,12 +2,23 @@
 import { z } from "zod";
 import type { CandidateProfile, JobMatch, JobRecord } from "../core/types";
 import { isClaude, type LlmProvider, type LlmSettings } from "./llm";
-import { jobState, NANA_SCREEN, NanaOffError, nanaReady, readRun, startRun, stillMoving, stopRun, toBase64, type Run, type RunRequest } from "./nana";
+import { skillWording } from "../core/skills";
+import {
+  allApplications, latestRun, NANA_SCREEN, NanaOffError, nanaReady, readRun, startRun, stillMoving, stopRun, tellNana, toBase64,
+  type Run, type RunRequest,
+} from "./nana";
+import { makeRunView } from "./run-view";
 
-/** More than the job limit on purpose: poor fits are skipped and the next match takes their place. */
+/** More than the job limit on purpose: a job you already applied to is skipped and the next match takes its place. */
 const MAX_MATCHES = 30;
+/** Below this the job shares almost nothing with the profile: not a best match, however few results there are. */
+export const MIN_MATCH = 35;
 const POLL_MS = 3_000;
 const LIMITS_KEY = "jobfinder.limits";
+/** Set once a run has started here, so only visitors who use Nana are asked to let the page reach it on load. */
+const USED_KEY = "jobfinder.nana";
+/** Kept until the tab closes, like an API key that is not remembered. */
+const HUNTER_KEY = "jobfinder.hunter";
 
 const LimitsSchema = z.object({
   jobs: z.number().int().min(1).max(20),
@@ -27,7 +38,11 @@ export interface AutoPage {
   search(): Promise<JobMatch[] | null>;
 }
 
-export const clearLimits = (): void => localStorage.removeItem(LIMITS_KEY);
+export const clearLimits = (): void => {
+  localStorage.removeItem(LIMITS_KEY);
+  localStorage.removeItem(USED_KEY);
+  sessionStorage.removeItem(HUNTER_KEY);
+};
 
 type Make = (tag: string, props?: Record<string, string>, ...children: (Node | string | null)[]) => HTMLElement;
 
@@ -50,42 +65,81 @@ export function wireGoWithAi(page: AutoPage, h: Make, safeHref: (url: string) =>
   } catch {
     // Unreadable or blocked storage: the limits in the page stay.
   }
+  const hunter = $<HTMLInputElement>("auto-hunter");
+  try {
+    hunter.value = sessionStorage.getItem(HUNTER_KEY) ?? "";
+  } catch {
+    // Type it again next time.
+  }
   $("auto-limits").addEventListener("change", () => {
     const limits = readLimits().data;
     try {
+      sessionStorage.setItem(HUNTER_KEY, hunter.value.trim());
       if (limits) localStorage.setItem(LIMITS_KEY, JSON.stringify(limits));
     } catch {
       // They still count for this visit.
     }
   });
 
+  /** The AI for work that goes on after an answer. Nana forgets the key when a run ends, so it is sent again. */
+  const aiForNana = async (): Promise<Pick<RunRequest, "limits" | "llm" | "hunterKey">> => {
+    const limits = readLimits();
+    if (!limits.success) throw new Error("Check the limits: 1 to 20 jobs, at least 1,000 tokens, and 5 to 600 minutes.");
+    const llm = page.provider();
+    if (!llm) {
+      page.openAiSettings();
+      throw new Error("Choose the AI that Nana should use, press Save, then try again.");
+    }
+    const settings = page.settings();
+    return {
+      limits: limits.data,
+      hunterKey: hunter.value.trim(),
+      llm: { provider: isClaude(settings.baseUrl) ? "claude" : "openai", baseUrl: settings.baseUrl, model: await llm.resolveModel(), apiKey: settings.apiKey, contextTokens: await llm.contextTokens() },
+    };
+  };
+
+  const drawJobs = makeRunView(h, safeHref, {
+    answerSkills: async (job, answers) => tellNana(job, "skills", { answers, ...(await aiForNana()) }),
+    answerForm: (job, answers) => tellNana(job, "answers", { answers }),
+    saveEmail: (job, email) => tellNana(job, "email", email),
+    emailSent: (job) => tellNana(job, "email/sent"),
+    submitted: (job) => tellNana(job, "submitted"),
+    changed: (run) => {
+      if (!current || run.id === current.id || stillMoving(run)) void watch(run);
+      void showEarlier();
+    },
+  });
+
+  /** What earlier runs prepared, so nothing gets lost when a new run starts. */
+  const showEarlier = async () => {
+    try {
+      const jobs = (await allApplications()).filter((job) => job.runId !== current?.id);
+      $("auto-earlier").hidden = !jobs.length;
+      $("auto-earlier-title").textContent = `Earlier applications (${jobs.length})`;
+      drawJobs($("auto-earlier-list"), jobs);
+    } catch {
+      // The run above matters more. The list comes back with the next answer.
+    }
+  };
+
   const render = (run: Run) => {
     current = run;
     $("auto-card").hidden = false;
     const spent = `${run.tokensEstimated ? "about " : ""}${run.tokensUsed.toLocaleString("en")} of ${run.limits.tokens.toLocaleString("en")} AI tokens used`;
     const prepared = run.jobs.filter((job) => job.state === "prepared").length;
+    const waiting = run.jobs.filter((job) => job.state === "asking" || job.questions.length).length;
     const heading = { running: "Working", done: stillMoving(run) ? "Filling the last forms" : "Finished", stopped: "Stopped", failed: "Could not go on" }[run.status];
-    say(`${heading}. ${run.message ? `${run.message} ` : ""}${prepared} of at most ${run.limits.jobs} applications prepared, ${spent}.`, run.status === "failed");
+    say(
+      `${heading}. ${run.message ? `${run.message} ` : ""}${prepared} of at most ${run.limits.jobs} applications prepared, ${waiting ? `${waiting} waiting for your answers, ` : ""}${spent}.`,
+      run.status === "failed",
+    );
     const who = run.applicant;
     $("auto-applicant").textContent = who
       ? `Forms are filled as ${[who.name, who.email, who.phone].filter(Boolean).join(", ")}. If that is wrong, press Stop and fix your resume.`
       : "";
-    $("auto-jobs-list").replaceChildren(
-      ...run.jobs.map((job) => {
-        const state = jobState(job);
-        const link = safeHref(job.url);
-        return h(
-          "li",
-          { class: `run-job ${state.tone}` },
-          h("strong", {}, link ? h("a", { href: link, target: "_blank", rel: "noopener noreferrer nofollow" }, job.title) : job.title),
-          ` ${job.company}${job.fitScore === null ? "" : `, fit ${job.fitScore}`}`,
-          h("span", { class: "run-state" }, state.text),
-          job.reason && job.state !== "working" ? h("span", { class: "muted small" }, job.reason) : null,
-        );
-      }),
-    );
-    stop.hidden = !stillMoving(run);
-    $("auto-nana").hidden = !run.jobs.some((job) => jobState(job).tone === "you");
+    drawJobs($("auto-jobs-list"), run.jobs);
+    stop.hidden = run.status !== "running" && !(run.status === "done" && stillMoving(run));
+    $("auto-nana").hidden = !run.jobs.some((job) => job.applicationStatus === "ready_to_submit" || job.applicationStatus === "manual_required");
   };
 
   /** Polls until nothing more happens on its own. A newer run makes an older watch end by itself. */
@@ -108,33 +162,29 @@ export function wireGoWithAi(page: AutoPage, h: Make, safeHref: (url: string) =>
     }
   };
 
-  const request = async (matches: JobMatch[], llm: LlmProvider): Promise<RunRequest> => {
-    const limits = readLimits();
-    if (!limits.success) throw new Error("Check the limits: 1 to 20 jobs, at least 1,000 tokens, and 5 to 600 minutes.");
+  const request = async (matches: JobMatch[]): Promise<RunRequest> => {
     say("Asking your AI which model it has…");
-    const model = await llm.resolveModel();
-    const contextTokens = await llm.contextTokens();
+    const ai = await aiForNana();
+    const { name, text, pdf } = page.resume();
     say("Collecting the full job descriptions…");
     const jobs = await inBatches(matches.slice(0, MAX_MATCHES), 6, async (match) => {
       const response = await fetch(`/api/jobs/${match.job.id}`);
       if (!response.ok) return null; // closed since the search
       const job = (await response.json()) as JobRecord;
+      const skills = [...match.matchedSkills, ...match.missingSkills];
       return {
         title: job.title, company: job.company, url: job.url, applyUrl: job.applyUrl, location: job.location, source: job.source,
-        description: job.description, skills: [...match.matchedSkills, ...match.missingSkills], postedAt: job.postedAt === null ? null : new Date(job.postedAt).toISOString(),
+        description: job.description, skills, wording: skillWording(skills, `${job.title}\n${job.description}`, text), matchScore: match.score, postedAt: job.postedAt === null ? null : new Date(job.postedAt).toISOString(),
       };
     });
     const open = jobs.filter((job) => job !== null);
     if (!open.length) throw new Error("None of these jobs is open any more. Search again.");
-    const { name, text, pdf } = page.resume();
     const profile = page.profile();
-    const settings = page.settings();
     return {
       resume: { name, text, ...(pdf ? { pdfBase64: await toBase64(pdf) } : {}) },
       profile: { headline: profile.headline, targetRoles: profile.targetRoles, skills: profile.skills.map((skill) => skill.name), totalYears: profile.totalYears },
       jobs: open,
-      limits: limits.data,
-      llm: { provider: isClaude(settings.baseUrl) ? "claude" : "openai", baseUrl: settings.baseUrl, model, apiKey: settings.apiKey, contextTokens },
+      ...ai,
     };
   };
 
@@ -154,8 +204,16 @@ export function wireGoWithAi(page: AutoPage, h: Make, safeHref: (url: string) =>
       const matches = await page.search();
       if (!matches) return say("The search did not work. The reason is next to Find jobs.", true);
       if (!matches.length) return say("There are no matching jobs to apply to. Try ticking more boxes.", true);
-      const { run, alreadyRunning } = await startRun(await request(matches, llm));
+      const best = matches.filter((match) => match.score >= MIN_MATCH);
+      if (!best.length) return say(`None of the ${matches.length} jobs found is a good match for your profile. Add the roles or skills you want in step 2, or tick more boxes.`, true);
+      const { run, alreadyRunning } = await startRun(await request(best));
+      try {
+        localStorage.setItem(USED_KEY, "1");
+      } catch {
+        // The run still works. It is just not shown again by itself after a reload.
+      }
       void watch(run);
+      void showEarlier();
       if (alreadyRunning) say("Nana is still working on your earlier run, so no new one was started. This is that run.");
     } catch (error) {
       $("nana-help").hidden = !(error instanceof NanaOffError && !error.blocked);
@@ -180,6 +238,20 @@ export function wireGoWithAi(page: AutoPage, h: Make, safeHref: (url: string) =>
   });
 
   $<HTMLAnchorElement>("auto-nana").href = NANA_SCREEN;
+
+  /** After a reload: show the last run again, quietly. Nana may simply be closed. */
+  const pickUp = async () => {
+    try {
+      if (!localStorage.getItem(USED_KEY)) return;
+      const run = await latestRun();
+      if (!run || current) return;
+      void watch(run);
+      void showEarlier();
+    } catch {
+      // Go with AI says how to start Nana when it is pressed.
+    }
+  };
+  void pickUp();
 }
 
 async function inBatches<T, R>(items: readonly T[], size: number, work: (item: T) => Promise<R>): Promise<R[]> {

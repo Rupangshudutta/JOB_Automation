@@ -98,14 +98,16 @@
           <button type="button" id="go-ai" class="primary">Go with AI</button>
           <span class="status" id="search-status" role="status"></span>
         </div>
-        <p class="muted small"><strong>Go with AI</strong> finds jobs, then hands the best ones to Nana on this computer. Nana checks the fit, tailors your resume and fills the application forms. You check each form and press Submit yourself.</p>
+        <p class="muted small"><strong>Go with AI</strong> finds jobs, then hands the best ones to Nana on this computer. For each job Nana refines your resume until it scores 98 of 100, asks you what it does not know, fills the application form and writes an email to the hiring contact. You check everything, press Submit and send the email yourself.</p>
         <details id="auto-limits">
-          <summary>Limits for Go with AI</summary>
+          <summary>Limits and email lookup for Go with AI</summary>
           <div class="grid limits">
             <label>Applications <input type="number" id="auto-jobs" min="1" max="20" step="1" value="5" /></label>
-            <label>AI tokens <input type="number" id="auto-tokens" min="1000" max="5000000" step="1000" value="60000" /></label>
+            <label>AI tokens <input type="number" id="auto-tokens" min="1000" max="5000000" step="1000" value="150000" /></label>
             <label>Minutes <input type="number" id="auto-minutes" min="5" max="600" step="5" value="60" /></label>
           </div>
+          <label>Hunter.io key, to find a hiring contact (optional) <input id="auto-hunter" type="password" autocomplete="off" maxlength="200" /></label>
+          <p class="muted small">Without a key Nana uses only an address written in the job posting. With one it also asks <a href="https://hunter.io/api" target="_blank" rel="noopener noreferrer">Hunter.io</a>, which has a free plan, for a published hiring address at the company. Hunter gets the company's name and nothing about you. The key is forgotten when you close this tab.</p>
           <p class="muted small">Nana stops at whichever limit comes first. It checks the tokens before each question to the AI, so the last answer can go a little over. Your provider's own spending limit is the safest cap on money.</p>
         </details>
       </section>
@@ -128,7 +130,12 @@
         </div>
         <p class="muted small" id="auto-applicant"></p>
         <ol id="auto-jobs-list" class="run"></ol>
-        <a id="auto-nana" class="apply" target="_blank" rel="noopener noreferrer" hidden>Open Nana to answer questions and finish</a>
+        <a id="auto-nana" class="apply" target="_blank" rel="noopener noreferrer" hidden>Open Nana's own screen</a>
+        <p class="muted small">The resume score is Nana's own measure of how well the resume covers the posting. Every employer's system is different and none publishes its score, so 98 here is not a promise about theirs.</p>
+        <details id="auto-earlier" hidden>
+          <summary id="auto-earlier-title">Earlier applications</summary>
+          <ol id="auto-earlier-list" class="run"></ol>
+        </details>
       </section>
 
       <section id="results-card" hidden aria-labelledby="results-title">
