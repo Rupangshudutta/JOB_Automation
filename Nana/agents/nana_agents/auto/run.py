@@ -17,12 +17,14 @@ from pydantic import BaseModel, Field, ValidationError
 
 from nana_agents.config import Settings
 from nana_agents.errors import PermanentError
-from nana_agents.llm.client import LLMClient, make_client
+from nana_agents.llm.client import LLMClient, is_gemini, make_client
 
 log = logging.getLogger(__name__)
 
 # A small model on a laptop's processor can need minutes for one answer.
 AI_TIMEOUT_S = 600.0
+# Gemini answers in seconds or, when Google is overloaded, not at all: no use waiting ten minutes, twice.
+GEMINI_TIMEOUT_S = 120.0
 # Do not pay for a question when the budget has no room left for even a short answer.
 SMALLEST_ANSWER = 500
 
@@ -134,7 +136,7 @@ def run_client(conn: psycopg.Connection, settings: Settings, run: Run) -> tuple[
     llm = run_settings(settings, run)
     own = settings.model_copy(update={
         "llm_provider": "claude" if llm.provider == "claude" else "openai", "llm_base_url": llm.base_url,
-        "llm_model": llm.model, "llm_api_key": llm.api_key, "llm_response_format": "auto", "llm_timeout_s": AI_TIMEOUT_S,
+        "llm_model": llm.model, "llm_api_key": llm.api_key, "llm_response_format": "auto", "llm_timeout_s": GEMINI_TIMEOUT_S if is_gemini(llm.base_url) else AI_TIMEOUT_S,
     })
     return make_client(own, meter=RunMeter(conn, run.id), context_tokens=llm.context_tokens), llm.context_tokens
 
