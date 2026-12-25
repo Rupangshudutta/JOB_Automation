@@ -9,7 +9,7 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 | [`finder/`](finder/README.md) | **Job Finder**, the public website | Anyone | Cloudflare Workers + D1 |
 | [`Nana/`](Nana/README.md) | **Nana**: finds, scores and tracks jobs, tailors the resume truthfully, fills application forms (never submits), drafts HR emails | One person, on their laptop | Python + NestJS + Angular + PostgreSQL |
 
-**Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 150 tests and a deploy dry run pass in CI. The AI options and **Go with AI** are tested in Chromium against stand-in AI servers and stand-in job forms, not yet against a real key, llamafile or LM Studio, or a real employer's form. A real Adzuna key is untested too.
+**Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 224 tests and a deploy dry run pass in CI. The AI options and **Go with AI** are tested in Chromium against stand-in AI servers and stand-in job forms, not yet against a real key, llamafile or LM Studio, or a real employer's form. A real Adzuna key is untested too.
 
 ## Contents
 
@@ -165,7 +165,7 @@ A job shows when it fits a ticked Where box **and** a ticked How box. Ticking no
 | Seniority | 1 when the job asks for at most your years, 0.6 within two more, 0.3 above that, 0.7 when it does not say. Capped at 0.3 for a senior title when you are junior, and at 0.4 for a junior title when you are senior. Senior jobs rank lower but are never hidden. |
 | Recency | 1 within 3 days, 0.8 within 7, 0.5 within 30, 0.2 older, 0.4 when undated. |
 
-**Line of work:** 1 for the kind of work you want, 0.75 for a near one (software, support, testing, data, product), 0.35 for another one. Without it, an account executive who uses Salesforce every day would score like a Salesforce developer. The kinds are in [`work.ts`](finder/src/core/work.ts). These jobs stay in the list; only Go with AI leaves out another line of work.
+**Line of work:** 1 for the kind of work you want, 0.75 for a near one (software, support, testing, data, product), 0.35 for another one. The job word in the title decides, never the product or team: "Software Engineer, Payroll" is software, "Sales Engineer" is sales. Without this, an account executive who uses Salesforce every day would score like a Salesforce developer. The kinds are in [`work.ts`](finder/src/core/work.ts). These jobs stay in the list; only Go with AI leaves out another line of work.
 
 **Repeats:** the same opening from two sources, or from several cities, shows once, with the other places listed on it ([`dedupe.ts`](finder/src/core/dedupe.ts)).
 
@@ -234,7 +234,7 @@ Nana/                   the personal assistant (see Nana/README.md)
 
 ```bash
 cd finder
-npm test             # 150 tests: core rules, sources, Worker on a real local D1, schema, page, AI client, guide
+npm test             # 224 tests: core rules, sources, Worker on a real local D1, schema, page, AI client, guide
 npm run typecheck
 ```
 

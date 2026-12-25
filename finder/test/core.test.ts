@@ -161,13 +161,30 @@ describe("line of work", () => {
     const seller = { ...profile, headline: "Account Executive", targetRoles: ["Account Executive"], skills: [{ name: "Salesforce", evidence: "" }] };
     expect(order([posting("Salesforce Developer", ["salesforce"]), posting("Sales Manager", ["salesforce", "excel"])], seller)[0]).toBe("Sales Manager");
   });
-  it("tells kinds of work apart", () => {
-    const fit = (title: string, wanted = ["Salesforce Developer"], titleMatch = 0) => workFit(title, wanted, titleMatch, new Set(["sfcpq"]));
-    for (const title of ["Software Engineer II", "Salesforce Administrator", "Integration Developer & Support Engineer I", "Member of Technical Staff", "Forward Deployed Engineer", "CPQ Specialist"]) expect([title, fit(title)]).toEqual([title, SAME_WORK]);
-    for (const title of ["QA Tester", "Data Analyst", "Technical Support Engineer", "Product Manager"]) expect([title, fit(title)]).toEqual([title, NEAR_WORK]);
-    for (const title of ["Sales Engineer", "Salesforce Account Executive", "Brand Designer", "Mechanical Engineer", "Truck Driver"]) expect([title, fit(title)]).toEqual([title, OTHER_WORK]);
-    expect(fit("Project Manager", ["Salesforce Developer", "Project Manager"])).toBe(SAME_WORK); // any wanted role counts
-    expect(fit("Registered Nurse", ["Marine Biologist"], 0)).toBe(OTHER_WORK);
+  const fit = (title: string, wanted = ["Salesforce Developer"], titleMatch = titleSimilarity(title, wanted)) => workFit(title, wanted, titleMatch, new Set(["sfcpq"]));
+  it.each([
+    ["Salesforce Developer - Sales Cloud"], ["Salesforce Sales Cloud Consultant"], ["Salesforce Marketing Cloud Developer"], ["Senior Salesforce Engineer, Sales Systems"],
+    ["Software Engineer, Payroll"], ["Software Engineer, Tax"], ["Full Stack Engineer - Talent Products"], ["Backend Engineer, HR Tech"], ["Senior Software Engineer (Growth)"],
+    ["Software Engineer II, Customer Support Platform"], ["Engineer for Marketing Automation"], ["Staff Engineer - Accounting"], ["Service Cloud Architect"], ["UI/UX Developer"],
+    ["Software Engineer II"], ["Salesforce Administrator"], ["Sales Systems Administrator"], ["Integration Developer & Support Engineer I"], ["Member of Technical Staff"], ["Engineering Manager, Payments"],
+    ["Director of Engineering"], ["Forward Deployed Engineer"], ["CPQ Specialist"], ["Salesforce Consultant, Revenue Cloud"], ["AI Builder in Residence | rthmc | Contractor"], ["Robotics and Software Engineering Intern"], ["SDE II"], ["Tech Lead"],
+    ["Lead Software Engineer - Customer Success Platform"], ["Senior Customer Reliability Engineer"], ["Salesforce CPQ Consultant - Revenue Cloud"],
+  ])("knows %s as your line of work", (title) => expect(fit(title)).toBe(SAME_WORK));
+  it.each([
+    ["QA Tester"], ["QA Automation Engineer"], ["Quality Analyst"], ["Data Analyst"], ["Data Scientist II, Community Growth"], ["Business Systems Analyst"], ["Technical Support Engineer"], ["Cloud Support Engineer (Night Shift)"],
+    ["Salesforce Support Engineer (Techno Functional)"], ["2nd Level Support Specialist"], ["Product Manager, Sales Tools"], ["Developer Advocate"],
+    ["Machine Learning Analyst"], ["Software Support Engineer II"], ["L1 Technical Support Engineer, (Spanish Speaking)"], ["Program Manager, Finance – Order-to-Cash Escalations"],
+  ])("knows %s as near it", (title) => expect(fit(title)).toBe(NEAR_WORK));
+  it.each([
+    ["Account Executive"], ["Account Executive APAC"], ["Account Executive, Developer Tools"], ["Sales Engineer"], ["Salesforce Account Executive"], ["Customer Success Manager"], ["Customer Success Partner"],
+    ["Junior Instructional Designer"], ["Actuarial Analyst - Fully Remote | Upto $80/hr"], ["Senior Executive Learning Resources (LR) Marketing"], ["Technical Recruiter, Engineering"], ["Director of Sales"], ["Manager, Marketing"],
+    ["Business Developer"], ["Tax Consultant"], ["Payroll Administrator"], ["Brand Designer"], ["Mechanical Engineer"], ["Truck Driver"],
+    ["Learning and Development Manager"], ["Sr. Sales Commission Analyst"], ["Senior Financial Analyst, Strategic Finance (R&D & Reporting)"], ["Sales Strategy & Operations, Enterprise"], ["Product Marketing Manager, Business Aviation"],
+    ["Associate Manager, Growth Marketing Operations"], ["Customer Service Operations Analyst"], ["Enterprise Sales Executive"],
+  ])("knows %s as another line of work", (title) => expect(fit(title)).toBe(OTHER_WORK));
+  it("takes the closest of the roles you want, and does not judge when you name none", () => {
+    expect(fit("Project Manager", ["Salesforce Developer", "Project Manager"])).toBe(SAME_WORK);
+    expect(fit("Registered Nurse", ["Marine Biologist"])).toBe(OTHER_WORK);
     expect(fit("Anything", [])).toBe(SAME_WORK);
   });
   it("weighs the word that names your field above the word every tech job shares", () => {
