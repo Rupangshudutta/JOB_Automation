@@ -39,8 +39,9 @@ export const PRESETS: Preset[] = [
 ];
 
 export const defaultPreset = (mode: Exclude<LlmMode, "none">): Preset => PRESETS.find((preset) => preset.mode === mode)!;
-export const presetFor = (mode: LlmMode, baseUrl: string): Preset | null =>
-  PRESETS.find((preset) => preset.mode === mode && preset.baseUrl === baseUrl.trim().replace(/\/+$/, "")) ?? null;
+const presetAddress = (baseUrl: string): string => baseUrl.trim().replace(/\/+$/, "").replace("//localhost:", "//127.0.0.1:");
+/** The first version of the site wrote local addresses with "localhost", so both spellings match. */
+export const presetFor = (baseUrl: string): Preset | null => PRESETS.find((preset) => presetAddress(preset.baseUrl) === presetAddress(baseUrl)) ?? null;
 
 // ── settings storage ─────────────────────────────────────────────────────────
 

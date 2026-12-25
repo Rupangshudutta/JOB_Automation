@@ -124,17 +124,18 @@
           <label><input type="radio" name="ai-mode" value="cloud" /> My API key (Google Gemini, OpenAI and others)</label>
           <label><input type="radio" name="ai-mode" value="local" /> A model on this computer (llamafile, llama.cpp, LM Studio, Ollama)</label>
         </fieldset>
+        <label>Provider <select id="ai-preset"></select></label>
         <div id="ai-fields">
-          <label>Provider <select id="ai-preset"></select></label>
-          <label id="ai-base-row">Base URL <input id="ai-base" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:8080/v1" /></label>
+          <p id="ai-local-note" class="help" hidden><strong>Your model must run on the same device as this browser.</strong> A phone cannot reach the model on your computer this way: open this site on that computer, or use an API key on the phone.</p>
+          <label>Base URL <input id="ai-base" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:8080/v1" /></label>
           <label id="ai-key-row"><span id="ai-key-label">API key</span> <input id="ai-key" type="password" autocomplete="off" /></label>
           <p id="ai-gemini-help" class="muted small" hidden>The key is all you need. Get one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The project name and number are not used here. With a free key, Google may use what you send to improve its products, and people may read it.</p>
           <p id="ai-cloud-note" class="muted small" hidden><strong>Improve with AI</strong> sends your resume's text to this provider, with email addresses and phone numbers taken out.</p>
           <label>Model <input id="ai-model" spellcheck="false" autocomplete="off" placeholder="Leave empty to use the model your server has loaded" /></label>
+          <p id="ai-filled-note" class="muted small">The base URL and model are filled in for you. Change them only if yours are different.</p>
           <label id="ai-models-row" hidden>Or pick from the models on offer <select id="ai-models"></select></label>
           <label class="inline"><input type="checkbox" id="ai-remember" /> Remember the API key on this device (otherwise it is forgotten when you close this tab)</label>
           <div id="ai-local-help" class="help" hidden>
-            <p><strong>Your model must run on the same computer as this browser.</strong></p>
             <ol data-help="llamacpp">
               <li>Start the server and wait until its window says it is listening:<br /><code>llamafile.exe --server --model your-model.gguf --port 8080 -c 8192 -np 1</code></li>
               <li><code>-c 8192 -np 1</code> gives one request enough room for a resume and for a thinking model's notes.</li>

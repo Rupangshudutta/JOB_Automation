@@ -99,7 +99,8 @@
 
       <section id="ai" aria-labelledby="ai-title">
         <h2 id="ai-title">Your own AI: your key or your local model, called by your browser</h2>
-        <p>A website's server cannot reach a model on your laptop, but your browser can. So the browser calls the model directly. Our server never sees your key, your resume or your model.</p>
+        <p>A website's server cannot reach a model on your laptop, but the browser on that laptop can. So the browser calls the model directly. Our server never sees your key, your resume or your model.</p>
+        <p>A local model works only in a browser on the same device. On a phone, use an API key.</p>
         <div class="tabs" role="tablist" aria-label="Model setups">
           <button role="tab" id="tab-gemini" aria-selected="true" aria-controls="pane-gemini">Google Gemini key</button>
           <button role="tab" id="tab-llama" aria-selected="false" aria-controls="pane-llama">llamafile or llama.cpp</button>
@@ -110,7 +111,7 @@
         <div class="pane" role="tabpanel" id="pane-gemini" aria-labelledby="tab-gemini">
           <ol>
             <li>Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The key is all you need, not the project name or number.</li>
-            <li>On Job Finder open AI settings and choose <strong>My API key</strong>. Google Gemini is already selected. Paste the key.</li>
+            <li>On Job Finder open AI settings, choose <strong>Google Gemini</strong> in the Provider list and paste the key.</li>
             <li>Press Test connection, then Save. The page fills in the address and picks a Flash model your key can use.</li>
             <li>With a free key, <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Google's terms</a> say it may use what you send to improve its products, people may read it, and you should not send personal information. The page takes out email addresses and phone numbers, but not your name or employers. A local model keeps everything on your computer.</li>
             <li>The key is forgotten when you close the tab, unless you tick Remember. Tick it only on your own computer.</li>
@@ -123,7 +124,7 @@
           <div class="code"><p>Windows (PowerShell), in the folder with the two files. Use your own file names:</p><pre id="cmd-llama"></pre><button class="copy" data-copy="cmd-llama">Copy</button></div>
           <ol start="2">
             <li><code>-c 8192 -np 1</code> gives one request 8,192 tokens of room, enough for a resume and a thinking model's notes. <code>--cors-origins</code> lets only this site use your model; without it every website you open can. If your version does not know that option, leave it out and close the server when you finish.</li>
-            <li>On Job Finder open AI settings, choose <strong>A model on this computer</strong>, check that the address has the port from the server's window, and press Test connection.</li>
+            <li>On Job Finder open AI settings, choose <strong>llamafile or llama.cpp server</strong> in the Provider list, check that the address has the port from the server's window, and press Test connection.</li>
             <li>Chrome or Edge asks to let the site reach your device or local network. Choose Allow, then Save.</li>
             <li>A thinking model on a laptop's processor is slow. The page shows its progress, scores only the best 10 jobs, and has a Stop button.</li>
           </ol>
@@ -151,7 +152,7 @@
         <div class="pane" role="tabpanel" id="pane-cloud" aria-labelledby="tab-cloud" hidden>
           <ol>
             <li>Create a key with a spending limit at your provider (OpenAI, OpenRouter, Groq or any OpenAI-compatible one).</li>
-            <li>On Job Finder choose the preset, paste the key and press Test connection. It stays in this tab until you close it, unless you tick Remember.</li>
+            <li>On Job Finder open AI settings, choose your provider, or Other and its base URL, paste the key and press Test connection. It stays in this tab until you close it, unless you tick Remember.</li>
             <li>Some providers refuse calls from a browser. The test tells you if yours does.</li>
           </ol>
         </div>
