@@ -173,6 +173,7 @@ drawScores();
 // ── 4. local LLM setup commands, with this site's own origin ─────────────────
 
 const origin = /^https?:$/.test(location.protocol) && !location.hostname.endsWith("claudeusercontent.com") ? location.origin : "https://your-site.workers.dev";
+$("cmd-llama").textContent = `.\\llamafile.exe --server --model your-model.gguf --port 8080 -c 8192 -np 1 --cors-origins ${origin}`;
 $("cmd-win").textContent = `setx OLLAMA_ORIGINS "${origin}"`;
 $("cmd-mac").textContent = `launchctl setenv OLLAMA_ORIGINS "${origin}"`;
 $("cmd-linux").textContent = `sudo systemctl edit ollama.service\n# add under [Service]:\nEnvironment="OLLAMA_ORIGINS=${origin}"\nsudo systemctl daemon-reload && sudo systemctl restart ollama`;

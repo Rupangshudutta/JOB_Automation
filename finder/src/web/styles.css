@@ -17,6 +17,8 @@
   :root { --bg: #151514; --card: #1f1f1d; --ink: #ecece8; --muted: #a3a39c; --line: #34342f; --accent: #4c8dff; }
 }
 * { box-sizing: border-box; }
+/* A display rule on a label or list would otherwise beat the hidden attribute. */
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); }
 .wrap { max-width: 880px; margin: 0 auto; padding: 0 16px; }
 .top { border-bottom: 1px solid var(--line); background: var(--card); margin-bottom: 20px; }
@@ -76,9 +78,11 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .credit.adzuna { display: inline-flex; align-items: center; justify-content: center; min-width: 116px; min-height: 23px; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; text-decoration: none; }
 .sources ul { font-size: 0.85rem; padding-left: 18px; }
 .checks { list-style: none; padding: 0; }
-.checks li::before { content: "• "; }
 .checks .ok { color: var(--good); }
 .checks .fail { color: var(--bad); }
+.checks .ok::before { content: "✓ "; }
+.checks .fail::before { content: "✗ "; }
+#ai-fields > label { margin-top: 10px; }
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); max-width: 560px; width: calc(100% - 24px); }
 dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 .help { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 8px 0; font-size: 0.9rem; }

@@ -78,4 +78,31 @@ describe("page", () => {
     expect(credit.getAttribute("href")).toBe("https://www.adzuna.in/");
     expect($("results-card").hidden).toBe(false);
   });
+
+  it("brings the resume, the edits and the search choices back after a refresh, until they are cleared", async () => {
+    $<HTMLInputElement>("p-headline").value = "CPQ Developer";
+    $<HTMLInputElement>("p-roles").value = "CPQ Developer, ";
+    $("p-roles").dispatchEvent(new Event("input", { bubbles: true }));
+    window.dispatchEvent(new Event("pagehide"));
+
+    const reopen = async () => {
+      document.body.innerHTML = body;
+      vi.resetModules();
+      await import("../../src/web/main");
+    };
+    await reopen();
+    expect($("profile-card").hidden).toBe(false);
+    expect($<HTMLInputElement>("p-headline").value).toBe("CPQ Developer");
+    expect($<HTMLInputElement>("p-roles").value).toBe("CPQ Developer, "); // exactly as typed
+    expect($<HTMLTextAreaElement>("p-skills").value).toBe("Apex, LWC");
+    expect(document.querySelector<HTMLInputElement>('input[name="how"][value="hybrid"]')!.checked).toBe(true);
+    expect($("saved-row").hidden).toBe(false);
+
+    vi.stubGlobal("confirm", () => true);
+    $("clear-saved").click();
+    expect(localStorage.length).toBe(0);
+    localStorage.setItem("jobfinder.saved", '{"version": 0, "resume": 5}'); // an unreadable copy is ignored
+    await reopen();
+    expect($("profile-card").hidden).toBe(true);
+  });
 });

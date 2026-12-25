@@ -13,7 +13,7 @@
       <div class="wrap top-row">
         <div>
           <h1>Job Finder</h1>
-          <p class="tagline">Find jobs that match your resume. Your resume stays in this browser.</p>
+          <p class="tagline">Find jobs that match your resume. Your resume is never uploaded to this site.</p>
         </div>
         <nav class="top-links">
           <a href="./guide.html">How it works</a>
@@ -28,7 +28,7 @@
         <label class="drop" id="drop">
           <input type="file" id="file" accept=".pdf,.docx,.txt,application/pdf,text/plain" />
           <span><strong>Choose a PDF, DOCX or TXT</strong> or drop it here.</span>
-          <span class="muted">Read on your device. Nothing is uploaded.</span>
+          <span class="muted">Read on your device. The file is not uploaded.</span>
         </label>
         <details>
           <summary>Or paste the text instead</summary>
@@ -36,6 +36,10 @@
           <button type="button" id="use-paste">Use this text</button>
         </details>
         <p class="status" id="resume-status" role="status"></p>
+        <div class="row" id="saved-row" hidden>
+          <span class="muted small">Your resume's text, profile and search choices are saved in this browser, so they are here when you come back.</span>
+          <button type="button" id="clear-saved" class="ghost">Clear saved data</button>
+        </div>
       </section>
 
       <section class="card" aria-labelledby="step2" id="profile-card" hidden>
@@ -117,24 +121,37 @@
         <fieldset>
           <legend>Use</legend>
           <label><input type="radio" name="ai-mode" value="none" /> No AI</label>
-          <label><input type="radio" name="ai-mode" value="cloud" /> My API key (cloud model)</label>
-          <label><input type="radio" name="ai-mode" value="local" /> My local model (Ollama, LM Studio, llama.cpp)</label>
+          <label><input type="radio" name="ai-mode" value="cloud" /> My API key (Google Gemini, OpenAI and others)</label>
+          <label><input type="radio" name="ai-mode" value="local" /> A model on this computer (llamafile, llama.cpp, LM Studio, Ollama)</label>
         </fieldset>
         <div id="ai-fields">
-          <label>Preset <select id="ai-preset"></select></label>
-          <label>Base URL <input id="ai-base" placeholder="http://localhost:11434/v1" /></label>
-          <label>Model <input id="ai-model" placeholder="llama3.1:8b" /></label>
-          <label id="ai-key-row">API key <input id="ai-key" type="password" autocomplete="off" /></label>
-          <label class="inline"><input type="checkbox" id="ai-remember" /> Remember on this device (otherwise kept until you close this tab)</label>
+          <label>Provider <select id="ai-preset"></select></label>
+          <label id="ai-base-row">Base URL <input id="ai-base" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:8080/v1" /></label>
+          <label id="ai-key-row"><span id="ai-key-label">API key</span> <input id="ai-key" type="password" autocomplete="off" /></label>
+          <p id="ai-gemini-help" class="muted small" hidden>The key is all you need. Get one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The project name and number are not used here. With a free key, Google may use what you send to improve its products, and people may read it.</p>
+          <p id="ai-cloud-note" class="muted small" hidden><strong>Improve with AI</strong> sends your resume's text to this provider, with email addresses and phone numbers taken out.</p>
+          <label>Model <input id="ai-model" spellcheck="false" autocomplete="off" placeholder="Leave empty to use the model your server has loaded" /></label>
+          <label id="ai-models-row" hidden>Or pick from the models on offer <select id="ai-models"></select></label>
+          <label class="inline"><input type="checkbox" id="ai-remember" /> Remember the API key on this device (otherwise it is forgotten when you close this tab)</label>
           <div id="ai-local-help" class="help" hidden>
-            <p><strong>Let this site reach your local model.</strong> Your model must allow this site's address:</p>
-            <ul>
-              <li>Ollama: set <code>OLLAMA_ORIGINS</code> to <code id="origin-1"></code> and restart Ollama. Only this exact address, never <code>*</code>, because Ollama has no login.</li>
-              <li>LM Studio: Developer tab, Server settings, turn on <strong>Enable CORS</strong>.</li>
-              <li>Chrome will ask to allow access to devices on your local network. Choose Allow.</li>
-            </ul>
+            <p><strong>Your model must run on the same computer as this browser.</strong></p>
+            <ol data-help="llamacpp">
+              <li>Start the server and wait until its window says it is listening:<br /><code>llamafile.exe --server --model your-model.gguf --port 8080 -c 8192 -np 1</code></li>
+              <li><code>-c 8192 -np 1</code> gives one request enough room for a resume and for a thinking model's notes.</li>
+              <li>To stop other websites using your model, add <code>--cors-origins <span data-origin></span></code>.</li>
+            </ol>
+            <ol data-help="lmstudio">
+              <li>Open the Developer tab, load your model and start the server.</li>
+              <li>In Server settings turn on <strong>Enable CORS</strong>. If you turn on Require Authentication, paste that token as the API key.</li>
+              <li>If the port shown there is not 1234, change it in the base URL.</li>
+            </ol>
+            <ol data-help="ollama">
+              <li>Set <code>OLLAMA_ORIGINS</code> to <code data-origin></code> and restart Ollama. Only this exact address, never <code>*</code>, because Ollama has no login.</li>
+            </ol>
+            <p>Press Test connection. Chrome or Edge then asks to let this site reach your device or local network: choose Allow. The first answer can take a minute or more.</p>
           </div>
         </div>
+        <p class="status" id="ai-status" role="status"></p>
         <ul id="ai-checks" class="checks"></ul>
         <div class="row">
           <button type="button" id="ai-test" class="ghost">Test connection</button>

@@ -68,11 +68,11 @@
           </label>
         </div>
         <ol class="scores" id="score-list"></ol>
-        <p class="note">Sample jobs. An LLM, when you connect one, can re-rank the top 30 and explain each, but the site never depends on it.</p>
+        <p class="note">Sample jobs. An LLM, when you connect one, can re-rank the top 30 (the top 10 for a local model) and explain each, but the site never depends on it.</p>
       </section>
 
       <section id="design" aria-labelledby="design-title">
-        <h2 id="design-title">The resume never leaves your browser</h2>
+        <h2 id="design-title">Our server never gets your resume</h2>
         <p>The page reads your file and drafts the profile on your device. Only the profile you checked goes to the server, which searches an index that a scheduled job keeps fresh.</p>
         <div class="flow" aria-label="Search flow">
           <div class="node you"><strong>Your browser</strong><span>reads the PDF or DOCX, drafts the profile, you edit it</span></div>
@@ -101,11 +101,34 @@
         <h2 id="ai-title">Your own AI: your key or your local model, called by your browser</h2>
         <p>A website's server cannot reach a model on your laptop, but your browser can. So the browser calls the model directly. Our server never sees your key, your resume or your model.</p>
         <div class="tabs" role="tablist" aria-label="Model setups">
-          <button role="tab" id="tab-ollama" aria-selected="true" aria-controls="pane-ollama">Ollama</button>
+          <button role="tab" id="tab-gemini" aria-selected="true" aria-controls="pane-gemini">Google Gemini key</button>
+          <button role="tab" id="tab-llama" aria-selected="false" aria-controls="pane-llama">llamafile or llama.cpp</button>
           <button role="tab" id="tab-lms" aria-selected="false" aria-controls="pane-lms">LM Studio</button>
-          <button role="tab" id="tab-cloud" aria-selected="false" aria-controls="pane-cloud">Cloud API key</button>
+          <button role="tab" id="tab-ollama" aria-selected="false" aria-controls="pane-ollama">Ollama</button>
+          <button role="tab" id="tab-cloud" aria-selected="false" aria-controls="pane-cloud">Other API keys</button>
         </div>
-        <div class="pane" role="tabpanel" id="pane-ollama" aria-labelledby="tab-ollama">
+        <div class="pane" role="tabpanel" id="pane-gemini" aria-labelledby="tab-gemini">
+          <ol>
+            <li>Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The key is all you need, not the project name or number.</li>
+            <li>On Job Finder open AI settings and choose <strong>My API key</strong>. Google Gemini is already selected. Paste the key.</li>
+            <li>Press Test connection, then Save. The page fills in the address and picks a Flash model your key can use.</li>
+            <li>With a free key, <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Google's terms</a> say it may use what you send to improve its products, people may read it, and you should not send personal information. The page takes out email addresses and phone numbers, but not your name or employers. A local model keeps everything on your computer.</li>
+            <li>The key is forgotten when you close the tab, unless you tick Remember. Tick it only on your own computer.</li>
+          </ol>
+        </div>
+        <div class="pane" role="tabpanel" id="pane-llama" aria-labelledby="tab-llama" hidden>
+          <ol>
+            <li>Start the server on the same computer as your browser, and wait until its window says it is listening:</li>
+          </ol>
+          <div class="code"><p>Windows (PowerShell), in the folder with the two files. Use your own file names:</p><pre id="cmd-llama"></pre><button class="copy" data-copy="cmd-llama">Copy</button></div>
+          <ol start="2">
+            <li><code>-c 8192 -np 1</code> gives one request 8,192 tokens of room, enough for a resume and a thinking model's notes. <code>--cors-origins</code> lets only this site use your model; without it every website you open can. If your version does not know that option, leave it out and close the server when you finish.</li>
+            <li>On Job Finder open AI settings, choose <strong>A model on this computer</strong>, check that the address has the port from the server's window, and press Test connection.</li>
+            <li>Chrome or Edge asks to let the site reach your device or local network. Choose Allow, then Save.</li>
+            <li>A thinking model on a laptop's processor is slow. The page shows its progress, scores only the best 10 jobs, and has a Stop button.</li>
+          </ol>
+        </div>
+        <div class="pane" role="tabpanel" id="pane-ollama" aria-labelledby="tab-ollama" hidden>
           <ol>
             <li>Allow only this site's address. Ollama has no login, so never use <code>*</code>, which lets every website use your model.</li>
           </ol>
@@ -121,7 +144,8 @@
           <ol>
             <li>In LM Studio, open the Developer tab and start the server.</li>
             <li>In Server settings turn on <strong>Enable CORS</strong>. Turn on <strong>Require Authentication</strong> too and paste that token as the API key, so other sites cannot use it.</li>
-            <li>On Job Finder choose LM Studio (<code>http://localhost:1234/v1</code>) and press Test connection, then allow local network access when Chrome asks.</li>
+            <li>Load the model with a context length of 8,192 or more.</li>
+            <li>On Job Finder choose LM Studio (<code>http://127.0.0.1:1234/v1</code>) and press Test connection, then allow local network access when Chrome asks.</li>
           </ol>
         </div>
         <div class="pane" role="tabpanel" id="pane-cloud" aria-labelledby="tab-cloud" hidden>
@@ -147,7 +171,8 @@
       <section id="privacy" aria-labelledby="privacy-title">
         <h2 id="privacy-title">What leaves your browser</h2>
         <ul class="why">
-          <li><strong>Your resume file:</strong> never. It is read on your device.</li>
+          <li><strong>Your resume:</strong> never sent to our server. The file is read on your device. If you connect a cloud AI and press Improve with AI, the resume's text goes from your browser to that provider, with email addresses and phone numbers taken out.</li>
+          <li><strong>What this browser keeps:</strong> the resume's text, your profile and your search choices stay in this browser, so a refresh or a closed tab does not lose them. On a shared computer press <strong>Clear saved data</strong> when you finish; it also clears the AI settings and the key.</li>
           <li><strong>Your profile</strong> (headline, roles, skills, years): sent with each search, used for that request only, and not stored or logged.</li>
           <li><strong>Your API key:</strong> only to your own provider, straight from your browser.</li>
           <li><strong>Apply:</strong> opens the original posting. You apply on the employer's or job site's page.</li>

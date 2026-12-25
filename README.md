@@ -1,6 +1,6 @@
 # JOB_Automation
 
-**Job Finder** is a website that finds jobs from a resume. Upload a PDF, DOCX or TXT file, choose where and how you want to work, and get a ranked list that says why each job matched. No login, and the resume file never leaves your browser.
+**Job Finder** is a website that finds jobs from a resume. Upload a PDF, DOCX or TXT file, choose where and how you want to work, and get a ranked list that says why each job matched. No login, and your resume is never uploaded to the site.
 
 The repo also holds **Nana**, the earlier personal assistant that runs on one laptop.
 
@@ -9,7 +9,7 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 | [`finder/`](finder/README.md) | **Job Finder**, the public website | Anyone | Cloudflare Workers + D1 |
 | [`Nana/`](Nana/README.md) | **Nana**: finds, scores and tracks jobs, tailors the resume truthfully, fills application forms (never submits), drafts HR emails | One person, on their laptop | Python + NestJS + Angular + PostgreSQL |
 
-**Status (Dec 24, 2026):** Job Finder is built, and its 71 tests and a Cloudflare dry run pass in CI. It has not been deployed yet, so live job sources, a real browser and a real Adzuna key are still untested.
+**Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 102 tests and a deploy dry run pass in CI. The AI options are tested in Chromium against stand-in servers, not yet against a real Gemini key, llamafile or LM Studio. A real Adzuna key is untested too.
 
 ## Contents
 
@@ -32,7 +32,7 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 2. **Searches the way you choose:** by your profile (relevant jobs), by a job role name, or by a technical headline.
 3. **Looks only where you tick:** India, International, Remote / WFH, Hybrid, Office. You can also limit how recently a job was posted.
 4. **Ranks and explains:** each job shows its score, the skills that matched and the ones missing. **Apply** opens the original posting.
-5. **Uses AI only if you want it:** your own API key, or a model on your own computer (Ollama, LM Studio, llama.cpp). Everything works without AI.
+5. **Uses AI only if you want it:** your own API key (a Google AI Studio key is enough), or a model on your own computer (llamafile, llama.cpp, LM Studio, Ollama). Everything works without AI.
 
 To see the matching rules in action, open the interactive guide at `/guide.html` on a running copy ([source](finder/src/web/guide.html)). It lets you try the checkboxes, the location rules and the score.
 
@@ -85,7 +85,7 @@ flowchart TB
         RS["Results<br/>score, reasons, Apply"]
         LLM["LlmProvider<br/>OpenAI-compatible"]
     end
-    LOCAL["Visitor's local LLM<br/>Ollama, LM Studio, llama.cpp"]
+    LOCAL["Visitor's local LLM<br/>llamafile, LM Studio, Ollama"]
     CLOUD["Visitor's cloud LLM<br/>own API key"]
     subgraph CF["Cloudflare"]
         ASSETS["Static assets<br/>index.html, guide.html"]
@@ -110,7 +110,7 @@ flowchart TB
 
 **The three rules that shape the design**
 
-1. **The resume never leaves the browser.** The page reads the file and drafts a profile on the visitor's device. Only the profile they reviewed (headline, roles, skills, years) is sent with a search, used for that request, and not stored.
+1. **Our server never gets the resume.** The page reads the file and drafts a profile on the visitor's device, and keeps its text, the profile and the search choices in that browser until they press **Clear saved data**. A cloud AI gets the text only if the visitor connects one and presses **Improve with AI**. Only the profile they reviewed (headline, roles, skills, years) is sent with a search, used for that request, and not stored.
 2. **A deployed server cannot reach anyone's `localhost`.** So every LLM call, to a cloud key or a local model, is made by the visitor's browser. Our server never sees keys, and the site works fully with no LLM at all.
 3. **Facts about a job are stored once; fit is computed per search.** The index holds where a job is and how it is worked. Whether it suits *you* is decided at search time from your profile.
 
@@ -167,7 +167,7 @@ A job shows when it fits a ticked Where box **and** a ticked How box. Ticking no
 | Seniority | 1 when the job asks for at most your years, 0.5 within two more, 0.7 when it does not say. Capped at 0.3 for a senior title when you are junior, and at 0.4 for a junior title when you are senior. Jobs asking for more than two years beyond yours are hidden. |
 | Recency | 1 within 3 days, 0.8 within 7, 0.5 within 30, 0.2 older, 0.4 when undated. |
 
-With an LLM connected, the browser can re-rank the top 30 and add reasons. Jobs the model skips, or a model that fails, fall back to this score.
+With an LLM connected, the browser can re-rank the top 30 (the top 10 for a local model, which is slower) and add reasons. Jobs the model skips, or a model that fails, fall back to this score.
 
 ## Using your own AI
 
@@ -176,7 +176,7 @@ flowchart LR
     A{"AI setting"} -->|"No AI"| N["Rule-based profile<br/>+ deterministic score"]
     A -->|"My API key"| C["Browser calls the provider<br/>key stays in this browser"]
     A -->|"My local model"| L["Browser calls localhost<br/>needs CORS + Chrome permission"]
-    C --> R["Profile extraction<br/>and re-rank top 30"]
+    C --> R["Profile extraction<br/>and re-rank the best jobs"]
     L --> R
     R -->|"invalid JSON twice or timeout"| N
 ```
@@ -190,7 +190,11 @@ flowchart LR
 | Our server calls our own key | Not built | We would pay per visitor; possible later as a free tier |
 | A local bridge app or a tunnel to your localhost | Not built | One more install to secure, or your model open to the internet |
 
-Local setup in short: Ollama needs `OLLAMA_ORIGINS` set to the site's exact origin (never `*`, since Ollama has no login), LM Studio needs **Enable CORS** turned on, and Chrome 142 or later asks to allow local network access. Firefox and Safari have not been tested yet. Step-by-step commands are in the guide and in [`finder/README.md`](finder/README.md#use-your-own-ai).
+**Google Gemini:** open AI settings, choose **My API key**, paste the key from [Google AI Studio](https://aistudio.google.com/apikey), press **Test connection**, then **Save**. No address, model name or project number is needed. With a free key, Google may use what you send to improve its products, so the page takes email addresses and phone numbers out first. A local model keeps everything on your computer.
+
+**llamafile or llama.cpp:** start it with `--server --port 8080 -c 8192 -np 1`, choose **A model on this computer**, and press **Test connection**.
+
+Other local servers in short: Ollama needs `OLLAMA_ORIGINS` set to the site's exact origin (never `*`, since Ollama has no login), LM Studio needs **Enable CORS** turned on, and Chrome 142 or later asks to allow local network access. Firefox and Safari have not been tested yet. Step-by-step commands are in the guide and in [`finder/README.md`](finder/README.md#use-your-own-ai).
 
 ## Job sources
 
@@ -226,7 +230,7 @@ Nana/                   the personal assistant (see Nana/README.md)
 
 ```bash
 cd finder
-npm test             # 71 tests: core rules, sources, Worker on a real local D1, schema, page, guide
+npm test             # 102 tests: core rules, sources, Worker on a real local D1, schema, page, AI client, guide
 npm run typecheck
 ```
 
