@@ -20,35 +20,48 @@ A login-free website: upload a resume, tick India / International and Remote / H
 
 ## Deploy to Cloudflare
 
-The repo is ready for Cloudflare's GitHub connection (Workers Builds): every push to `main` builds and deploys `finder/`. Nothing else in the repo is deployed.
+Every push to `main` deploys the site. [`ci.yml`](../.github/workflows/ci.yml) runs the finder's checks, then its **Deploy Finder to Cloudflare** job runs `wrangler deploy` and asks the live site whether it serves the new version. Pull requests run the checks only.
 
-### What already happens by itself
+### Turn it on (once)
+
+1. **Make a token.** In the Cloudflare account that has `job-finder`, open **Manage account** > **Account API tokens** > **Create Token**. Under **Permission policies** open the **Custom** list and choose **Edit Cloudflare Workers**. Limit it to that one account. No D1 permission is needed.
+2. **Copy the account ID.** It is on the **Workers & Pages** page, under **Account details**.
+3. **Save both in GitHub.** In this repo open **Settings** > **Secrets and variables** > **Actions** > **New repository secret**:
+
+   | Name | Value |
+   |---|---|
+   | `CLOUDFLARE_API_TOKEN` | the token |
+   | `CLOUDFLARE_ACCOUNT_ID` | the account ID |
+
+4. **Deploy.** Push to `main`, or open **Actions** > **CI** > **Run workflow** on `main`.
+
+Never put the token in a file or a message. If it leaks, roll it in Cloudflare and update the secret.
+
+### What happens by itself
 
 | Step | Handled by |
 |---|---|
-| Install packages | Workers Builds runs `npm ci` in `finder/`, on Node 22 (`finder/.node-version`) |
+| Install packages | `npm ci`, so the versions are the ones in `package-lock.json`, Wrangler included |
 | Build the page | `wrangler deploy` runs `npm run build:web` first (`build.command` in `wrangler.jsonc`) |
-| Create the D1 database | `wrangler.jsonc` has no `database_id`, so the first deploy creates `job-finder` and links it |
+| Use the right database | `database_id` in `wrangler.jsonc` pins the live one. With the wrong Cloudflare account the deploy fails and does not make a second, empty site |
 | Create the tables | The Worker creates them on its first request or cron run (`src/worker/schema.ts`); safe to repeat |
-| Start filling jobs | The cron trigger runs every 5 minutes; sources without a key are skipped, not failed |
-| Worker name | Workers Builds deploys under the name of the Worker you connect, even if it is not `job-finder` |
+| Fill jobs | The cron trigger runs every 5 minutes; sources without a key are skipped, not failed |
+| Check the live site | `scripts/check-live.mjs` compares the version in `/api/health` with the one just deployed |
+| Two pushes close together | One deploy runs at a time, and a commit that is no longer the newest on `main` is not deployed |
 
-### Connect the repo (once)
+The keys you add in Cloudflare (below) stay in place after each deploy. The Nana checks run too, but they do not hold back a Finder deploy, because no Finder code uses Nana.
 
-1. Cloudflare dashboard: **Workers & Pages** > **Create** > **Import a repository**, and pick `JOB_Automation`.
-2. Set these build settings (under **Advanced settings** if they are hidden):
+### Undo a deploy
 
-   | Setting | Value |
-   |---|---|
-   | Project name | `job-finder` |
-   | Root directory (Path) | `finder` |
-   | Build command | leave empty |
-   | Deploy command | `npx wrangler deploy` |
-   | Production branch | `main` |
+In Cloudflare open **job-finder** > **Deployments** and roll back to the earlier version, then revert the commit on `main`. Without the revert, the next push deploys the same code again.
 
-   The root directory is the one setting that matters: the repo root has no Worker, so a build there fails with "Could not detect a directory containing static files" or "Missing entry-point".
-3. Save and deploy. The first build takes a few minutes. Open `https://job-finder.<your-subdomain>.workers.dev/api/health`; it should answer `{"ok":true,"jobs":0}`.
-4. Optional, after the first deploy: **Settings** > **Build** > **Build watch paths**, include `finder/*`, so changes to Nana do not redeploy the site. Turn off **Builds for non-production branches** for now; preview copies of the site would share the same database.
+### Why not Cloudflare's own GitHub connection?
+
+Cloudflare's app for GitHub is meant to link one GitHub account to one Cloudflare account, and pushes to this repo never started a build. GitHub Actions does the same job without touching that app or other projects that use it. If the Worker is still connected to this repo under **Settings** > **Builds**, disconnect it there, so a push cannot deploy twice.
+
+### Deploy your own copy
+
+Delete the `database_id` line in `wrangler.jsonc`; the first deploy then creates a D1 database named `job-finder` and links it. In `ci.yml`, change the repository name in the `deploy` job's `if:`.
 
 ### Add keys (all optional)
 
@@ -77,18 +90,21 @@ curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://job-finder.<your-su
 cd finder
 npm ci
 npx wrangler login
-npm run deploy        # builds the page, creates the database on first deploy, deploys
+npm run deploy        # builds the page and deploys
 npx wrangler secret put ADZUNA_APP_ID   # and the other keys above
 ```
 
-### If a build fails
+### If a deploy fails
 
-| Message in the build log | Fix |
+Open **Actions**, the failed run, then **Deploy Finder to Cloudflare**.
+
+| Message | Fix |
 |---|---|
-| `Could not detect a directory containing static files`, or `Missing entry-point` | Root directory is not `finder`. Fix it under **Settings** > **Build**, then start a new build |
-| The same error again after a retry | A retry rebuilds the old commit. Push to `main` to build the latest code |
-| No build starts after a push | Add the repo to Cloudflare's GitHub app: GitHub **Settings** > **Applications** > **Installed GitHub Apps** > **Cloudflare** > **Configure** |
-| `The name in your Wrangler configuration file ... must match` | Rename the connected Worker to `job-finder`, or change `name` in `wrangler.jsonc` |
+| `Not deployed. Add these repository secrets` | Add the named secrets (see [Turn it on](#turn-it-on-once)), then press **Re-run failed jobs** |
+| `Authentication error` | The token is wrong, expired or made for another account. Make a new one and update the secret |
+| The D1 database was not found | `CLOUDFLARE_ACCOUNT_ID` belongs to a different account than the live site |
+| `Not deployed: main has moved on` | Nothing to fix; the newer commit has its own run |
+| `does not serve version` | Cloudflare took the deploy, but the site did not answer with it within two minutes. Open `/api/health`; if it shows an error, look at **job-finder** > **Logs** in Cloudflare |
 | A `namespace_id` error on `SEARCH_LIMITER` | Another Worker in your account uses `4201`; change it in `wrangler.jsonc` |
 | `npm ci` fails on peer dependencies | `finder/.npmrc` must be in the repo (it sets `legacy-peer-deps`) |
 
@@ -170,7 +186,7 @@ All responses are JSON with `Cache-Control: no-store`. Errors are `{ "error": "<
 | `GET /api/jobs/:id` | none | One `JobRecord`, or 404 when it has closed |
 | `GET /api/sources` | none | Status of every unit: `ok`, `empty`, `blocked`, `gone`, `error`, `skipped`, `never` |
 | `GET /api/config` | none | `{ turnstileSiteKey }` |
-| `GET /api/health` | none | `{ ok, jobs }` |
+| `GET /api/health` | none | `{ ok, jobs, version }`; `version` is the deployed Worker version |
 | `POST /api/admin/ingest[?unit=]` | header `Authorization: Bearer <ADMIN_TOKEN>` | The ingest report. 404 when no token is configured |
 
 ```ts
@@ -230,6 +246,7 @@ Search results are not kept; press **Find jobs** again after a refresh.
 | `src/core/profile.ts` | Rule-based resume to profile |
 | `src/core/text.ts` | HTML to text, canonical URLs, hashing, required years, title words |
 | `src/sources/*` | One adapter per source, polite HTTP client, normalization |
+| `scripts/check-live.mjs` | After a deploy, waits until the live site serves the new version |
 | `src/worker/index.ts` | Routes, rate limit, Turnstile, admin auth, cron entry |
 | `src/worker/search.ts` | Scope rule as SQL, FTS query, ranking |
 | `src/worker/ingest.ts`, `units.ts`, `db.ts` | Scheduled ingest and all SQL |

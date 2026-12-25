@@ -41,7 +41,7 @@ describe("schema", () => {
     expect(before?.n).toBe(0);
     const response = await handleApi(new Request("https://finder.test/api/health"), env);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, jobs: 0 });
+    expect(await response.json()).toMatchObject({ ok: true, jobs: 0 });
   });
 
   it("is safe to run again, and the migration can still be applied afterwards", async () => {
