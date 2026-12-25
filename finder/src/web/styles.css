@@ -86,5 +86,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); max-width: 560px; width: calc(100% - 24px); }
 dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 .help { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 8px 0; font-size: 0.9rem; }
-code { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; }
+.help ol { padding-left: 22px; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; overflow-wrap: anywhere; }
 footer { padding: 24px 16px 40px; }

@@ -11,7 +11,7 @@ import type { CandidateProfile, JobMatch, LlmFit, SearchResponse, SourceStatus }
 import { profileWithLlm, rerankWithLlm } from "./ai";
 import { extractText } from "./extract";
 import {
-  clearSettings, DEFAULT_SETTINGS, defaultPreset, loadSettings, normalizeBaseUrl, OpenAiCompatibleProvider, presetFor, PRESETS, saveSettings,
+  clearSettings, DEFAULT_SETTINGS, defaultPreset, isLoopback, loadSettings, normalizeBaseUrl, OpenAiCompatibleProvider, presetFor, PRESETS, saveSettings,
   type ClientOptions, type LlmMode, type LlmSettings, type Preset,
 } from "./llm";
 import { clearSaved, loadSaved, save, type SavedState } from "./saved";
@@ -415,7 +415,7 @@ function wireRerank(): void {
 function aiLabel(): string {
   if (settings.mode === "none") return "off";
   if (!provider()) return "needs setup";
-  const name = presetFor(settings.mode, settings.baseUrl)?.label ?? (settings.mode === "local" ? "local model" : "your key");
+  const name = presetFor(settings.baseUrl)?.label ?? (settings.mode === "local" ? "local model" : "your key");
   return settings.model ? `${name}, ${settings.model}` : name;
 }
 
@@ -424,6 +424,8 @@ function showAiState(): void {
   $("ai-profile").hidden = !provider() || !resumeText;
   $("ai-rank").hidden = !provider() || lastMatches.length === 0;
 }
+
+const KEY_DROPPED = "The address changed, so the key was removed: it belongs to the other provider. Paste the key for this one if it needs one.";
 
 function wireAiDialog(): void {
   const dialog = $<HTMLDialogElement>("ai-dialog");
@@ -435,23 +437,42 @@ function wireAiDialog(): void {
   let testing: AbortController | null = null;
   for (const element of document.querySelectorAll("[data-origin]")) element.textContent = location.origin;
 
-  const mode = (): LlmMode => (checked("ai-mode")[0] ?? "none") as LlmMode;
-  const read = (): LlmSettings => ({ mode: mode(), baseUrl: base.value.trim(), model: model.value.trim(), apiKey: key.value.trim(), remember: $<HTMLInputElement>("ai-remember").checked });
+  /** The provider picked in the list; null means "Other". A local one stays picked when its port is changed. */
+  let picked: Preset | null = null;
+  /** The server the key in the form was typed for ("" before there is one). */
+  let keyOrigin = "";
+  let keyDropped = false;
 
-  /** Shows what the chosen mode and provider need, and nothing else. */
+  const group = (label: string, wanted: Preset["mode"]) =>
+    h("optgroup", { label }, ...PRESETS.filter((item) => item.mode === wanted).map((item) => h("option", { value: item.id }, item.label)));
+  const nothingPicked = h("option", { value: "none", disabled: "", hidden: "" }, "Choose a provider");
+  preset.replaceChildren(nothingPicked, group("Cloud, with your API key", "cloud"), group("On this device", "local"), h("option", { value: "" }, "Other (type its base URL)"));
+
+  const mode = (): LlmMode => (checked("ai-mode")[0] ?? "none") as LlmMode;
+  const setMode = (value: LlmMode) => {
+    for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]')) radio.checked = radio.value === value;
+  };
+  const read = (): LlmSettings => ({ mode: mode(), baseUrl: base.value.trim(), model: model.value.trim(), apiKey: key.value.trim(), remember: $<HTMLInputElement>("ai-remember").checked });
+  const originOf = (address: string): string => {
+    try {
+      return new URL(normalizeBaseUrl(address)).origin;
+    } catch {
+      return "";
+    }
+  };
+
+  /** Every provider is always in the list. The rest of the form shows what the picked one needs. */
   const refresh = () => {
     const current = mode();
-    const known = presetFor(current, base.value);
-    preset.replaceChildren(...PRESETS.filter((item) => item.mode === current).map((item) => h("option", { value: item.id }, item.label)), h("option", { value: "" }, "Other (type its base URL)"));
-    preset.value = known?.id ?? "";
+    preset.value = current === "none" ? "none" : (picked?.id ?? "");
     $("ai-fields").hidden = current === "none";
-    // A known cloud provider needs no address. A local one may be on another port, so it stays editable.
-    $("ai-base-row").hidden = current === "cloud" && known !== null;
+    $("ai-filled-note").hidden = !picked?.model;
     $("ai-cloud-note").hidden = current !== "cloud";
     $("ai-key-label").textContent = current === "local" ? "API key (only if you started your server with one)" : "API key";
-    $("ai-gemini-help").hidden = known?.id !== "gemini";
+    $("ai-gemini-help").hidden = picked?.id !== "gemini";
+    $("ai-local-note").hidden = current !== "local";
     $("ai-local-help").hidden = current !== "local";
-    for (const help of document.querySelectorAll<HTMLElement>("[data-help]")) help.hidden = help.dataset.help !== (known?.id ?? "llamacpp");
+    for (const help of document.querySelectorAll<HTMLElement>("[data-help]")) help.hidden = help.dataset.help !== (picked?.id ?? "llamacpp");
   };
   const offer = (models: readonly string[]) => {
     offered.replaceChildren(...models.map((id) => h("option", { value: id }, id)));
@@ -464,27 +485,46 @@ function wireAiDialog(): void {
     setStatus("ai-status", "");
     offer([]);
   };
+  /** A key belongs to one server. Never carry it over to another one. */
+  const keepKeyOnlyFor = (origin: string) => {
+    keyDropped = keyOrigin !== "" && origin !== keyOrigin && key.value !== "";
+    if (keyDropped) key.value = "";
+    keyOrigin = origin;
+  };
   const usePreset = (chosen: Preset | null) => {
-    // A key belongs to one provider. Never carry it over to another one.
-    if (!chosen || !base.value.startsWith(new URL(chosen.baseUrl).origin)) key.value = "";
+    picked = chosen;
+    keepKeyOnlyFor(chosen ? originOf(chosen.baseUrl) : "");
+    keyDropped = false; // the empty key box of another provider needs no explaining
     base.value = chosen?.baseUrl ?? "";
     model.value = chosen?.model ?? "";
+    // "Other" can be either kind. The address decides, once it is typed.
+    if (chosen || mode() === "none") setMode(chosen?.mode ?? "cloud");
     forgetTest();
     refresh();
   };
   const fill = (value: LlmSettings) => {
-    for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]')) radio.checked = radio.value === value.mode;
-    base.value = value.baseUrl;
-    model.value = value.model;
+    // Settings saved without an address (it used to be allowed) start from the first provider.
+    const first = value.mode !== "none" && !value.baseUrl ? defaultPreset(value.mode) : null;
+    base.value = first?.baseUrl ?? value.baseUrl;
+    model.value = first?.model ?? value.model;
     key.value = value.apiKey;
     $<HTMLInputElement>("ai-remember").checked = value.remember;
-    // Settings saved without an address (it used to be allowed) start from the first provider.
-    if (value.mode !== "none" && !value.baseUrl) {
-      const first = defaultPreset(value.mode);
-      base.value = first.baseUrl;
-      model.value = first.model;
-    }
+    picked = presetFor(base.value);
+    keyOrigin = originOf(base.value);
+    keyDropped = false;
+    setMode(value.mode === "none" ? "none" : (picked?.mode ?? value.mode));
     refresh();
+  };
+  const addressTyped = () => {
+    const origin = originOf(base.value);
+    forgetTest();
+    if (!origin) return;
+    keepKeyOnlyFor(origin);
+    const local = isLoopback(origin);
+    picked = presetFor(base.value) ?? (picked?.mode === "local" && local ? picked : null);
+    setMode(local ? "local" : "cloud");
+    refresh();
+    if (keyDropped) setStatus("ai-status", KEY_DROPPED);
   };
   /** A plain sentence when the form cannot work yet, else null. */
   const problem = (draft: LlmSettings): string | null => {
@@ -494,20 +534,26 @@ function wireAiDialog(): void {
     } catch (error) {
       return (error as Error).message;
     }
-    return presetFor(draft.mode, draft.baseUrl)?.mode === "cloud" && !draft.apiKey ? "Paste your API key first." : null;
+    if (keyDropped && !draft.apiKey) {
+      keyDropped = false; // said once: pressing again goes on without a key
+      return KEY_DROPPED;
+    }
+    return presetFor(draft.baseUrl)?.mode === "cloud" && !draft.apiKey ? "Paste your API key first." : null;
   };
 
   for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]')) {
     radio.addEventListener("change", () => {
       const current = mode();
-      if (current === "none") return refresh();
-      usePreset(defaultPreset(current));
+      if (current !== "none") return usePreset(defaultPreset(current));
+      forgetTest();
+      refresh();
     });
   }
   preset.addEventListener("change", () => {
     usePreset(PRESETS.find((item) => item.id === preset.value) ?? null);
     if (!preset.value) base.focus();
   });
+  base.addEventListener("change", addressTyped);
   offered.addEventListener("change", () => (model.value = offered.value));
   $("open-ai").addEventListener("click", () => {
     fill(settings);
@@ -517,7 +563,7 @@ function wireAiDialog(): void {
 
   $("ai-test").addEventListener("click", async () => {
     const draft = read();
-    const wrong = draft.mode === "none" ? "Choose your API key or a model on this computer first." : problem(draft);
+    const wrong = draft.mode === "none" ? "Choose a provider first." : problem(draft);
     forgetTest();
     if (wrong) return setStatus("ai-status", wrong, true);
     const run = (testing = new AbortController());

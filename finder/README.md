@@ -114,11 +114,24 @@ Read each source's terms again, check the Adzuna label against Adzuna's current 
 
 ## Use your own AI
 
-The browser calls the model directly with the OpenAI-compatible `/v1/chat/completions` API. Open **AI settings** on the site, pick a preset, and press **Test connection**: it checks the server, a plain chat and JSON output, and says which step failed.
+The browser calls the model directly with the OpenAI-compatible `/v1/chat/completions` API. Open **AI settings** on the site, pick a provider, and press **Test connection**: it checks the server, a plain chat and JSON output, and says which step failed.
 
-**Google Gemini.** Choose **My API key**, paste the key from [Google AI Studio](https://aistudio.google.com/apikey), test, save. The preset holds Google's OpenAI-compatible address and a Flash model; if your key does not offer that model, the test picks the newest Flash it does offer. With a free key, [Google's terms](https://ai.google.dev/gemini-api/terms) allow it to use what is sent to improve its products and let people read it, and ask you not to send personal information. The page takes email addresses and phone numbers out of the resume text before any cloud call; names and employers stay in.
+| Provider in the list | Kind | Filled in for you |
+|---|---|---|
+| Google Gemini (AI Studio key) | Cloud, needs a key | Address, Flash model |
+| OpenAI, OpenRouter, Groq | Cloud, needs a key | Address, a small model |
+| llamafile or llama.cpp server | On this device | `127.0.0.1:8080`; the loaded model is found by the test |
+| LM Studio | On this device | `127.0.0.1:1234`; the loaded model is found by the test |
+| Ollama | On this device | `localhost:11434`, `llama3.1:8b` |
+| Other | Either; the address decides | Nothing: type the base URL |
 
-**llamafile or llama.cpp.** Start the server, wait until it says it is listening, then choose **A model on this computer**:
+The list always shows all of them, and picking one switches between **My API key** and **A model on this computer** by itself. The base URL and model stay editable. A key belongs to one server: changing the provider, or the server in the base URL, removes it from the form.
+
+A local model must run on the **same device as the browser**. On a phone, `127.0.0.1` is the phone, so it cannot reach a model on your computer; use an API key there.
+
+**Google Gemini.** Choose **Google Gemini**, paste the key from [Google AI Studio](https://aistudio.google.com/apikey), test, save. The preset holds Google's OpenAI-compatible address and a Flash model; if your key does not offer that model, the test picks the newest Flash it does offer. With a free key, [Google's terms](https://ai.google.dev/gemini-api/terms) allow it to use what is sent to improve its products and let people read it, and ask you not to send personal information. The page takes email addresses and phone numbers out of the resume text before any cloud call; names and employers stay in.
+
+**llamafile or llama.cpp.** Start the server, wait until it says it is listening, then choose **llamafile or llama.cpp server**:
 
 ```powershell
 .\llamafile.exe --server --model your-model.gguf --port 8080 -c 8192 -np 1 --cors-origins "https://<your-worker>.workers.dev"
