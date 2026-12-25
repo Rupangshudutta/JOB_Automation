@@ -1,7 +1,7 @@
 /**
  * The D1 schema, applied by the Worker itself the first time it touches the database.
  *
- * Why: a deploy from GitHub (Workers Builds) runs `wrangler deploy` only, and Wrangler creates
+ * Why: a deploy from GitHub runs `wrangler deploy` only, and Wrangler creates
  * the D1 database automatically when wrangler.jsonc has no database_id. Nothing runs the
  * migration then, so the Worker makes sure the tables exist before its first query.
  *

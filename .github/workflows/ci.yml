@@ -1,11 +1,12 @@
 # Runs every test suite in the repo on each pull request and push to main.
-# Nothing here deploys. Cloudflare deploys finder/ itself through Workers Builds (see finder/README.md).
+# After a push to main, it also deploys finder/ to Cloudflare once the finder checks pass (see finder/README.md).
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # The "Run workflow" button on the Actions tab: checks and deploys main again.
 
 permissions:
   contents: read
@@ -29,6 +30,64 @@ jobs:
       - run: npm test
       - name: Build the page and bundle the Worker, exactly as Cloudflare will, without deploying
         run: rm -rf dist && npx wrangler deploy --dry-run --outdir dist/worker
+
+  deploy:
+    name: Deploy Finder to Cloudflare
+    # Only main of this repo. Pull requests and forks never get here, so they never see the secrets.
+    if: github.repository == 'Rupangshudutta/JOB_Automation' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # Not the Nana jobs: Nana is a separate app that runs on a laptop, and no code in finder/ uses it.
+    needs: finder
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One deploy at a time. A running deploy is never cut off halfway.
+    concurrency:
+      group: deploy-finder
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: finder
+    steps:
+      - name: Check that both Cloudflare secrets are set
+        working-directory: .
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          missing=""
+          [ "$HAS_TOKEN" = true ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ "$HAS_ACCOUNT" = true ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Not deployed. Add these repository secrets under Settings > Secrets and variables > Actions:$missing. Then press Re-run failed jobs."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - name: Check that this is still the newest commit on main
+        id: newest
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Not deployed: main has moved on to $head, and that commit has its own run."
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.newest.outputs.deploy
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: finder/package-lock.json
+      - run: npm ci
+        if: steps.newest.outputs.deploy
+      - name: Deploy
+        if: steps.newest.outputs.deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/deploy.ndjson
+        run: npx wrangler deploy --tag "${GITHUB_SHA::7}"
+      - name: Check that the live site serves the new version
+        if: steps.newest.outputs.deploy
+        run: node scripts/check-live.mjs "$RUNNER_TEMP/deploy.ndjson"
 
   nana-agents:
     name: Nana Python agents

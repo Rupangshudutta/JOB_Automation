@@ -59,19 +59,16 @@ Each call reads the next source that is due. Eight sources need no key, so eight
 
 ## Deploy to Cloudflare
 
-Connect this repo in Cloudflare under **Workers & Pages** > **Create** > **Import a repository**, with these settings:
+Every push to `main` deploys Job Finder through GitHub Actions, after its checks pass. It needs two repository secrets, added once under **Settings** > **Secrets and variables** > **Actions**:
 
-| Setting | Value |
+| Secret | Value |
 |---|---|
-| Project name | `job-finder` |
-| Root directory (Path) | `finder` |
-| Build command | leave empty |
-| Deploy command | `npx wrangler deploy` |
-| Production branch | `main` |
+| `CLOUDFLARE_API_TOKEN` | A token from Cloudflare's **Edit Cloudflare Workers** template |
+| `CLOUDFLARE_ACCOUNT_ID` | The ID of the Cloudflare account that has `job-finder` |
 
-There is no database to create and no migration to run: the first deploy creates the D1 database, and the Worker creates its own tables. After the build, `/api/health` on your new address should answer `{"ok":true,"jobs":0}`. A scheduled run every 5 minutes then starts filling the job list, and every later push to `main` deploys again.
+The deploy job ends by asking the live site which version it runs, so a green check means the new version is live. To deploy again without a push, open **Actions** > **CI** > **Run workflow**. Step-by-step setup, undoing a deploy, and fixes for errors are in [`finder/README.md`](finder/README.md#deploy-to-cloudflare).
 
-**Add the free Adzuna key for Indian office and hybrid jobs.** Without it, India results come mostly from remote listings and the few company boards in `sources.json`. Keys, faster first fill, and fixes for common build errors are in [`finder/README.md`](finder/README.md#deploy-to-cloudflare).
+**Add the free Adzuna key for Indian office and hybrid jobs.** Without it, India results come mostly from remote listings and the few company boards in `sources.json`. Keys and a faster first fill are in [`finder/README.md`](finder/README.md#add-keys-all-optional).
 
 ## How it is built
 
@@ -234,7 +231,7 @@ npm test             # 102 tests: core rules, sources, Worker on a real local D1
 npm run typecheck
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a Cloudflare dry run and Nana's Python, Node and Angular tests, on every pull request. CI never deploys; Cloudflare does that itself from `main`.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a Cloudflare dry run and Nana's Python, Node and Angular tests, on every pull request. On `main` it then [deploys Job Finder](#deploy-to-cloudflare).
 
 ## Known limits
 

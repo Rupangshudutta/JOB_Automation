@@ -173,8 +173,9 @@ describe("API", () => {
     const id = (await env.DB.prepare("SELECT id FROM jobs LIMIT 1").first<{ id: string }>())!.id;
     const job = await handleApi(new Request(`https://finder.test/api/jobs/${id}`), env, NOW);
     expect(job.status).toBe(200);
-    const health = (await (await handleApi(new Request("https://finder.test/api/health"), env, NOW)).json()) as { ok: boolean; jobs: number };
+    const health = (await (await handleApi(new Request("https://finder.test/api/health"), { ...env, CF_VERSION_METADATA: { id: "v-123", tag: "", timestamp: "" } }, NOW)).json()) as { ok: boolean; jobs: number; version: string };
     expect(health.ok).toBe(true);
+    expect(health.version).toBe("v-123"); // scripts/check-live.mjs compares this after a deploy
     expect(health.jobs).toBeGreaterThan(0);
   });
 });

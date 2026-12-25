@@ -65,7 +65,7 @@ export async function handleApi(request: Request, env: Env, now = Date.now()): P
 
   if (path === "/api/health" && request.method === "GET") {
     const row = await env.DB.prepare("SELECT COUNT(*) AS jobs FROM jobs").first<{ jobs: number }>();
-    return json({ ok: true, jobs: row?.jobs ?? 0 });
+    return json({ ok: true, jobs: row?.jobs ?? 0, version: env.CF_VERSION_METADATA?.id ?? null });
   }
 
   if (path === "/api/config" && request.method === "GET") {

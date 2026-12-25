@@ -17,16 +17,21 @@
     "run_worker_first": ["/api/*"]
   },
 
-  // No database_id on purpose: on the first `wrangler deploy` (also from GitHub via Workers Builds),
-  // Wrangler creates the D1 database and links it to this Worker. The Worker then creates its own
-  // tables (src/worker/schema.ts). To use a database you made yourself, add its "database_id" here.
+  // The live site's database. With the id written here, a deploy can only ever use this database: with the
+  // wrong Cloudflare account it fails, instead of quietly making a second, empty site. The id is not a secret.
+  // To deploy your own copy, delete the "database_id" line: the first deploy then creates a database and
+  // links it, and the Worker creates its own tables (src/worker/schema.ts).
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "job-finder",
+      "database_id": "4b8a750a-6f14-4cf4-97b6-bc79315fc6f7",
       "migrations_dir": "migrations"
     }
   ],
+
+  // Lets /api/health say which version is running, so a deploy can check that it is live.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
 
   // One ingest unit every 5 minutes (about 288 small runs a day). Workers Free allows 5 cron triggers per account.
   "triggers": { "crons": ["*/5 * * * *"] },

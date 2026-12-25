@@ -4,6 +4,8 @@ export interface Env {
   ASSETS: Fetcher;
   /** Workers Rate Limiting binding; absent in some local setups, so code checks before use. */
   SEARCH_LIMITER?: RateLimit;
+  /** Which deployed version this is. Absent in tests that build their own Env. */
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
   ADZUNA_APP_ID?: string;
   ADZUNA_APP_KEY?: string;
   HIMALAYAS_API_KEY?: string;
