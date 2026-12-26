@@ -184,3 +184,24 @@ def test_score_task_saves_the_llm_score_next_to_the_keyword_score(db, stub, prof
     scores = {row["scorer"]: row["score"] for row in db.execute("SELECT scorer, score FROM job_matches")}
     assert scores == {"keyword-v1": 62, "llm:stub-model": 82}
     assert db.execute("SELECT status FROM tasks").fetchone()["status"] == "done"
+
+
+@pytest.mark.parametrize("fmt", ["auto", "json_schema"])
+def test_gemini_is_asked_to_think_little_and_gets_no_temperature(stub, monkeypatch, fmt):
+    monkeypatch.setattr("nana_agents.llm.client._LOOPBACK", set())
+    monkeypatch.setattr("nana_agents.llm.client._GEMINI_HOST", "127.0.0.1")
+    stub.replies = ['{"ok": true, "word": "nana"}'] * 2
+    client = LLMClient(_settings(stub.base_url, llm_response_format=fmt))
+    client.complete_json("system", "user", Answer)
+    client.complete_json("system", "user", Answer)  # the second call remembers what worked
+    client.check()
+    assert len(stub.requests) >= 4
+    assert all(request["reasoning_effort"] == "low" and "temperature" not in request for request in stub.requests)
+
+
+def test_other_cloud_providers_are_asked_as_before(stub, monkeypatch):
+    monkeypatch.setattr("nana_agents.llm.client._LOOPBACK", set())
+    stub.replies = ['{"ok": true, "word": "nana"}']
+    LLMClient(_settings(stub.base_url, llm_response_format="auto")).complete_json("system", "user", Answer)
+    assert stub.requests[0]["temperature"] == 0
+    assert not {"reasoning_effort", "reasoning_budget_tokens"} & stub.requests[0].keys()

@@ -41,13 +41,15 @@ export const PRESETS: Preset[] = [
 ];
 
 const CLAUDE_HOST = "api.anthropic.com";
-export function isClaude(baseUrl: string): boolean {
+const GEMINI_HOST = "generativelanguage.googleapis.com";
+function isAt(host: string, baseUrl: string): boolean {
   try {
-    return new URL(baseUrl).hostname === CLAUDE_HOST;
+    return new URL(baseUrl).hostname === host;
   } catch {
     return false;
   }
 }
+export const isClaude = (baseUrl: string): boolean => isAt(CLAUDE_HOST, baseUrl);
 
 export const defaultPreset = (mode: Exclude<LlmMode, "none">): Preset => PRESETS.find((preset) => preset.mode === mode)!;
 const presetAddress = (baseUrl: string): string => baseUrl.trim().replace(/\/+$/, "").replace("//localhost:", "//127.0.0.1:");
@@ -245,8 +247,8 @@ function addChunk(reply: Reply, chunk: ReplyChunk): void {
 
 const wordCount = (text: string): number => text.split(/\s+/).filter(Boolean).length;
 
-/** Reads a server-sent-events reply. Streaming keeps a slow local answer alive and lets the page show progress. */
-async function readStream(body: ReadableStream<Uint8Array>, reply: Reply, onChunk: () => void): Promise<void> {
+/** Reads a server-sent-events reply. Streaming keeps a slow answer alive and lets the page show progress. */
+async function readStream(body: ReadableStream<Uint8Array>, reply: Reply, local: boolean, onChunk: () => void): Promise<void> {
   const reader = body.pipeThrough(new TextDecoderStream() as unknown as ReadableWritablePair<string, Uint8Array>).getReader();
   let buffer = "";
   for (;;) {
@@ -258,7 +260,7 @@ async function readStream(body: ReadableStream<Uint8Array>, reply: Reply, onChun
       const data = /^data:\s*(.*)$/.exec(line.trim())?.[1];
       if (!data || data === "[DONE]") continue;
       const chunk = JSON.parse(data) as ReplyChunk;
-      if (chunk.error) throw explain(500, data, true);
+      if (chunk.error) throw explain(500, data, local);
       addChunk(reply, chunk);
     }
     onChunk();
@@ -286,9 +288,48 @@ export interface ClientOptions {
   onProgress?: (text: string) => void;
 }
 
-const CLOUD_TIMEOUT_MS = 90_000;
+/** How long a model may stay silent, and how long one answer may take in all. */
+interface Patience {
+  silentMs: number;
+  totalMs: number;
+}
+const CLOUD_PATIENCE: Patience = { silentMs: 90_000, totalMs: 5 * 60_000 };
 /** A small model on a laptop's processor can need minutes for one answer. */
-const LOCAL_TIMEOUT_MS = 15 * 60_000;
+const LOCAL_PATIENCE: Patience = { silentMs: 15 * 60_000, totalMs: 15 * 60_000 };
+const LIST_PATIENCE: Patience = { silentMs: 15_000, totalMs: 15_000 };
+/** Waits before asking a busy cloud provider (503) again. */
+const BUSY_WAITS_MS = [1_000, 3_000];
+
+const inWords = (ms: number): string => (ms >= 120_000 ? `${ms / 60_000} minutes` : `${ms / 1000} seconds`);
+
+/** Gives up on a request that has gone silent. Every sign of life starts the silence again. */
+class Watch {
+  private readonly controller = new AbortController();
+  private readonly total: ReturnType<typeof setTimeout>;
+  private silence: ReturnType<typeof setTimeout> | undefined;
+  readonly signal = this.controller.signal;
+  /** Why it gave up, or null while it has not. */
+  gaveUp: string | null = null;
+
+  constructor(private readonly patience: Patience) {
+    this.total = setTimeout(() => this.giveUp(`The model did not finish within ${inWords(patience.totalMs)}.`), patience.totalMs);
+    this.heard();
+  }
+  heard(): void {
+    clearTimeout(this.silence);
+    if (!this.gaveUp) this.silence = setTimeout(() => this.giveUp(`The model did not answer within ${inWords(this.patience.silentMs)}.`), this.patience.silentMs);
+  }
+  stop(): void {
+    clearTimeout(this.total);
+    clearTimeout(this.silence);
+  }
+  private giveUp(why: string): void {
+    this.gaveUp = why;
+    this.stop();
+    this.controller.abort();
+  }
+}
+
 /** What we assume a local server can hold when it does not say (llama.cpp's smallest automatic size). */
 const ASSUMED_LOCAL_CONTEXT = 4096;
 /** Thinking models can think for thousands of words. llama.cpp honours this cap; other servers ignore it. */
@@ -398,25 +439,28 @@ export abstract class LlmProvider {
 
 export class OpenAiCompatibleProvider extends LlmProvider {
   private models: { ids: string[]; context: number | null } | null = null;
+  private readonly gemini = isAt(GEMINI_HOST, this.baseUrl);
 
-  private async request(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  private async request(path: string, init: RequestInit, watch: Watch): Promise<Response> {
     const headers: Record<string, string> = {};
     if (init.body) headers["Content-Type"] = "application/json";
     if (this.settings.apiKey) headers.Authorization = `Bearer ${this.settings.apiKey.trim()}`;
     const url = `${this.baseUrl}${path}`;
-    const timeout = AbortSignal.timeout(timeoutMs);
-    const signal = this.options.signal ? AbortSignal.any([timeout, this.options.signal]) : timeout;
+    const signal = this.options.signal ? AbortSignal.any([watch.signal, this.options.signal]) : watch.signal;
+    watch.heard();
     try {
-      return await fetch(url, { ...init, ...(this.local ? loopbackOption(url) : {}), headers, signal });
+      const response = await fetch(url, { ...init, ...(this.local ? loopbackOption(url) : {}), headers, signal });
+      watch.heard();
+      return response;
     } catch (error) {
-      throw await this.connectionError(error as Error, timeoutMs);
+      throw await this.connectionError(error as Error, watch);
     }
   }
 
-  private async connectionError(error: Error, timeoutMs: number): Promise<LlmError> {
+  private async connectionError(error: Error, watch: Watch): Promise<LlmError> {
     if (error instanceof LlmError) return error;
     if (this.options.signal?.aborted) return new LlmError("Stopped.");
-    if (error.name === "TimeoutError") return new LlmError(`The model did not answer within ${timeoutMs >= 120_000 ? `${timeoutMs / 60_000} minutes` : `${timeoutMs / 1000} seconds`}.`);
+    if (watch.gaveUp) return new LlmError(watch.gaveUp);
     if (!this.local) return new LlmError("Could not reach the provider. Check the base URL and your internet connection. Some providers refuse calls from a browser.");
     if (await loopbackBlocked()) return new LlmError("Your browser is blocking this site from reaching this computer. Click the icon left of the site's address, allow local network (or loopback) access, and reload.");
     return new LlmError(
@@ -424,55 +468,89 @@ export class OpenAiCompatibleProvider extends LlmProvider {
     );
   }
 
+  /** What to try when a cloud model is silent or busy. Names a model only from the visitor's own Gemini list. */
+  private async anotherModel(): Promise<string> {
+    const ids = this.gemini ? await this.listModels().then((list) => list.ids, () => []) : [];
+    const other = [GEMINI_FALLBACK, ...flashModels(ids)].find((id) => ids.includes(id) && id !== this.model);
+    return other ? ` Your key and address are fine. In AI settings, set Model to ${other} and test again.` : " Try again in a few minutes, or choose another model in AI settings.";
+  }
+
   async listModels(): Promise<{ ids: string[]; context: number | null }> {
     if (this.models) return this.models;
-    const response = await this.request("/models", { method: "GET" }, 15_000);
-    const text = await response.text();
-    if (!response.ok) throw explain(response.status, text, this.local);
-    let data: { data?: { id?: unknown; meta?: { n_ctx?: unknown } | null }[] };
+    const watch = new Watch(LIST_PATIENCE);
     try {
-      data = JSON.parse(text) as typeof data;
-    } catch {
-      throw new LlmError(looksLikeHtml(text) ? HTML_REPLY : "That address did not answer like an AI model. Check the base URL.");
+      const response = await this.request("/models", { method: "GET" }, watch);
+      const text = await response.text();
+      if (!response.ok) throw explain(response.status, text, this.local);
+      let data: { data?: { id?: unknown; meta?: { n_ctx?: unknown } | null }[] };
+      try {
+        data = JSON.parse(text) as typeof data;
+      } catch {
+        throw new LlmError(looksLikeHtml(text) ? HTML_REPLY : "That address did not answer like an AI model. Check the base URL.");
+      }
+      const entries = Array.isArray(data?.data) ? data.data : [];
+      const ids = entries.flatMap((entry) => (typeof entry.id === "string" ? [cleanModelId(entry.id)] : [])).filter((id) => this.local || canChat(id));
+      const context = entries[0]?.meta?.n_ctx;
+      this.models = { ids, context: typeof context === "number" && context > 0 ? context : null };
+      return this.models;
+    } catch (error) {
+      throw await this.connectionError(error as Error, watch);
+    } finally {
+      watch.stop();
     }
-    const entries = Array.isArray(data?.data) ? data.data : [];
-    const ids = entries.flatMap((entry) => (typeof entry.id === "string" ? [cleanModelId(entry.id)] : [])).filter((id) => this.local || canChat(id));
-    const context = entries[0]?.meta?.n_ctx;
-    this.models = { ids, context: typeof context === "number" && context > 0 ? context : null };
-    return this.models;
   }
 
   async chat(messages: Message[], options: { json?: boolean; thinkingTokens?: number } = {}): Promise<string> {
-    const timeoutMs = this.local ? LOCAL_TIMEOUT_MS : CLOUD_TIMEOUT_MS;
-    const basic = { model: await this.resolveModel(), temperature: 0, messages, ...(this.local ? { stream: true } : {}) };
     const thinking = options.thinkingTokens ?? THINKING_TOKENS;
+    // What every server takes. Google calls temperature deprecated for Gemini 3 and later.
+    const basic = { model: await this.resolveModel(), messages, ...(this.gemini ? {} : { temperature: 0 }), ...(this.local ? { stream: true } : {}) };
     const extras = {
       ...(options.json ? { response_format: { type: "json_object" } } : {}),
       // llama.cpp has used both names for its thinking limit.
-      ...(this.local ? { reasoning_budget_tokens: thinking, thinking_budget_tokens: thinking } : {}),
+      ...(this.local ? { reasoning_budget_tokens: thinking, thinking_budget_tokens: thinking } : { stream: true }),
+      // Our questions are short. Gemini thinks at "medium" unless told, which is slower and costs more.
+      ...(this.gemini ? { reasoning_effort: "low" } : {}),
     };
-    const send = (body: object) => this.request("/chat/completions", { method: "POST", body: JSON.stringify(body) }, timeoutMs);
-
-    let response = await send({ ...basic, ...extras });
-    if (!response.ok) {
-      let text = await response.text();
-      const failure = readFailure(text);
-      // Some servers reject response_format; ask again without the extras and rely on the prompt.
-      const retry = response.status === 400 && Object.keys(extras).length > 0 && !isBadKey(400, failure) && !isTooLong(failure);
-      if (retry) {
-        response = await send(basic);
-        if (!response.ok) text = await response.text();
+    const watch = new Watch(this.local ? LOCAL_PATIENCE : CLOUD_PATIENCE);
+    try {
+      let response = await this.ask({ ...basic, ...extras }, watch);
+      if (!response.ok) {
+        let text = await response.text();
+        const failure = readFailure(text);
+        // Some servers reject an extra; ask again without them and rely on the prompt.
+        if (response.status === 400 && !isBadKey(400, failure) && !isTooLong(failure)) {
+          response = await this.ask(basic, watch);
+          if (!response.ok) text = await response.text();
+        }
+        if (response.status === 503 && !this.local) throw new LlmError(`The provider is too busy to answer right now.${await this.anotherModel()}`);
+        if (!response.ok) throw explain(response.status, text, this.local);
       }
-      if (!response.ok) throw explain(response.status, text, this.local);
+      return this.answer(await this.readReply(response, watch));
+    } catch (error) {
+      const failure = await this.connectionError(error as Error, watch);
+      throw watch.gaveUp && !this.local ? new LlmError(`${failure.message}${await this.anotherModel()}`) : failure;
+    } finally {
+      watch.stop();
     }
-    return this.answer(await this.readReply(response, timeoutMs));
   }
 
-  private async readReply(response: Response, timeoutMs: number): Promise<Reply> {
+  /** One question. A busy cloud provider is asked again after a short wait. */
+  private async ask(body: object, watch: Watch): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+      const response = await this.request("/chat/completions", { method: "POST", body: JSON.stringify(body) }, watch);
+      const wait = BUSY_WAITS_MS[attempt];
+      if (this.local || response.status !== 503 || wait === undefined) return response;
+      this.options.onProgress?.("the provider is busy, asking again");
+      await new Promise((resolve) => setTimeout(resolve, wait)); // a Stop in the meantime ends the next request at once
+    }
+  }
+
+  private async readReply(response: Response, watch: Watch): Promise<Reply> {
     const reply: Reply = { content: "", thinking: "", finish: null };
     try {
       if (response.body && response.headers.get("Content-Type")?.includes("text/event-stream")) {
-        await readStream(response.body, reply, () => {
+        await readStream(response.body, reply, this.local, () => {
+          watch.heard();
           const answer = stripThinking(reply.content);
           const working = reply.thinking || reply.content;
           if (working) this.options.onProgress?.(answer ? `writing the answer, ${wordCount(answer)} words so far` : `thinking, ${wordCount(working)} words so far`);
@@ -484,7 +562,7 @@ export class OpenAiCompatibleProvider extends LlmProvider {
       }
     } catch (error) {
       if (error instanceof SyntaxError) throw new LlmError("The model's reply could not be read. Check the base URL.");
-      throw await this.connectionError(error as Error, timeoutMs);
+      throw error;
     }
     return reply;
   }
@@ -502,8 +580,13 @@ function canChat(id: string): boolean {
   return !/embed|imagen?|veo|lyria|\btts\b|audio|\blive\b|whisper|dall-e|moderation|robotics|computer-use|\baqa\b/i.test(id);
 }
 
+/** The Flash model Google names as the alternative while 3.8 Flash is often overloaded (Dec 2026). */
+const GEMINI_FALLBACK = "gemini-3.6-flash";
+
+/** The stable Gemini Flash models, newest first. */
+const flashModels = (ids: readonly string[]): string[] => ids.filter((id) => /^gemini-[\d.]+-flash$/.test(id)).sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+
 /** The newest stable Gemini Flash if there is one, else the first model if any will do. */
 function pickModel(ids: readonly string[], anyWillDo: boolean): string | undefined {
-  const flash = ids.filter((id) => /^gemini-[\d.]+-flash$/.test(id)).sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
-  return flash[0] ?? (anyWillDo ? ids[0] : undefined);
+  return flashModels(ids)[0] ?? (anyWillDo ? ids[0] : undefined);
 }

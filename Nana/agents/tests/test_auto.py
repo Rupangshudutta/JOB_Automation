@@ -8,15 +8,18 @@ import hashlib
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
+import httpx
+import openai
 import pytest
 from psycopg.types.json import Jsonb
 
 from nana_agents.auto.resume import looks_like_a_name
-from nana_agents.auto.run import RunProfile
-from nana_agents.auto.steps import SitePosting, queue_job, with_job_skills
+from nana_agents.auto.run import RunProfile, run_client
+from nana_agents.auto.steps import SitePosting, ai_problem, queue_job, with_job_skills
 from nana_agents.harness.worker import Worker
 from nana_agents.harness.handlers import HANDLERS
 from nana_agents.outreach.hunter import HunterError
@@ -405,6 +408,17 @@ def test_a_problem_only_you_can_fix_ends_the_run_in_plain_words(db, settings, ai
     work()
     row, _ = read(db, run)
     assert row["status"] == "failed" and says in row["message"] and "made-up-key" not in row["message"]
+
+
+def test_a_silent_model_is_told_in_plain_words_and_gemini_is_not_given_ten_minutes(settings):
+    run = SimpleNamespace(id=uuid4())
+    waits = {}
+    for url in ("https://generativelanguage.googleapis.com/v1beta/openai", "https://api.openai.com/v1", "http://127.0.0.1:8080/v1"):
+        settings.run_llm_path.write_text(json.dumps({"runId": str(run.id), "provider": "openai", "baseUrl": url, "model": "m", "apiKey": "made-up-key"}))
+        waits[url] = run_client(None, settings, run)[0]._client.timeout  # type: ignore[arg-type]
+    assert list(waits.values()) == [120.0, 600.0, 600.0]
+    says = ai_problem(openai.APITimeoutError(request=httpx.Request("POST", "https://x.example")))
+    assert "did not answer in time" in says and "another or a faster model" in says
 
 
 def test_a_usage_limit_waits_and_tries_again(db, settings, ai, work):

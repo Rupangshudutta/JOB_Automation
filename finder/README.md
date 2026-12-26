@@ -132,6 +132,8 @@ A local model must run on the **same device as the browser**. On a phone, `127.0
 
 **Google Gemini.** Choose **Google Gemini**, paste the key from [Google AI Studio](https://aistudio.google.com/apikey), test, save. The preset holds Google's OpenAI-compatible address and a Flash model; if your key does not offer that model, the test picks the newest Flash it does offer. With a free key, [Google's terms](https://ai.google.dev/gemini-api/terms) allow it to use what is sent to improve its products and let people read it, and ask you not to send personal information. The page takes email addresses and phone numbers out of the resume text before any cloud call; names and employers stay in.
 
+Gemini is asked for low thinking, because the questions are short, and gets no `temperature`, which Google calls deprecated for Gemini 3 and later. Google's forum has many reports of `gemini-3.8-flash` staying silent or answering 503 while it is overloaded. When that happens the page names another model from your own list, `gemini-3.6-flash` first; set it as **Model** and test again.
+
 **Claude.** Choose **Claude (Anthropic key)** and paste a key from the [Claude Console](https://platform.claude.com/settings/keys); a Claude.ai plan does not include one. `src/web/claude.ts` calls Claude through Anthropic's own SDK, because its OpenAI-compatible address is meant only for trying models out. The SDK loads only when a Claude key is used. `claude-opus-5-6` is the preset; `claude-haiku-5-5` costs far less. Set a spending limit in the Console.
 
 **llamafile or llama.cpp.** Start the server, wait until it says it is listening, then choose **llamafile or llama.cpp server**:
@@ -147,7 +149,7 @@ A local model must run on the **same device as the browser**. On a phone, `127.0
 | `--cors-origins` | Only your site can use the model. Without it any website you open can. If your version refuses the option, leave it out and close the server when you finish |
 | `--api-key <secret>` | Optional. Put the same value in the API key field |
 
-The client streams local answers, caps llama.cpp thinking at 1,024 tokens, drops `<think>` text, trims the resume to fit the context, and sends 10 jobs in batches of 5 for re-ranking.
+The client streams answers, so a slow one shows its progress. It gives up when a cloud model says nothing for 90 seconds, or needs more than 5 minutes in all, and asks a busy provider (503) three times. For local models it waits up to 15 minutes, caps llama.cpp thinking at 1,024 tokens, drops `<think>` text, trims the resume to fit the context, and sends 10 jobs in batches of 5 for re-ranking.
 
 **Ollama.** Allow only your site's origin. Ollama has no login, so `*` would let every website use your model.
 

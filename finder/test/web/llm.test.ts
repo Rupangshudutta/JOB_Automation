@@ -9,7 +9,7 @@ import type { JobMatch } from "../../src/core/types";
 interface Sent {
   url: string;
   key: string | null;
-  body: { model: string; stream?: boolean; response_format?: unknown } | null;
+  body: { model: string; stream?: boolean; temperature?: number; reasoning_effort?: string; response_format?: unknown } | null;
 }
 let sent: Sent[] = [];
 /** Answers every request with whatever `reply` returns. */
@@ -71,7 +71,8 @@ describe("Google Gemini with only a key", () => {
     expect(steps.map((step) => step.ok)).toEqual([true, true, true]);
     expect(result).toEqual({ model: "gemini-3.8-flash", models: ["gemini-3.8-flash"] });
     expect(sent[0]).toMatchObject({ url: "https://generativelanguage.googleapis.com/v1beta/openai/models", key: "Bearer test-key" });
-    expect(sent[1]!.body!.stream).toBeUndefined();
+    expect(sent[1]!.body).toMatchObject({ stream: true, reasoning_effort: "low" });
+    expect(sent[1]!.body).not.toHaveProperty("temperature"); // deprecated for Gemini 3 and later
   });
 
   it("moves to the newest Flash model on offer when the preset's model is gone", async () => {
@@ -106,6 +107,117 @@ describe("Google Gemini with only a key", () => {
   it("explains a usage limit", async () => {
     serve(() => json([{ error: { code: 429, message: "Quota exceeded" } }], 429));
     await expect(gemini().chat([{ role: "user", content: "hi" }])).rejects.toThrow("usage limit");
+  });
+});
+
+describe("a cloud model that is slow, silent or busy", () => {
+  const hi = [{ role: "user" as const, content: "hi" }];
+  const flash = (...ids: string[]) => json({ data: ids.map((id) => ({ id: `models/${id}` })) });
+  const chats = () => sent.filter((request) => request.body);
+  /** Lists `models`, then answers a chat with `reply`, which gets the request's abort signal. */
+  function serveSlowly(models: Response, reply: (signal: AbortSignal) => Promise<Response>): void {
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      sent.push({ url, key: null, body: init.body ? JSON.parse(String(init.body)) : null });
+      return init.body ? reply(init.signal!) : Promise.resolve(models.clone());
+    });
+  }
+  const neverAnswers = (signal: AbortSignal) => new Promise<Response>((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  /** A stream that says one word every `gapMs`, and stops saying anything after the last one when `ends` is false. */
+  const speaks = (words: string[], gapMs: number, ends = true) => async (signal: AbortSignal) =>
+    new Response(new ReadableStream({
+      async start(controller) {
+        signal.addEventListener("abort", () => controller.error(signal.reason));
+        for (const [index, word] of words.entries()) {
+          await new Promise((resolve) => setTimeout(resolve, gapMs));
+          const last = ends && index === words.length - 1;
+          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: word }, ...(last ? { finish_reason: "stop" } : {}) }] })}\n\n`));
+        }
+        if (ends) controller.close();
+      },
+    }), { headers: { "Content-Type": "text/event-stream" } });
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("gives up on a silent Gemini after 90 seconds and names another model from your list", async () => {
+    serveSlowly(flash("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"), neverAnswers);
+    const steps = check(gemini());
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(await steps).toEqual([
+      { name: "API key", ok: true, detail: "Using gemini-3.8-flash." },
+      { name: "Plain chat", ok: false, detail: "The model did not answer within 90 seconds. Your key and address are fine. In AI settings, set Model to gemini-3.6-flash and test again." },
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ["gemini-3.6-flash", ["gemini-3.8-flash", "gemini-3.6-flash"], "set Model to gemini-3.8-flash"],
+    ["gemini-3.8-flash", ["gemini-3.8-flash"], "choose another model"],
+  ])("never suggests a model that is silent or not on offer (using %s)", async (model, offered, hint) => {
+    serveSlowly(flash(...offered), neverAnswers);
+    const failed = expect(gemini({ model }).chat(hi)).rejects.toThrow(hint);
+    await vi.advanceTimersByTimeAsync(90_000);
+    await failed;
+  });
+
+  it("does not guess a model for other providers", async () => {
+    serveSlowly(json({}), neverAnswers);
+    const failed = expect(new OpenAiCompatibleProvider(settings({ ...PRESETS.find((preset) => preset.id === "openai")!, apiKey: "test-key" })).chat(hi)).rejects.toThrow("within 90 seconds. Try again in a few minutes, or choose another model");
+    await vi.advanceTimersByTimeAsync(90_000);
+    await failed;
+    expect(chats()[0]!.body).toMatchObject({ temperature: 0, stream: true });
+    expect(chats()[0]!.body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("lets an answer that keeps coming take longer than 90 seconds", async () => {
+    serveSlowly(flash("gemini-3.8-flash"), speaks(["still ", "writing ", "it"], 60_000));
+    const reply = gemini().chat(hi);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(await reply).toBe("still writing it");
+  });
+
+  it("notices an answer that starts and then goes silent, or never ends", async () => {
+    serveSlowly(flash("gemini-3.8-flash"), speaks(["half"], 1_000, false));
+    const silent = expect(gemini().chat(hi)).rejects.toThrow("did not answer within 90 seconds");
+    await vi.advanceTimersByTimeAsync(91_000);
+    await silent;
+    serveSlowly(flash("gemini-3.8-flash"), speaks(Array.from({ length: 20 }, () => "more "), 60_000));
+    const endless = expect(gemini().chat(hi)).rejects.toThrow("did not finish within 5 minutes");
+    await vi.advanceTimersByTimeAsync(300_000);
+    await endless;
+  });
+
+  it("asks a busy provider three times, then says so", async () => {
+    let busy = 2;
+    const overloaded = () => json([{ error: { code: 503, message: "The model is overloaded.", status: "UNAVAILABLE" } }], 503);
+    serveSlowly(flash("gemini-3.8-flash", "gemini-3.6-flash"), async () => (busy-- > 0 ? overloaded() : says("ready")));
+    const reply = gemini().chat(hi);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(await reply).toBe("ready");
+    busy = 9;
+    sent = [];
+    const failed = expect(gemini().chat(hi)).rejects.toThrow("too busy to answer right now. Your key and address are fine. In AI settings, set Model to gemini-3.6-flash");
+    await vi.advanceTimersByTimeAsync(4_000);
+    await failed;
+    expect(chats()).toHaveLength(3);
+  });
+
+  it("asks once more in the plainest way when a provider refuses an option", async () => {
+    serve(({ body }) => (body!.stream ? json({ error: { message: "Unknown option" } }, 400) : says("ready")));
+    expect(await gemini().chat(hi, { json: true })).toBe("ready");
+    expect(chats().at(-1)!.body).toEqual({ model: "gemini-3.8-flash", messages: hi });
+  });
+
+  it("stops at once, also while it waits for a busy provider", async () => {
+    for (const reply of [neverAnswers, async (signal: AbortSignal) => { signal.throwIfAborted(); return json({}, 503); }]) {
+      serveSlowly(flash("gemini-3.8-flash"), reply);
+      const stop = new AbortController();
+      const failed = expect(new OpenAiCompatibleProvider(settings({ ...defaultPreset("cloud"), apiKey: "test-key" }), { signal: stop.signal }).chat(hi)).rejects.toThrow("Stopped.");
+      await vi.advanceTimersByTimeAsync(500);
+      stop.abort();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await failed;
+    }
   });
 });
 

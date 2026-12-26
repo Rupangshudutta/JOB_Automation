@@ -387,7 +387,7 @@ def ai_problem(exc: Exception) -> str:
     if isinstance(exc, (openai.RateLimitError, anthropic.RateLimitError)):
         return "The AI provider says you have reached a usage limit. Try again later, or use another provider."
     if isinstance(exc, (openai.APITimeoutError, anthropic.APITimeoutError)):
-        return "The AI model took more than 10 minutes over one answer. Try a smaller or faster model."
+        return "The AI model did not answer in time. Choose another or a faster model in AI settings, then press Go with AI again."
     if isinstance(exc, (openai.APIConnectionError, anthropic.APIConnectionError)):
         return "Nana could not reach the AI model. If it runs on this computer, check that its window is still open."
     if isinstance(exc, (openai.NotFoundError, anthropic.NotFoundError)):

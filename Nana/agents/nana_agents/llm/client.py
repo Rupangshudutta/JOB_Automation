@@ -34,6 +34,9 @@ CHARS_PER_TOKEN = 3.5
 ANSWER_TOKENS = 1500
 # Thinking models can think for thousands of words. llama.cpp honours this cap (it has used both names).
 LOCAL_THINKING = {"reasoning_budget_tokens": 1024, "thinking_budget_tokens": 1024}
+# Our questions are short. Gemini thinks at "medium" unless told, which is slower and costs more.
+GEMINI_THINKING = {"reasoning_effort": "low"}
+_GEMINI_HOST = "generativelanguage.googleapis.com"
 
 
 class _Ping(BaseModel):
@@ -63,6 +66,10 @@ class Meter(Protocol):
     def after(self, tokens: int, *, estimated: bool) -> None: ...
 
 
+def is_gemini(base_url: str) -> bool:
+    return urlsplit(base_url).hostname == _GEMINI_HOST
+
+
 def estimate_tokens(text: str) -> int:
     return int(len(text) / CHARS_PER_TOKEN) + 1
 
@@ -85,7 +92,13 @@ class LLMClient:
         self._response_format = settings.llm_response_format
         self._meter = meter
         self._context_tokens = context_tokens
-        self._local = urlsplit(settings.llm_base_url).hostname in _LOOPBACK
+        gemini = is_gemini(settings.llm_base_url)
+        local = urlsplit(settings.llm_base_url).hostname in _LOOPBACK
+        self._thinking = LOCAL_THINKING if local else GEMINI_THINKING if gemini else None
+        # "auto" finds out whether the server takes the thinking option; Google documents that Gemini does.
+        self._limit_thinking = gemini and settings.llm_response_format != "auto"
+        # Google calls temperature deprecated for Gemini 3 and later.
+        self._sampling: dict[str, Any] = {} if gemini else {"temperature": 0}
         self._connect(settings)
 
     def _connect(self, settings: Settings) -> None:
@@ -132,7 +145,7 @@ class LLMClient:
         modes = ("json_schema", "json_object", "none") if mode == "auto" else (mode,)
         for step, current in enumerate(modes):
             try:
-                reply = self._send(system, messages, schema, current, extras=mode == "auto" and self._local and step < 2)
+                reply = self._send(system, messages, schema, current, limit_thinking=mode == "auto" and step < 2)
             except openai.BadRequestError as exc:
                 if _TOO_LONG.search(str(exc)):
                     raise PromptTooLong(f"the model says the text is too long: {str(exc)[:200]}") from exc
@@ -142,14 +155,13 @@ class LLMClient:
                 continue
             if mode == "auto":
                 self._response_format = current  # remember what worked, so the next call asks once
-                self._extras = self._local and step < 2
+                self._limit_thinking = step < 2
             return reply
         raise AssertionError("unreachable: the last mode either returns or raises")
 
-    _extras = False
     _answer_limit: int | None = None
 
-    def _send(self, system: str, messages: list[dict[str, str]], schema: type[BaseModel], mode: str, *, extras: bool) -> Reply:
+    def _send(self, system: str, messages: list[dict[str, str]], schema: type[BaseModel], mode: str, *, limit_thinking: bool) -> Reply:
         schema_json = schema.model_json_schema()
         options: dict[str, Any] = {}
         if mode == "json_schema":
@@ -158,10 +170,10 @@ class LLMClient:
             options["response_format"] = {"type": "json_object"}
         if mode != "json_schema":
             system = f"{system}\n\nReply with only a JSON object matching this JSON Schema:\n{json.dumps(schema_json)}"
-        if extras or self._extras:
-            options["extra_body"] = LOCAL_THINKING
+        if self._thinking and (limit_thinking or self._limit_thinking):
+            options["extra_body"] = self._thinking
         response = self._client.chat.completions.create(
-            model=self._model, temperature=0, messages=[{"role": "system", "content": system}, *messages], **options,
+            model=self._model, messages=[{"role": "system", "content": system}, *messages], **self._sampling, **options,
         )
         usage = response.usage
         return Reply(text=(response.choices[0].message.content or "").strip(), tokens=usage.total_tokens if usage else None)
@@ -181,7 +193,8 @@ class LLMClient:
         try:
             started = time.monotonic()
             reply = self._client.chat.completions.create(
-                model=self._model, temperature=0, messages=[{"role": "user", "content": "Reply with the single word: ready"}]
+                model=self._model, messages=[{"role": "user", "content": "Reply with the single word: ready"}],
+                **self._sampling, **({"extra_body": self._thinking} if self._limit_thinking else {}),
             )
             text = (reply.choices[0].message.content or "").strip()
             steps.append(CheckStep("plain chat", bool(text), f"{time.monotonic() - started:.1f}s, replied {text[:40]!r}"))

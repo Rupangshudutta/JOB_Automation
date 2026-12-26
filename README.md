@@ -9,7 +9,7 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 | [`finder/`](finder/README.md) | **Job Finder**, the public website | Anyone | Cloudflare Workers + D1 |
 | [`Nana/`](Nana/README.md) | **Nana**: finds, scores and tracks jobs, tailors the resume truthfully, fills application forms (never submits), drafts HR emails | One person, on their laptop | Python + NestJS + Angular + PostgreSQL |
 
-**Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 224 tests and a deploy dry run pass in CI. The AI options and **Go with AI** are tested in Chromium against stand-in AI servers and stand-in job forms, not yet against a real key, llamafile or LM Studio, or a real employer's form. A real Adzuna key is untested too.
+**Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 233 tests and a deploy dry run pass in CI. The AI options and **Go with AI** are tested in Chromium against stand-in AI servers and stand-in job forms, not yet against a real key, llamafile or LM Studio, or a real employer's form. A real Adzuna key is untested too.
 
 ## Contents
 
@@ -234,7 +234,7 @@ Nana/                   the personal assistant (see Nana/README.md)
 
 ```bash
 cd finder
-npm test             # 224 tests: core rules, sources, Worker on a real local D1, schema, page, AI client, guide
+npm test             # 233 tests: core rules, sources, Worker on a real local D1, schema, page, AI client, guide
 npm run typecheck
 ```
 
