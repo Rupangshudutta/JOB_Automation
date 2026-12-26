@@ -6,6 +6,7 @@ import { withAnswers } from '../../../src/agents/questions';
 import type { ApplicationDetail, ApplicationState } from '../../../src/core/applications';
 import type { StoredField } from '../../../src/core/profile-data';
 import type { Answer, FillResult } from '../../../src/extension/messages';
+import { toBase64 } from '../../../src/web/base64';
 import { pdfName, resumePdf } from '../../../src/web/resume-pdf';
 import { AiSource } from './ai-source';
 import { Board } from './board';
@@ -263,9 +264,3 @@ const answered = (label: string, value: string): StoredField => ({
 
 /** What the person answered for this job earlier. */
 const confirmedIn = (job: ApplicationDetail): Map<string, string> => new Map((job.form?.fields ?? []).flatMap((field) => (field.confirmed && field.value !== null ? [[field.label, field.value] as const] : [])));
-
-function toBase64(bytes: Uint8Array): string {
-  let text = '';
-  for (let start = 0; start < bytes.length; start += 8192) text += String.fromCharCode(...bytes.subarray(start, start + 8192));
-  return btoa(text);
-}

@@ -4,14 +4,18 @@ import type { Ai } from '../../../src/agents/ai';
 import { openQuestions, withAnswers, type SkillQuestion } from '../../../src/agents/questions';
 import { readJob } from '../../../src/agents/read-job';
 import { tailorResume } from '../../../src/agents/tailor';
-import type { ApplicationDetail, ApplicationSummary } from '../../../src/core/applications';
+import type { ApplicationDetail, ApplicationState, ApplicationSummary } from '../../../src/core/applications';
 import { loadSaved } from '../../../src/web/saved';
 import { AiSource } from './ai-source';
 import { Board } from './board';
 import { describeError } from './describe-error';
+import { Emails } from './emails';
 import { JobsApi } from './jobs-api';
 import { ProfileStore } from './profile-store';
 import { Spending } from './spending';
+
+/** The resume is approved. The form and the email are next, and neither waits for the other. */
+const READY: ReadonlySet<ApplicationState> = new Set(['ready_to_apply', 'filling', 'needs_answers', 'ready_to_submit']);
 
 /**
  * Nana's own work on approved jobs, one job at a time, in this tab.
@@ -24,6 +28,7 @@ export class Assistant {
   private readonly api = inject(JobsApi);
   private readonly ai = inject(AiSource);
   private readonly board = inject(Board);
+  private readonly emails = inject(Emails);
   private readonly store = inject(ProfileStore);
   private readonly spending = inject(Spending);
 
@@ -43,7 +48,7 @@ export class Assistant {
     this.running = true;
     this.error.set(null);
     const work = async (): Promise<void> => {
-      for (let job = this.next(); job; job = this.next()) await (job.read ? this.tailor(job) : this.read(job));
+      for (let job = this.next(); job; job = this.next()) await (READY.has(job.state) ? this.email(job) : job.read ? this.tailor(job) : this.read(job));
     };
     try {
       // With Nana open in two tabs, only one of them works, so that no AI tokens are paid for twice.
@@ -98,7 +103,20 @@ export class Assistant {
   /** "tailoring" is here too: that job was in work when the page was closed. */
   private next(): ApplicationSummary | undefined {
     if (this.halted()) return undefined;
-    return this.board.all().find((job) => (job.state === 'approved' || job.state === 'tailoring') && !this.failed.has(job.id));
+    const open = this.board.all().filter((job) => !this.failed.has(job.id));
+    return open.find((job) => job.state === 'approved' || job.state === 'tailoring') ?? open.find((job) => READY.has(job.state) && !job.emailChecked);
+  }
+
+  /** Once the resume is approved: someone to write to, and an email that waits for the person. */
+  private email(job: ApplicationSummary): Promise<void> {
+    return this.attempt(job, async () => {
+      const step = `Looking for someone to write to at ${job.company}.`;
+      this.doing.set(step);
+      const detail = await this.api.get(job.id);
+      if (detail.email) return this.board.change(job.id, { emailChecked: true }); // done in another tab
+      if (this.paused()) return;
+      await this.emails.prepare(detail, this.askAi(step));
+    });
   }
 
   private read(job: ApplicationSummary): Promise<void> {

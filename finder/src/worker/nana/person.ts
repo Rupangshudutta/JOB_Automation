@@ -6,7 +6,7 @@
  */
 import { canMove, SOURCES_NOT_IN_NANA, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../../core/applications";
 import { openingKey } from "../../core/dedupe";
-import type { AboutMe, SaveProfile, StoredForm, StoredKeywords, StoredResume } from "../../core/profile-data";
+import type { AboutMe, SaveProfile, StoredEmail, StoredForm, StoredKeywords, StoredResume, WrittenEmail } from "../../core/profile-data";
 import { sha256Hex } from "../../core/text";
 import type { SavedAnswer } from "../../agents/form";
 import type { SkillAnswer } from "../../agents/questions";
@@ -47,16 +47,20 @@ interface ApplicationRow {
   added_at: number;
   updated_at: number;
   read: number;
+  email_checked: number;
 }
 /** What Nana works out for one application. */
 export interface ApplicationData {
   keywords: StoredKeywords;
   resume: StoredResume;
   form: StoredForm;
+  email: StoredEmail;
 }
 const SUMMARY_COLUMNS =
   "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, added_at, updated_at, " +
-  `EXISTS (SELECT 1 FROM application_data d WHERE d.user_id = applications.user_id AND d.application_id = applications.id AND d.kind = 'keywords') AS read`;
+  ([["keywords", "read"], ["email", "email_checked"]] as const)
+    .map(([kind, name]) => `EXISTS (SELECT 1 FROM application_data d WHERE d.user_id = applications.user_id AND d.application_id = applications.id AND d.kind = '${kind}') AS ${name}`)
+    .join(", ");
 const toSummary = (row: ApplicationRow): ApplicationSummary => ({
   id: row.id,
   state: row.state,
@@ -76,6 +80,7 @@ const toSummary = (row: ApplicationRow): ApplicationSummary => ({
   addedAt: row.added_at,
   updatedAt: row.updated_at,
   read: row.read === 1,
+  emailChecked: row.email_checked === 1,
 });
 
 const randomHex = (bytes: number): string => [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -168,6 +173,7 @@ export class Person {
       asks: dataOf("keywords"),
       resume: dataOf("resume"),
       form: dataOf("form"),
+      email: dataOf("email"),
       history: [{ at: row.added_at, from: null, to: "review" }, ...moves.map((move) => ({ at: move.at, from: move.from_state, to: move.to_state }))],
     };
   }
@@ -225,16 +231,24 @@ export class Person {
   // ── what Nana knows about the person ───────────────────────────────────────
 
   async about(): Promise<AboutMe> {
-    const [profiles, answers, formAnswers] = await this.db.batch<Record<string, unknown>>([
+    const [profiles, answers, formAnswers, emails] = await this.db.batch<Record<string, unknown>>([
       this.db.prepare("SELECT facts, source, updated_at FROM profiles WHERE user_id = ?").bind(this.id),
       this.db.prepare("SELECT key, skill, has, detail FROM skill_answers WHERE user_id = ? ORDER BY skill COLLATE NOCASE").bind(this.id),
       this.db.prepare("SELECT key, company, question, answer, updated_at AS updatedAt FROM form_answers WHERE user_id = ? ORDER BY question COLLATE NOCASE").bind(this.id),
+      this.db
+        .prepare(
+          `SELECT a.id AS application, a.title, json_extract(d.data, '$.to') AS "to", COALESCE(json_extract(d.data, '$.handedOver.at'), json_extract(d.data, '$.writtenAt')) AS at
+           FROM application_data d JOIN applications a ON a.user_id = d.user_id AND a.id = d.application_id
+           WHERE d.user_id = ? AND d.kind = 'email' AND json_extract(d.data, '$.body') <> '' AND json_extract(d.data, '$.to') <> '' ORDER BY at DESC`,
+        )
+        .bind(this.id),
     ]);
     const profile = profiles!.results[0] as { facts: string; source: string; updated_at: number } | undefined;
     return {
       profile: profile ? { facts: { ...JSON.parse(profile.facts), confirmed: [] }, source: profile.source, updatedAt: profile.updated_at } : null,
       answers: (answers!.results as unknown as (Omit<SkillAnswer, "has"> & { has: number })[]).map((answer) => ({ ...answer, has: answer.has === 1 })),
       formAnswers: formAnswers!.results as unknown as SavedAnswer[],
+      emails: emails!.results as unknown as WrittenEmail[],
     };
   }
 

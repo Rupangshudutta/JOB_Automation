@@ -18,8 +18,8 @@ const FACTS: FactStore = {
 const RESUME = { content: buildContent(untouchedDraft(FACTS), FACTS), score: 97, before: 90, missing: [], rounds: 1, tailored: true, note: null, factsFrom: 1 };
 const JOB: ApplicationDetail = {
   id: ID, state: 'ready_to_apply', title: 'Developer', company: 'Globex', location: null, workMode: 'remote', source: 'lever', credit: { label: 'Lever', url: 'https://lever.test' },
-  url: 'https://jobs.lever.co/globex/1', applyUrl: 'https://jobs.lever.co/globex/1', score: 80, matched: [], missing: [], experienceMin: null, postedAt: null, addedAt: 1, updatedAt: 1, read: true,
-  description: 'We use Apex.', asks: { keywords: [], note: null }, resume: RESUME, form: null, history: [],
+  url: 'https://jobs.lever.co/globex/1', applyUrl: 'https://jobs.lever.co/globex/1', score: 80, matched: [], missing: [], experienceMin: null, postedAt: null, addedAt: 1, updatedAt: 1, read: true, emailChecked: true,
+  description: 'We use Apex.', asks: { keywords: [], note: null }, resume: RESUME, form: null, email: null, history: [],
 };
 const field = (index: number, label: string, more: Partial<FormField> = {}): FormField => ({ index, label, kind: 'text', required: true, options: [], ...more });
 const EMAIL = field(0, 'Email');
@@ -75,7 +75,7 @@ describe('Applying', { timeout: 60_000 }, () => {
     page = document.body.appendChild(fixture.nativeElement as HTMLElement);
     TestBed.tick();
     http.expectOne('/api/nana/applications').flush({ applications: [{ ...JOB, ...job }] });
-    http.expectOne('/api/nana/about').flush({ profile: { facts: FACTS, source: 'a'.repeat(64), updatedAt: 1 }, answers: [], formAnswers });
+    http.expectOne('/api/nana/about').flush({ profile: { facts: FACTS, source: 'a'.repeat(64), updatedAt: 1 }, answers: [], formAnswers, emails: [] });
     await settle(() => page.querySelectorAll('.tabs button').length > 0 && text().includes('In progress 1'));
     await press('In progress');
     await fixture.whenStable();

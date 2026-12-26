@@ -188,6 +188,18 @@ It holds no answers. Nana's page decides each one (`src/agents/form.ts`), asks t
 
 To load it: open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, press **Load unpacked** and choose the folder.
 
+## Emails to the hiring team
+
+Once the resume for a job is approved, Nana looks for someone to write to and writes an email that waits for the person.
+
+1. **Address** (`src/agents/contact.ts`): only one that the posting gives for applications. Otherwise Hunter.io, with the person's own key (`src/worker/nana/hunter.ts`), and only addresses it saw published. Nana never guesses one, says why it chose an address, and warns when it is not at the company's own domain.
+2. **Text** (`src/agents/email.ts`): the AI writes only the middle, from the resume lines that fit the posting best. Each draft is checked: nothing the resume doesn't show, no sentence that fits every company, and at least two things the job asks for. A bad draft goes back with the reason, 3 drafts and 5,000 tokens at most. Greeting, subject, link and signature come from code.
+3. **Sending** is the person's step. **Make a Gmail draft** talks to Gmail straight from the browser (`nana/src/app/gmail.ts`). **Download as an email file** makes an `.eml` with the resume attached, for any mail app.
+
+Nana doesn't write to one address twice in 30 days unless the person asks.
+
+**To switch Gmail on**, in the same Google Cloud project as the sign-in client: enable the **Gmail API**, and add the scope `https://www.googleapis.com/auth/gmail.compose` under **Google Auth Platform > Data Access**. Google calls this scope restricted. Until it has verified the app, people see a warning first, and at most 100 people can allow it. The email file works for everyone.
+
 ## How ingest works
 
 `config/sources.json` becomes 112 **units**, 77 without an Adzuna key (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.
@@ -265,7 +277,14 @@ The schemas are written once with Zod in `src/core/types.ts`; the API validates 
 | `source_state` | Per unit: status, last run, next run, last error, last count |
 | `usage_daily` | D1 rows written per UTC day, so ingest stops before the free limit |
 
-Nothing about visitors is stored on the server.
+Find jobs stores nothing about visitors on the server. Nana keeps each signed-in person's data in its own tables:
+
+| Table | Holds |
+|---|---|
+| `users`, `sessions` | Name, email address, Google's id, and a hash of the sign-in cookie |
+| `applications`, `application_events` | A copy of each posting in a person's lists, its score and state, and every step it went through |
+| `application_data` | What the job asks for, the tailored resume, the filled form and the email, one row for each |
+| `profiles`, `skill_answers`, `form_answers` | The resume as sorted text, and the person's answers |
 
 ### In the visitor's browser
 
@@ -273,6 +292,7 @@ Nothing about visitors is stored on the server.
 |---|---|---|
 | `localStorage` `jobfinder.saved` | Resume text, profile fields as typed, search choices | **Clear saved data** |
 | `localStorage` `jobfinder.llm` | AI provider, address, model; the API key only if Remember is ticked | **Clear saved data**, or saving other settings |
+| `localStorage` `jobfinder.hunter` | The person's own Hunter.io key | **Clear saved data**, or **Forget my Hunter.io key** in Nana |
 | `sessionStorage` `jobfinder.llm.key` | The API key when Remember is not ticked | The tab closes |
 | `localStorage` `jobfinder.run` | The limit of AI tokens for one Go with AI run, and how many it has used | **Clear saved data** |
 

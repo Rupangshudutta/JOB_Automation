@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import type { FactStore } from '../../../src/agents/facts';
 import type { SavedAnswer } from '../../../src/agents/form';
 import type { SkillAnswer } from '../../../src/agents/questions';
-import type { AboutMe, StoredProfile } from '../../../src/core/profile-data';
+import type { AboutMe, StoredProfile, WrittenEmail } from '../../../src/core/profile-data';
 
 /** What Nana knows about the person: the resume it has read, and their answers about skills. */
 @Injectable({ providedIn: 'root' })
@@ -16,6 +16,8 @@ export class ProfileStore {
   readonly answers = signal<SkillAnswer[]>([]);
   /** Answers for application forms. */
   readonly formAnswers = signal<SavedAnswer[]>([]);
+  /** The emails that were written, so that no address gets two. */
+  readonly emails = signal<WrittenEmail[]>([]);
 
   /** Another person may sign in on this page after this one. */
   clear(): void {
@@ -23,6 +25,7 @@ export class ProfileStore {
     this.profile.set(null);
     this.answers.set([]);
     this.formAnswers.set([]);
+    this.emails.set([]);
   }
 
   async load(): Promise<void> {
@@ -30,6 +33,7 @@ export class ProfileStore {
     this.profile.set(about.profile);
     this.answers.set(about.answers);
     this.formAnswers.set(about.formAnswers);
+    this.emails.set(about.emails);
     this.loaded.set(true);
   }
 
@@ -47,6 +51,11 @@ export class ProfileStore {
   async forget(key: string): Promise<void> {
     await firstValueFrom(this.http.post('/api/nana/answers/forget', { key }));
     this.answers.update((all) => all.filter((answer) => answer.key !== key));
+  }
+
+  /** One email for each job. Without an address or a text, there is none. */
+  noteEmail(email: WrittenEmail): void {
+    this.emails.update((all) => [...all.filter((item) => item.application !== email.application), ...(email.to ? [email] : [])]);
   }
 
   async saveFormAnswers(answers: Omit<SavedAnswer, 'updatedAt'>[]): Promise<void> {

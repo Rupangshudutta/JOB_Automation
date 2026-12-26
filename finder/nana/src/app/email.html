@@ -1,0 +1,79 @@
+<h3>Email to the hiring team</h3>
+@if (error(); as message) {
+  <p class="banner error" role="alert">{{ message }}</p>
+}
+@if (doing(); as sentence) {
+  <p role="status">{{ sentence }}</p>
+}
+@if (stored(); as email) {
+  @if (email.note; as note) {
+    <p>{{ note }}</p>
+  }
+  <form #form (submit)="$event.preventDefault(); email.body ? toFile() : write()">
+    <label class="wide">
+      {{ email.to ? 'To' : 'Do you know an address? Nana never guesses one.' }}
+      <input #address type="email" required maxlength="254" autocomplete="off" [value]="to()" (input)="to.set(address.value)" />
+    </label>
+    @if (email.to && email.to === to().trim()) {
+      <p class="muted">
+        @switch (email.foundIn) {
+          @case ('posting') {
+            From the posting: “{{ email.evidence }}”
+          }
+          @case ('hunter') {
+            {{ email.name ? email.name + '. ' : '' }}Found by {{ email.evidence }}.
+          }
+          @default {
+            {{ email.evidence }}
+          }
+        }
+      </p>
+      @if (!email.ownDomain) {
+        <p class="banner error">This address is not at {{ job().company }}'s own domain. Some small firms do this, and so do fake postings. Check it before you send your resume there.</p>
+      }
+    }
+    @if (email.body) {
+      <label class="wide">Subject <input #title required maxlength="300" [value]="subject()" (input)="subject.set(title.value)" /></label>
+      <label class="wide">Email <textarea #text required rows="16" maxlength="10000" [value]="body()" (input)="body.set(text.value)"></textarea></label>
+      <p class="muted">The resume above goes along as a PDF. Nana never sends an email: you do.</p>
+      <div class="row">
+        @if (gmail.available()) {
+          <button type="button" class="yes" [disabled]="doing() !== null" (click)="form.reportValidity() && toGmail()">Make a Gmail draft</button>
+        }
+        <button type="submit" [class]="gmail.available() ? 'ghost' : 'yes'" [disabled]="doing() !== null">Download as an email file</button>
+        <button type="button" class="ghost" [disabled]="doing() !== null" (click)="form.reportValidity() && write()">Write it again</button>
+      </div>
+    } @else {
+      <button type="submit" class="yes" [disabled]="doing() !== null">{{ email.to ? 'Write it anyway' : 'Write the email' }}</button>
+    }
+  </form>
+  @if (email.handedOver; as done) {
+    <p class="banner ok" role="status">
+      @if (done.as === 'gmail') {
+        The draft is in your Gmail with the resume attached. <a [href]="gmail.draftsUrl()" target="_blank" rel="noopener noreferrer">Open your drafts</a>, check it, and send it yourself.
+      } @else {
+        Open the file with your mail app, check it, and send it yourself. Outlook opens it ready to send. If your app only shows it, copy the text and attach the PDF.
+      }
+    </p>
+  }
+  @if (!email.to) {
+    @if (hasKey()) {
+      <div class="row">
+        <button type="button" class="ghost" [disabled]="doing() !== null" (click)="look()">Look on Hunter.io again</button>
+        <button type="button" class="link" (click)="forgetKey()">Forget my Hunter.io key</button>
+      </div>
+    } @else {
+      <details>
+        <summary>Let Nana look on Hunter.io</summary>
+        <p>Hunter.io lists work addresses that are published on the web. Make an account there and paste your own API key. It stays in this browser, and passes through our server for each search without being saved.</p>
+        <form (submit)="$event.preventDefault(); useKey(key.value)">
+          <label class="wide">Your Hunter.io API key <input #key type="password" required autocomplete="off" maxlength="200" /></label>
+          <button type="submit" class="ghost" [disabled]="doing() !== null">Save and look</button>
+        </form>
+      </details>
+    }
+  }
+} @else if (!doing()) {
+  <p>Nana looks for an address in the posting{{ hasKey() ? ' and on Hunter.io' : '' }}, and writes an email that fits this job.</p>
+  <button type="button" class="ghost" (click)="look()">Look for an address</button>
+}
