@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "wrangler dev",
+    "local": "node scripts/local.mjs",
     "build:web": "vite build && node scripts/build-extension.mjs && node scripts/build-nana.mjs",
     "build": "npm run typecheck && wrangler deploy --dry-run --outdir dist/worker",
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json && tsc -p tsconfig.extension.json",
