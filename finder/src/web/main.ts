@@ -10,13 +10,14 @@ import { extractProfile } from "../core/profile";
 import type { CandidateProfile, JobMatch, LlmFit, SearchResponse, SourceStatus } from "../core/types";
 import { NEAR_WORK, SAME_WORK } from "../core/work";
 import { profileWithLlm, rerankWithLlm } from "./ai";
-import { clearLimits, wireGoWithAi } from "./auto";
 import { extractText } from "./extract";
+import { wireGoWithAi } from "./go-with-ai";
 import {
   clearSettings, DEFAULT_SETTINGS, defaultPreset, isLoopback, loadSettings, normalizeBaseUrl, presetFor, PRESETS, saveSettings,
   type ClientOptions, type LlmMode, type LlmProvider, type LlmSettings, type Preset,
 } from "./llm";
 import { createProvider } from "./provider";
+import { clearRun } from "./run-limit";
 import { clearSaved, loadSaved, profileFromFields, save, searchBody, type SavedState } from "./saved";
 
 // ── tiny DOM helpers ─────────────────────────────────────────────────────────
@@ -54,8 +55,6 @@ function setStatus(id: string, message: string, error = false): void {
 
 let resumeText = "";
 let resumeName = "";
-/** The PDF itself, only while this page is open: Nana can attach it to a form when no tailored one is made. */
-let resumePdf: Blob | null = null;
 let profile: CandidateProfile | null = null;
 let lastMatches: JobMatch[] = [];
 let llmFits = new Map<string, LlmFit>();
@@ -106,9 +105,8 @@ function wireAiJob(buttonId: string, statusId: string, failed: string, work: (ll
 
 // ── step 1: resume ───────────────────────────────────────────────────────────
 
-async function useResume(text: string, source: string, pdf: Blob | null = null): Promise<void> {
+async function useResume(text: string, source: string): Promise<void> {
   resumeText = text;
-  resumePdf = pdf;
   resumeName = source;
   profile = extractProfile(text);
   showProfile(profile);
@@ -127,7 +125,7 @@ async function onFile(file: File | undefined): Promise<void> {
   if (!file) return;
   setStatus("resume-status", `Reading ${file.name}…`);
   try {
-    await useResume(await extractText(file), file.name, /\.pdf$/i.test(file.name) || file.type === "application/pdf" ? file : null);
+    await useResume(await extractText(file), file.name);
   } catch (error) {
     setStatus("resume-status", (error as Error).message, true);
   }
@@ -201,9 +199,9 @@ const searchChoices = (): SavedState["search"] => ({
   days: $<HTMLSelectElement>("s-days").value,
 });
 
-/** Saves the resume text, the profile form as typed and the search choices in this browser. */
-function remember(): void {
-  if (!profile) return;
+/** Saves the resume text, the profile form as typed and the search choices in this browser. False when it refuses. */
+function remember(): boolean {
+  if (!profile) return false;
   const saved = save({
     version: 1,
     resume: { name: resumeName, text: resumeText },
@@ -212,6 +210,7 @@ function remember(): void {
     search: searchChoices(),
   });
   $("saved-row").hidden = !saved;
+  return saved;
 }
 
 function restore(): void {
@@ -245,7 +244,7 @@ function wireSaved(): void {
     if (!confirm("Clear your resume, profile, search choices and AI settings (API key included) from this browser?")) return;
     clearSaved();
     clearSettings();
-    clearLimits();
+    clearRun();
     location.reload();
   });
 }
@@ -267,8 +266,7 @@ function wireSearch(): void {
   $("search").addEventListener("click", () => void runSearch());
 }
 
-/** Returns the matches, or null when it could not search (the reason is then on the page). */
-async function runSearch(): Promise<JobMatch[] | null> {
+async function runSearch(): Promise<void> {
   profile = readProfile();
   const choices = searchChoices();
   let body: Record<string, unknown>;
@@ -294,7 +292,6 @@ async function runSearch(): Promise<JobMatch[] | null> {
     setStatus("search-status", data.matches.length ? `${data.matches.length} matches from ${data.candidates} candidates.${data.repeats ? ` ${data.repeats} repeated listings were left out.` : ""}` : "No matches yet. Try ticking more boxes or 'Include unclear'.");
     $("results-card").hidden = false;
     $("ai-rank").hidden = !provider() || data.matches.length === 0;
-    return data.matches;
   } catch (error) {
     return cannotSearch((error as Error).message);
   } finally {
@@ -303,9 +300,8 @@ async function runSearch(): Promise<JobMatch[] | null> {
   }
 }
 
-function cannotSearch(reason: string): null {
+function cannotSearch(reason: string): void {
   setStatus("search-status", reason, true);
-  return null;
 }
 
 // ── results ──────────────────────────────────────────────────────────────────
@@ -646,17 +642,12 @@ wireSearch();
 wireRerank();
 wireAiDialog();
 wireSaved();
-wireGoWithAi(
-  {
-    settings: () => settings,
-    provider,
-    openAiSettings: () => $("open-ai").click(),
-    resume: () => ({ name: resumeName, text: resumeText, pdf: resumePdf }),
-    profile: readProfile,
-    search: runSearch,
-  },
-  h as Parameters<typeof wireGoWithAi>[1],
-  safeHref,
-);
+wireGoWithAi({
+  hasAi: () => provider() !== null,
+  openAiSettings: () => $("open-ai").click(),
+  checkSearch: () => void searchBody(readProfile(), searchChoices(), 1),
+  remember,
+  open: (address) => location.assign(address),
+});
 restore();
 void setupTurnstile();

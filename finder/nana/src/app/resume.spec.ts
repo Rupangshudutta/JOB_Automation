@@ -8,6 +8,7 @@ import { save } from '../../../src/web/saved';
 import { AiSource } from './ai-source';
 import { Jobs } from './jobs';
 import { Resume } from './resume';
+import { Spending } from './spending';
 
 const TEXT = `Asha Rao
 Kolkata | asha@example.com | +91 98765 43210
@@ -256,6 +257,29 @@ describe('The resume and the questions', () => {
     await giveDetail({ asks, read: true });
     await expectMove('approved', 'tailoring');
     expect(ai!.asked).toHaveLength(1);
+    http.expectOne(`/api/nana/applications/${id}/resume`).flush({ saved: true });
+    await settle();
+    await expectMove('tailoring', 'resume_ready');
+  });
+
+  it('stops at the limit of AI tokens with the job kept where it was, and goes on after a new limit', async () => {
+    saveResume();
+    localStorage.setItem('jobfinder.run', JSON.stringify({ limit: 10_000, spent: 9_990 }));
+    const plain = ai!;
+    ai = { get asked() { return plain.asked; }, local: false, contextTokens: plain.contextTokens, completeJson: (system: string, user: string, schema: never) => TestBed.inject(Spending).guard(plain).completeJson(system, user, schema) } as unknown as StandInAi;
+    await start([{ ...job, asks, read: true }], known([yes]));
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'tailoring');
+    await expectMove('tailoring', 'approved'); // no resume was made, so none is saved
+    expect(plain.asked).toEqual([]);
+    expect(text()).toContain('Nana stopped at your limit of 10,000 AI tokens');
+    expect(page.querySelector('.banner.error')).toBeNull();
+
+    type('.limit input', '50000');
+    await press('Go on');
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'tailoring');
+    expect(plain.asked).toHaveLength(1);
     http.expectOne(`/api/nana/applications/${id}/resume`).flush({ saved: true });
     await settle();
     await expectMove('tailoring', 'resume_ready');

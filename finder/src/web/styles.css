@@ -88,19 +88,4 @@ dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 .help { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 8px 0; font-size: 0.9rem; }
 .help ol { padding-left: 22px; }
 code { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; overflow-wrap: anywhere; }
-.limits { grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
-.run { padding-left: 22px; display: grid; gap: 10px; }
-.run-job > .run-state, .run-job > .small { display: block; }
-.run-job.you > .run-state { color: var(--accent); font-weight: 600; }
-.run-job.ok > .run-state { color: var(--good); }
-.run-job.off, .run-job.wait > .run-state { color: var(--muted); }
-.run-job .ask, .run-job .email[open] { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 10px; }
-.run-job .ask p, .run-job .email p { margin: 0; }
-.run-job .ask-skill { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
-@media (max-width: 600px) { .run-job .ask-skill { grid-template-columns: 1fr; } }
-.run-job .ask button { justify-self: start; }
-.run-job summary { cursor: pointer; }
-.mail-body { white-space: pre-wrap; font: inherit; margin: 0; }
-.warn { color: var(--warn); }
-#auto-nana { display: inline-block; margin-top: 8px; }
 footer { padding: 24px 16px 40px; }

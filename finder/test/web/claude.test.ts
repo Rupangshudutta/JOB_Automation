@@ -36,7 +36,9 @@ describe("Claude", () => {
 
   it("sends the key as Anthropic expects, straight from the browser, and reads a checked JSON answer", async () => {
     serve(() => says('```json\n{"ok": true}\n```'));
-    expect(await new ClaudeProvider(settings()).completeJson("Be brief.", "Go", z.object({ ok: z.boolean() }))).toEqual({ ok: true });
+    const onTokens = vi.fn();
+    expect(await new ClaudeProvider(settings(), { onTokens }).completeJson("Be brief.", "Go", z.object({ ok: z.boolean() }))).toEqual({ ok: true });
+    expect(onTokens).toHaveBeenCalledExactlyOnceWith(15);
     const [request] = sent;
     expect(request!.url).toBe("https://api.anthropic.com/v1/messages");
     expect(request!.headers.get("authorization")).toBe("Bearer made-up-key");

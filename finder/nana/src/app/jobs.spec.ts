@@ -84,6 +84,18 @@ describe('Jobs', () => {
     expect(text('.jobs')).toContain('Approved, waiting for Nana');
   });
 
+  it('looks for jobs at once when Go with AI opened it, and only that once', async () => {
+    saveProfile();
+    history.replaceState(null, '', '?find');
+    await start([job(9)]);
+    http.expectOne('/api/search').flush({ matches: [] });
+    await settle();
+    http.expectOne(BASE).flush({ applications: [job(9)] });
+    await settle();
+    expect(text('.banner.ok')).toContain('No job fits your profile well right now.');
+    expect(location.search).toBe('');
+  });
+
   it('ignores a second click while the first is running', async () => {
     await start([job(1)]);
     const button = page().querySelector<HTMLButtonElement>('.actions .no')!;
