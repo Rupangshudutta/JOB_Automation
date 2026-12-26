@@ -36,7 +36,7 @@ describe('App', () => {
       request.flush(me);
       await settle();
       http.expectOne('/api/nana/applications').flush({ applications: [] });
-    http.expectOne('/api/nana/about').flush({ profile: null, answers: [] });
+    http.expectOne('/api/nana/about').flush({ profile: null, answers: [], formAnswers: [] });
     } else request.flush({ error: 'Please sign in.' }, { status: 401, statusText: 'Unauthorized' });
     await settle();
   }
@@ -59,7 +59,7 @@ describe('App', () => {
     request.flush(ASHA);
     await settle();
     http.expectOne('/api/nana/applications').flush({ applications: [] });
-    http.expectOne('/api/nana/about').flush({ profile: null, answers: [] });
+    http.expectOne('/api/nana/about').flush({ profile: null, answers: [], formAnswers: [] });
     await settle();
     expect(text()).toContain('Asha Rao');
     expect(text()).not.toContain('Sign in to use Nana');

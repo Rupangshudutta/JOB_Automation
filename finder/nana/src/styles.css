@@ -83,6 +83,7 @@ a {
 }
 
 .ghost,
+.yes,
 .danger,
 input {
   display: inline-flex;
@@ -126,4 +127,16 @@ button:disabled {
 .banner.ok {
   background: var(--strong-bg);
   color: var(--strong);
+}
+
+.yes {
+  color: var(--strong);
+  border-color: var(--strong);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.yes:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
