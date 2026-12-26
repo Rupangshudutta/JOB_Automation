@@ -7,12 +7,11 @@
 | Folder | What it is | Built with |
 |---|---|---|
 | [`finder/`](finder/README.md) | The whole website: Job Finder, Nana and the browser extension | Cloudflare Workers + D1, TypeScript, Angular |
-| [`Nana/`](Nana/README.md) | The older Nana that runs on one laptop. The website replaces it, and it goes away in the last step of [issue #17](https://github.com/Rupangshudutta/JOB_Automation/issues/17) | Python, NestJS, Angular, PostgreSQL |
 
 ## High level overview
 
 > [!IMPORTANT]
-> **One website, one screen to apply.** Blue boxes are folders of this repo. Green boxes are what happens to a job. Yellow boxes are the steps that wait for you: Nana never submits a form or sends an email.
+> **One website, one screen to apply.** Blue boxes are folders of this repo. Green boxes are what Nana does with a job. Yellow boxes are the steps that wait for you: Nana never submits a form or sends an email.
 
 ![High level overview of JOB_Automation](docs/diagrams/overview.png)
 
@@ -304,7 +303,6 @@ finder/                 the website (TypeScript, Cloudflare)
   migrations/           D1 schema (the Worker applies the same SQL itself on first use)
   config/sources.json   which sources and companies ingest reads
   test/                 vitest: rules, sources, agents, extension, Worker on a real local D1, pages in happy-dom
-Nana/                   the older laptop version (see Nana/README.md)
 docs/diagrams/          a picture of every diagram in the docs
 scripts/diagrams.mjs    draws those pictures from the Mermaid code
 .github/workflows/      tests, then the deploy
@@ -319,7 +317,7 @@ npm run test:nana    # Nana's screen (run `npm --prefix nana ci` once before)
 npm run typecheck
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a Cloudflare dry run and the older Nana's own tests, on every pull request. On `main` it then [deploys Job Finder](#deploy-to-cloudflare).
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a Cloudflare dry run, on every pull request. On `main` it then [deploys Job Finder](#deploy-to-cloudflare).
 
 **Changing a diagram:** edit its Mermaid code in the `.md` file, run `node scripts/diagrams.mjs` in the repo's main folder, and commit the new pictures. CI fails when a picture is older than its code.
 

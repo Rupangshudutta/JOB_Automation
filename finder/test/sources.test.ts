@@ -7,14 +7,13 @@ import { getJson } from "../src/sources/http";
 import { normalizePosting } from "../src/sources/normalize";
 import { SourceError } from "../src/sources/types";
 
-// Real recorded responses that Nana's Python tests already use: one copy, two test suites.
-const NANA_FIXTURES = fileURLToPath(new URL("../../Nana/agents/tests/fixtures/", import.meta.url));
-const OWN_FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url));
-const load = (dir: string, name: string): unknown => JSON.parse(readFileSync(dir + name, "utf8"));
+// Real recorded responses, except the hand-written Adzuna one.
+const FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url));
+const load = (name: string): unknown => JSON.parse(readFileSync(FIXTURES + name, "utf8"));
 
 describe("ATS boards", () => {
   it("parses Greenhouse and decodes its escaped HTML", async () => {
-    const { postings, skipped } = parseGreenhouse(load(NANA_FIXTURES, "greenhouse.json"), "Vercel");
+    const { postings, skipped } = parseGreenhouse(load("greenhouse.json"), "Vercel");
     expect(skipped).toBe(0);
     expect(postings.length).toBeGreaterThan(0);
     const first = postings[0]!;
@@ -27,7 +26,7 @@ describe("ATS boards", () => {
   });
 
   it("parses Lever with its stated workplace type", async () => {
-    const { postings } = parseLever(load(NANA_FIXTURES, "lever.json"), "Palantir");
+    const { postings } = parseLever(load("lever.json"), "Palantir");
     const singapore = postings.find((posting) => posting.location?.includes("Singapore"))!;
     expect(singapore.statedMode).toBe("hybrid");
     const job = await normalizePosting(singapore);
@@ -35,7 +34,7 @@ describe("ATS boards", () => {
   });
 
   it("parses Ashby and skips unlisted jobs", () => {
-    const { postings } = parseAshby(load(NANA_FIXTURES, "ashby.json"), "Ashby");
+    const { postings } = parseAshby(load("ashby.json"), "Ashby");
     expect(postings.length).toBeGreaterThan(0);
     expect(postings.every((posting) => posting.url.startsWith("https://jobs.ashbyhq.com/"))).toBe(true);
   });
@@ -43,13 +42,13 @@ describe("ATS boards", () => {
 
 describe("job boards", () => {
   it("parses Remote OK and skips its legal notice", () => {
-    const { postings } = parseRemoteOk(load(NANA_FIXTURES, "remoteok.json"));
+    const { postings } = parseRemoteOk(load("remoteok.json"));
     expect(postings.length).toBe(3);
     expect(postings.every((posting) => posting.credit.label === "Remote OK" && posting.statedMode === "remote")).toBe(true);
   });
 
   it("parses Himalayas, keeps applicationLink and reads India restrictions", async () => {
-    const { postings } = parseHimalayas(load(NANA_FIXTURES, "himalayas_search.json"));
+    const { postings } = parseHimalayas(load("himalayas_search.json"));
     const india = postings.find((posting) => posting.restrictions?.includes("India"))!;
     expect(india.applyUrl).toContain("himalayas.app");
     const job = await normalizePosting(india);
@@ -58,7 +57,7 @@ describe("job boards", () => {
   });
 
   it("parses Adzuna, cleans the title and never invents a missing one", async () => {
-    const { postings, skipped } = parseAdzuna(load(OWN_FIXTURES, "adzuna.json"), "in");
+    const { postings, skipped } = parseAdzuna(load("adzuna.json"), "in");
     expect(skipped).toBe(1);
     expect(postings.map((posting) => posting.title)).toEqual(["Salesforce Developer", "Frontend Engineer (Remote, India)"]);
     const [developer, frontend] = await Promise.all(postings.map((posting) => normalizePosting(posting)));
