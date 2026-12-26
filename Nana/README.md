@@ -1,5 +1,8 @@
 # Nana
 
+> [!NOTE]
+> This is the older Nana that runs on one laptop. The new one is part of the website in [`finder/`](../finder/README.md), and this folder goes away once it has replaced it. To try the new one on your computer, use `start-nana.bat` in the **main** folder, not the one here.
+
 A local-first, single-user job search assistant: it finds jobs that match your resume, lets you review and approve them, tailors the resume truthfully, fills application forms for you to submit, and drafts HR emails. Interview preparation is planned and not built yet.
 
 Looking for the public website where anyone uploads a resume and gets matching jobs? That is [Job Finder](../finder/README.md), a separate Cloudflare app in this repo. The [repo README](../README.md) explains how the two relate.

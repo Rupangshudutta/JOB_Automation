@@ -1,15 +1,19 @@
-# Job Finder (Cloudflare)
+# Job Finder and Nana (Cloudflare)
 
-A login-free website: upload a resume, tick India / International and Remote / Hybrid / Office, and get ranked, explained jobs from sources whose terms allow it. The resume is never sent to this site's server. AI is optional and uses the visitor's own API key or local LLM, called from their browser.
+**Find jobs** needs no login: upload a resume, tick India / International and Remote / Hybrid / Office, and get ranked, explained jobs from sources whose terms allow it. The resume is never sent to this site's server there. **Nana**, at `/nana`, needs a Google sign-in and stores what a person saves (see [Data model](#data-model)). AI is optional in Find jobs and uses the visitor's own API key or local LLM, called from their browser.
 
 - System overview, diagrams, checkbox rule and scoring: [../README.md](../README.md)
-- Run it on your laptop, including how to fill the empty job list: [../README.md#run-it-on-your-laptop](../README.md#run-it-on-your-laptop)
+- Run it on your laptop: [../README.md#run-it-on-your-laptop](../README.md#run-it-on-your-laptop)
 - Interactive guide (runs the real matching code): `src/web/guide.html`, served at `/guide.html`
 
 ## Contents
 
 - [Deploy to Cloudflare](#deploy-to-cloudflare)
+- [Open Nana](#open-nana)
 - [Use your own AI](#use-your-own-ai)
+- [Go with AI](#go-with-ai)
+- [The browser extension](#the-browser-extension)
+- [Emails to the hiring team](#emails-to-the-hiring-team)
 - [How ingest works](#how-ingest-works)
 - [API](#api)
 - [Data model](#data-model)
@@ -111,6 +115,16 @@ Open **Actions**, the failed run, then **Deploy Finder to Cloudflare**.
 ### Before you share the link
 
 Read each source's terms again, check the Adzuna label against Adzuna's current logo rules, and add a privacy notice page.
+
+## Open Nana
+
+Nana says it is not open yet until the site has a Google sign-in client. The client ID is public. No client secret is needed, so never put one in the repo.
+
+1. In [Google Cloud](https://console.cloud.google.com/auth/clients), in a project of your own, make an OAuth client of the type **Web application**.
+2. Under **Authorized JavaScript origins** add the site's address, for example `https://job-finder.<your-subdomain>.workers.dev`. No redirect address is needed.
+3. Put the client ID in `GOOGLE_CLIENT_ID` in `wrangler.jsonc` and deploy.
+
+To close Nana again, set `NANA` to anything but `on`. Find jobs carries on.
 
 ## Use your own AI
 
@@ -242,6 +256,7 @@ All responses are JSON with `Cache-Control: no-store`. Errors are `{ "error": "<
 | `GET /api/sources` | none | Status of every unit: `ok`, `empty`, `blocked`, `gone`, `error`, `skipped`, `never` |
 | `GET /api/config` | none | `{ turnstileSiteKey }` |
 | `GET /api/health` | none | `{ ok, jobs, version }`; `version` is the deployed Worker version |
+| `/api/nana/*` | A Google sign-in, kept in a cookie. Routes are listed in `src/worker/nana/routes.ts` | A person's own jobs, resume, answers and emails, and nobody else's |
 | `POST /api/admin/ingest[?unit=]` | header `Authorization: Bearer <ADMIN_TOKEN>` | The ingest report. 404 when no token is configured |
 
 ```ts
@@ -320,6 +335,11 @@ Search results are not kept; press **Find jobs** again after a refresh.
 | `src/web/main.ts` | The page (plain TypeScript; untrusted text only via `textContent`) |
 | `src/web/llm.ts`, `ai.ts` | Provider presets, OpenAI-compatible client, connection test, profile extraction, re-rank |
 | `src/web/claude.ts`, `provider.ts` | Claude through Anthropic's SDK, and the choice between the two clients |
+| `src/worker/nana/*` | Nana's API: Google sign-in, one person's data, Hunter.io |
+| `src/agents/*` | Nana's rules and AI steps, with no page or server in them |
+| `nana/src/app/*` | Nana's screen (Angular) |
+| `src/extension/*` | The browser extension |
+| `scripts/local.mjs` | Runs the site on a computer for testing (`start-nana.bat`) |
 | `src/web/go-with-ai.ts`, `run-limit.ts` | The Go with AI button, and the limit of AI tokens it shares with Nana |
 | `src/web/saved.ts` | What the page remembers between visits |
 | `src/web/extract.ts` | PDF, DOCX and TXT to text in the browser |
@@ -344,8 +364,9 @@ Adzuna's free request allowance is set per account and was not visible without a
 ## Testing
 
 ```bash
-npm test          # vitest, 131 tests
-npm run typecheck # Worker and web configs
+npm test             # vitest: everything below
+npm run test:nana    # Nana's screen (Angular)
+npm run typecheck    # Worker, pages and extension
 ```
 
 | Suite | What it proves |
@@ -355,6 +376,9 @@ npm run typecheck # Worker and web configs
 | `test/sources.test.ts` | Each adapter against recorded responses (Nana's fixtures, plus a hand-written Adzuna one) |
 | `test/worker.test.ts` | Ingest and every API route on a real local D1 with the real migration; the SQL scope rule returns exactly what `core/scope.ts` does for 32 box combinations |
 | `test/schema.test.ts` | An empty database gets its tables on the first API call, and running the schema again is safe |
+| `test/nana-*.test.ts` | Sign-in, and that a person can only ever see, change, download and delete their own data |
+| `test/agents/*.test.ts` | Nana's rules: nothing invented gets through, budgets hold, and the results match the older Python agents on the same input |
+| `test/extension/*.test.ts` | Reading and filling copies of real Greenhouse, Lever and Ashby forms, and never the Submit button |
 | `test/web/*.test.ts` | The page and the guide in happy-dom: profile drafting, request body, safe rendering of hostile job text, saved data after a refresh, the AI client against faked replies |
 
 Not covered by automated tests: real network calls to the job sources (they run only after deploy), PDF and DOCX parsing in a real browser, and real LLM providers or local servers.
@@ -362,6 +386,7 @@ Not covered by automated tests: real network calls to the job sources (they run 
 ## Known gaps
 
 - The skills dictionary covers tech roles only; other professions get weaker matches.
-- No accounts or saved searches (Adzuna's free licence does not cover listings behind a login).
+- No saved searches yet.
+- Nana was tested with stand-ins for the AI, Gmail and Hunter.io, and with copies of employers' forms.
 - A rare role has no live fallback search yet; results come only from the index.
 - Firefox and Safari behaviour with a local LLM is untested.

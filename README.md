@@ -2,17 +2,17 @@
 
 **Job Finder** is a website that finds jobs from a resume. Upload a PDF, DOCX or TXT file, choose where and how you want to work, and get a ranked list that says why each job matched. Finding jobs needs no login, and never uploads your resume.
 
-The repo also holds **Nana**, the earlier personal assistant that runs on one laptop.
+**Nana** is its assistant, at `/nana` on the same site. It takes the jobs you approve all the way: questions, a tailored resume, the employer's form, and an email to the hiring team. You sign in with Google, and you check, submit and send everything yourself.
 
-| Folder | What it is | Who it is for | Runs on |
-|---|---|---|---|
-| [`finder/`](finder/README.md) | **Job Finder**, the public website | Anyone | Cloudflare Workers + D1 |
-| [`Nana/`](Nana/README.md) | **Nana**: finds, scores and tracks jobs, tailors the resume truthfully, fills application forms (never submits), drafts HR emails | One person, on their laptop | Python + NestJS + Angular + PostgreSQL |
+| Folder | What it is | Built with |
+|---|---|---|
+| [`finder/`](finder/README.md) | The whole website: Job Finder, Nana and the browser extension | Cloudflare Workers + D1, TypeScript, Angular |
+| [`Nana/`](Nana/README.md) | The older Nana that runs on one laptop. The website replaces it, and it goes away in the last step of [issue #17](https://github.com/Rupangshudutta/JOB_Automation/issues/17) | Python, NestJS, Angular, PostgreSQL |
 
 ## High level overview
 
 > [!IMPORTANT]
-> **One website to search, one screen to apply.** Green boxes with solid lines work today. Orange boxes with dashed lines are **planned and not built yet**: Nana moves off the laptop, **Go with AI** opens it, and every job is reviewed, tailored, applied to and emailed from that one screen.
+> **One website, one screen to apply.** Blue boxes are folders of this repo. Green boxes are what happens to a job. Yellow boxes are the steps that wait for you: Nana never submits a form or sends an email.
 
 ![High level overview of JOB_Automation](docs/diagrams/overview.png)
 
@@ -21,64 +21,55 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 
 ```mermaid
 flowchart TB
-    subgraph repo["JOB_Automation folders, working today"]
-        subgraph finder["finder/ : the Job Finder website, live on Cloudflare"]
-            fweb["src/web/<br/>resume, profile, what to look for,<br/>AI settings, Find jobs, Go with AI"]
-            fworker["src/worker/<br/>search, and reads the job sites<br/>every 5 minutes"]
-            fcore["src/core/ and src/sources/<br/>scoring rules,<br/>one reader per kind of job site"]
-            fdb[("migrations/<br/>job list in Cloudflare D1")]
-        end
-        subgraph nana["Nana/ : the job assistant, on your laptop"]
-            nstart["start-nana.bat and infra/<br/>start Nana, database in Docker"]
-            nweb["apps/web/<br/>Nana's screen on port 4200:<br/>approve or reject jobs"]
-            napi["apps/api/<br/>takes every request,<br/>puts work in the queue"]
-            ndb[("db/migrations/<br/>PostgreSQL: jobs, answers,<br/>resumes, work queue")]
-            nagents["agents/<br/>find and score jobs, tailor the resume,<br/>fill forms, look up HR emails"]
-        end
-        ci[".github/workflows/<br/>tests everything, deploys finder/"]
+    subgraph site["finder/ : the website, on Cloudflare"]
+        web["src/web/<br/>Find jobs: resume, profile,<br/>what to look for, AI settings"]
+        nana["nana/<br/>Nana's screen, at /nana"]
+        agents["src/agents/<br/>Nana's rules and AI steps,<br/>run in your browser"]
+        ext["src/extension/<br/>fills forms in<br/>Chrome and Edge"]
+        worker["src/worker/<br/>search, sign-in, your data,<br/>reads job sites every 5 minutes"]
+        core["src/core/ and src/sources/<br/>scoring rules, one reader<br/>per kind of job site"]
+        db[("migrations/<br/>Cloudflare D1: jobs,<br/>and each person's own data")]
     end
-    subgraph plan["PLANNED, NOT BUILT YET : Nana in the cloud, one screen for everything"]
-        review["Nana opens with your matches<br/>Approve or reject each job<br/>Refresh looks for new openings"]
-        ask["On an approved job, Nana asks<br/>what it needs for the resume"]
-        tailor["Tailor the resume,<br/>refine until it scores above 97"]
+    bat["start-nana.bat<br/>the same website on your<br/>computer, only for testing"]
+    ci[".github/workflows/<br/>tests everything,<br/>then deploys finder/"]
+    subgraph flow["What happens to a job in Nana"]
+        review["You approve or reject.<br/>Refresh looks for new openings"]
+        ask["You answer what your<br/>resume doesn't show"]
+        tailor["Nana tailors the resume, aims for 98<br/>and never invents a fact"]
         okay["You approve the resume"]
-        form["Open the job in a new tab<br/>and fill the form"]
-        submit["You check it and press Submit"]
-        mail["Find an HR email in the posting,<br/>or else on Hunter.io"]
-        send["Nana shows the draft,<br/>you send the email"]
+        form["Nana fills the form<br/>in a new tab"]
+        submit["You check it and<br/>press Submit"]
+        mail["Nana finds an address in the posting<br/>or on Hunter.io, and writes an email"]
+        send["You send it from Gmail<br/>or your mail app"]
     end
-    fweb --> fworker
-    fworker --> fdb
-    fworker --> fcore
-    nstart --> nweb
-    nweb --> napi
-    napi --> ndb
-    ndb --> nagents
-    fweb -- "Go with AI today" --> nana
-    ci --> finder
-    fweb -. "Go with AI, planned" .-> plan
-    review -.-> ask
-    ask -.-> tailor
-    tailor -.-> okay
-    okay -.-> form
-    form -.-> submit
-    okay -.-> mail
-    mail -.-> send
-    classDef live fill:#e6f4ea,stroke:#137333,color:#0b3d1c
-    classDef next fill:#fff4e0,stroke:#b06000,color:#4a2800,stroke-dasharray:6 4
-    class fweb,fworker,fcore,fdb,nstart,nweb,napi,ndb,nagents,ci live
-    class review,ask,tailor,okay,form,submit,mail,send next
-    style repo fill:#ffffff,stroke:#5f6368
-    style finder fill:#f8fafd,stroke:#5f6368
-    style nana fill:#f8fafd,stroke:#5f6368
-    style plan fill:#fffaf0,stroke:#b06000,stroke-dasharray:6 4
+    web -- "Go with AI" --> nana
+    nana --> agents
+    nana --> ext
+    web --> worker
+    nana --> worker
+    worker --> core
+    worker --> db
+    bat --> site
+    ci --> site
+    nana ==> review
+    review --> ask --> tailor --> okay
+    okay --> form --> submit
+    okay --> mail --> send
+    classDef folder fill:#e8f0fe,stroke:#1a56b0,color:#0b2a5b
+    classDef step fill:#e6f4ea,stroke:#137333,color:#0b3d1c
+    classDef you fill:#fff4d6,stroke:#a86400,color:#4a2800
+    class web,nana,agents,ext,worker,core,db,bat,ci folder
+    class tailor,form,mail step
+    class review,ask,okay,submit,send you
+    style site fill:#f8fafd,stroke:#5f6368
+    style flow fill:#fbfdf9,stroke:#5f6368
 ```
 
 </details>
 
-Every diagram in this repo is a picture: tap it to open it large and zoom in. Nana is moving from the laptop onto this website, one small step at a time: [issue #17](https://github.com/Rupangshudutta/JOB_Automation/issues/17) has the steps. The diagrams still show the older Nana that runs on a laptop. **Go with AI** no longer uses it; it stays in `Nana/` until the last step removes it.
+Every diagram in this repo is a picture: tap it to open it large and zoom in.
 
-**Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 233 tests and a deploy dry run pass in CI. The AI options and **Go with AI** are tested in Chromium against stand-in AI servers and stand-in job forms, not yet against a real key, llamafile or LM Studio, or a real employer's form. A real Adzuna key is untested too.
+**Status (Dec 26, 2026):** Job Finder is live on Cloudflare. Nana is built and opens there once the site has a Google sign-in client ([how](finder/README.md#open-nana)). Everything is tested in Chrome with stand-in AI servers and copies of real job forms, and not yet with a real employer's form, a real AI key, Gmail or Hunter.io.
 
 ## Contents
 
@@ -109,24 +100,16 @@ To see the matching rules in action, open the interactive guide at `/guide.html`
 
 ## Run it on your laptop
 
-You need Node.js 22.9 or newer. No Cloudflare account is needed.
+Only for testing: the live site needs nothing on your computer.
 
-```bash
-cd finder
-npm ci
-echo "ADMIN_TOKEN=local-only" > .dev.vars    # git ignores this file
-npm run dev
-```
+You need [Node.js](https://nodejs.org) 22.9 or newer. No Cloudflare account, Docker or Python is needed.
 
-Open `http://127.0.0.1:8787` for the site and `http://127.0.0.1:8787/guide.html` for the guide. The local database and its tables create themselves.
+- **Windows:** double-click `start-nana.bat`.
+- **Mac and Linux:** `cd finder && npm run local`.
 
-**The job list starts empty**, because scheduled runs do not fire on a laptop. Fill it from a second terminal (on Windows, use `curl.exe`):
+It installs what is missing, builds the site, starts it with its own local database, and opens `http://localhost:8787`. In Nana you sign in as a tester with any name, so no Google client is needed. On the first start it reads 12 job sources, and **Refresh** in Nana asks more. To stop, close the window.
 
-```bash
-curl -X POST -H "Authorization: Bearer local-only" http://127.0.0.1:8787/api/admin/ingest
-```
-
-Each call reads the next entry that is due, and 77 entries need no key. A few calls are enough to try the site. `http://127.0.0.1:8787/api/sources` shows how each one went. To add Adzuna, put `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` in `.dev.vars` and restart.
+To add Adzuna, put `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` in `finder/.dev.vars` (git ignores that file) and start again.
 
 ## Deploy to Cloudflare
 
@@ -309,29 +292,34 @@ Terms were checked on Dec 23 to 25, 2026 and change over time; recheck before la
 ## Repository layout
 
 ```
-finder/                 Job Finder (TypeScript, Cloudflare)
+start-nana.bat          runs the whole site on a Windows computer, for testing
+finder/                 the website (TypeScript, Cloudflare)
   src/core/             shared by browser and Worker: types, skills, classify, score, scope, profile, text
   src/sources/          one adapter per job source + normalization
   src/worker/           API routes, D1 access, search, scheduled ingest
-  src/web/              the page, the interactive guide, LLM client, resume extraction
+  src/web/              Find jobs, the interactive guide, LLM client, resume extraction, PDF and email files
+  nana/                 Nana's screen (Angular)
+  src/agents/           Nana's rules and AI steps: facts, questions, tailoring, scoring, forms, emails
+  src/extension/        the Chrome and Edge extension that fills forms
   migrations/           D1 schema (the Worker applies the same SQL itself on first use)
   config/sources.json   which sources and companies ingest reads
-  test/                 vitest: core, sources, schema, Worker on a real local D1, page and guide in happy-dom
-Nana/                   the personal assistant (see Nana/README.md)
+  test/                 vitest: rules, sources, agents, extension, Worker on a real local D1, pages in happy-dom
+Nana/                   the older laptop version (see Nana/README.md)
 docs/diagrams/          a picture of every diagram in the docs
 scripts/diagrams.mjs    draws those pictures from the Mermaid code
-.github/workflows/      CI for both projects
+.github/workflows/      tests, then the deploy
 ```
 
 ## Tests and CI
 
 ```bash
 cd finder
-npm test             # 233 tests: core rules, sources, Worker on a real local D1, schema, page, AI client, guide
+npm test             # rules, sources, agents, extension, Worker on a real local D1, pages
+npm run test:nana    # Nana's screen (run `npm --prefix nana ci` once before)
 npm run typecheck
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a Cloudflare dry run and Nana's Python, Node and Angular tests, on every pull request. On `main` it then [deploys Job Finder](#deploy-to-cloudflare).
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a Cloudflare dry run and the older Nana's own tests, on every pull request. On `main` it then [deploys Job Finder](#deploy-to-cloudflare).
 
 **Changing a diagram:** edit its Mermaid code in the `.md` file, run `node scripts/diagrams.mjs` in the repo's main folder, and commit the new pictures. CI fails when a picture is older than its code.
 
@@ -339,6 +327,9 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a C
 
 - The skills dictionary covers tech roles, so other professions get weaker matches.
 - Results come only from the job list the site has already collected, so a rare role can come back empty.
-- There are no accounts or saved searches. Adzuna's free licence does not cover listings behind a login.
+- Adzuna and Remotive jobs show in Find jobs or not at all, never in Nana: their terms don't allow it behind a sign-in.
+- The extension fills Greenhouse, Lever and Ashby forms, on a computer. For any other form, Nana gives you the answers to copy and the resume to attach.
+- Until Google has verified the site, at most 100 people can connect Gmail. The email file works for everyone.
+- The resume PDF prints ₹ as Rs, and has no Hindi or Bengali script.
 - Local AI is untested in Firefox and Safari.
 - On Cloudflare's free plan, a large feed can go over the 10 ms CPU limit. See [Limits and costs](finder/README.md#limits-and-costs).
