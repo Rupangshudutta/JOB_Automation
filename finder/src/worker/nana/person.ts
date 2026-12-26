@@ -6,8 +6,9 @@
  */
 import { canMove, SOURCES_NOT_IN_NANA, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../../core/applications";
 import { openingKey } from "../../core/dedupe";
-import type { AboutMe, SaveProfile, StoredKeywords, StoredResume } from "../../core/profile-data";
+import type { AboutMe, SaveProfile, StoredForm, StoredKeywords, StoredResume } from "../../core/profile-data";
 import { sha256Hex } from "../../core/text";
+import type { SavedAnswer } from "../../agents/form";
 import type { SkillAnswer } from "../../agents/questions";
 import type { GoogleAccount } from "./google";
 
@@ -21,6 +22,7 @@ export const PERSONAL_TABLES: Readonly<Record<string, string>> = {
   applications:
     "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, description, added_at, updated_at",
   skill_answers: "skill, has, detail, updated_at",
+  form_answers: "question, company, answer, updated_at",
   profiles: "facts, updated_at",
   sessions: "created_at, seen_at, expires_at",
 };
@@ -50,6 +52,7 @@ interface ApplicationRow {
 export interface ApplicationData {
   keywords: StoredKeywords;
   resume: StoredResume;
+  form: StoredForm;
 }
 const SUMMARY_COLUMNS =
   "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, added_at, updated_at, " +
@@ -164,6 +167,7 @@ export class Person {
       description: row.description,
       asks: dataOf("keywords"),
       resume: dataOf("resume"),
+      form: dataOf("form"),
       history: [{ at: row.added_at, from: null, to: "review" }, ...moves.map((move) => ({ at: move.at, from: move.from_state, to: move.to_state }))],
     };
   }
@@ -221,14 +225,16 @@ export class Person {
   // ── what Nana knows about the person ───────────────────────────────────────
 
   async about(): Promise<AboutMe> {
-    const [profiles, answers] = await this.db.batch<Record<string, unknown>>([
+    const [profiles, answers, formAnswers] = await this.db.batch<Record<string, unknown>>([
       this.db.prepare("SELECT facts, source, updated_at FROM profiles WHERE user_id = ?").bind(this.id),
       this.db.prepare("SELECT key, skill, has, detail FROM skill_answers WHERE user_id = ? ORDER BY skill COLLATE NOCASE").bind(this.id),
+      this.db.prepare("SELECT key, company, question, answer, updated_at AS updatedAt FROM form_answers WHERE user_id = ? ORDER BY question COLLATE NOCASE").bind(this.id),
     ]);
     const profile = profiles!.results[0] as { facts: string; source: string; updated_at: number } | undefined;
     return {
       profile: profile ? { facts: { ...JSON.parse(profile.facts), confirmed: [] }, source: profile.source, updatedAt: profile.updated_at } : null,
       answers: (answers!.results as unknown as (Omit<SkillAnswer, "has"> & { has: number })[]).map((answer) => ({ ...answer, has: answer.has === 1 })),
+      formAnswers: formAnswers!.results as unknown as SavedAnswer[],
     };
   }
 
@@ -257,6 +263,23 @@ export class Person {
 
   async forgetAnswer(key: string): Promise<void> {
     await this.db.prepare("DELETE FROM skill_answers WHERE user_id = ? AND key = ?").bind(this.id, key).run();
+  }
+
+  async saveFormAnswers(answers: readonly Omit<SavedAnswer, "updatedAt">[], now: number): Promise<void> {
+    await this.db.batch(
+      answers.map(({ key, company, question, answer }) =>
+        this.db
+          .prepare(
+            `INSERT INTO form_answers (user_id, key, company, question, answer, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (user_id, key, company) DO UPDATE SET question = excluded.question, answer = excluded.answer, updated_at = excluded.updated_at`,
+          )
+          .bind(this.id, key, company, question, answer, now),
+      ),
+    );
+  }
+
+  async forgetFormAnswer({ key, company }: Pick<SavedAnswer, "key" | "company">): Promise<void> {
+    await this.db.prepare("DELETE FROM form_answers WHERE user_id = ? AND key = ? AND company = ?").bind(this.id, key, company).run();
   }
 
   /** Keeps something for one of this person's jobs. False when the job is not theirs. */

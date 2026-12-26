@@ -2,7 +2,8 @@
 import type { ZodType } from "zod";
 import { describe, expect, it } from "vitest";
 import type { Ai } from "../../src/agents/ai";
-import { cleanLabel, companyKey, decide, detectForm, isForCompany, isSensitive, matchChoice, profileKey, profileValues, questionKey, similarAnswer, type FieldKind, type FormField, type Known, type SavedAnswer } from "../../src/agents/form";
+import { cleanLabel } from "../../src/agents/form-text";
+import { companyKey, decide, detectForm, isForCompany, isSensitive, matchChoice, profileKey, profileValues, questionKey, similarAnswer, type FieldKind, type FormField, type Known, type SavedAnswer } from "../../src/agents/form";
 import { suggestAnswers, type Ask } from "../../src/agents/form-answers";
 import { ASHA } from "./people";
 
