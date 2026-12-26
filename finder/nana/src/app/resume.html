@@ -76,6 +76,17 @@
             }
           </ul>
         }
+        @if (store.formAnswers().length) {
+          <h3>Your answers for application forms</h3>
+          <ul>
+            @for (item of store.formAnswers(); track item.company + item.key) {
+              <li>
+                {{ item.question }}: {{ item.answer }}
+                <button type="button" class="ghost" (click)="forgetFormAnswer(item)">Forget<span class="visually-hidden"> the answer to {{ item.question }}</span></button>
+              </li>
+            }
+          </ul>
+        }
         @if (text() && !newer()) {
           <button type="button" class="ghost" (click)="again.set(true)">Read my resume again</button>
         }

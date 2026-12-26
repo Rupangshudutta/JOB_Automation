@@ -1,8 +1,6 @@
 /**
  * Builds the browser extension into dist/extension (to load by hand) and dist/web/nana-extension.zip (the download on
  * the site). Runs after `vite build`, which empties dist/web.
- *
- * `--test` also lets it work on saved forms at http://localhost:8098/<site>. Such a build never goes into the site.
  */
 import { build } from "esbuild";
 import JSZip from "jszip";
@@ -10,11 +8,10 @@ import { mkdir, rm, writeFile, readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const test = process.argv.includes("--test");
 /** Where Nana lives. Put your own address in NANA_SITE when you deploy a copy. */
 const site = (process.env.NANA_SITE ?? "https://job-finder.rupangshusu.workers.dev").replace(/\/+$/, "");
-const out = `${root}dist/${test ? "extension-test" : "extension"}`;
-const forms = ["https://*.greenhouse.io/*", "https://jobs.lever.co/*", "https://jobs.eu.lever.co/*", "https://jobs.ashbyhq.com/*", ...(test ? ["http://localhost:8098/*"] : [])];
+const out = `${root}dist/extension`;
+const forms = ["https://*.greenhouse.io/*", "https://jobs.lever.co/*", "https://jobs.eu.lever.co/*", "https://jobs.ashbyhq.com/*"];
 
 const manifest = {
   manifest_version: 3,
@@ -38,15 +35,12 @@ await build({
   bundle: true,
   format: "iife",
   target: "chrome120",
-  define: { TEST_FORMS: String(test) },
   logLevel: "warning",
 });
 await writeFile(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 
-if (!test) {
-  const zip = new JSZip();
-  // A fixed date, so that the same code always gives the same file.
-  for (const name of (await readdir(out)).sort()) zip.file(`nana-extension/${name}`, await readFile(`${out}/${name}`), { date: new Date(Date.UTC(2026, 0, 1)) });
-  await mkdir(`${root}dist/web`, { recursive: true });
-  await writeFile(`${root}dist/web/nana-extension.zip`, await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
-}
+const zip = new JSZip();
+// A fixed date, so that the same code always gives the same file.
+for (const name of (await readdir(out)).sort()) zip.file(`nana-extension/${name}`, await readFile(`${out}/${name}`), { date: new Date(Date.UTC(2026, 0, 1)) });
+await mkdir(`${root}dist/web`, { recursive: true });
+await writeFile(`${root}dist/web/nana-extension.zip`, await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));

@@ -1,0 +1,96 @@
+<h3>Apply</h3>
+@if (error(); as message) {
+  <p class="banner error" role="alert">{{ message }}</p>
+}
+@if (doing(); as sentence) {
+  <p role="status">{{ sentence }}</p>
+} @else if (asks().length) {
+  <form (submit)="$event.preventDefault(); send()">
+    <p>The form asks for things Nana can't answer alone. Check the answers it suggests, and give the others.</p>
+    @for (field of asks(); track field.label) {
+      <fieldset>
+        <legend>
+          {{ field.label }} <span class="muted">{{ field.required ? 'Required' : 'Optional' }}</span>
+        </legend>
+        @if (field.kind === 'checkboxes') {
+          @for (option of field.options; track option) {
+            <label class="choice"><input #box type="checkbox" [checked]="ticked(field, option)" (change)="tick(field, option, box.checked)" /> {{ option }}</label>
+          }
+        } @else if (field.options.length) {
+          <select #choice [attr.aria-label]="field.label" (change)="set(field, { value: choice.value })">
+            <option value="" [selected]="!draft(field).value">Choose one</option>
+            @for (option of field.options; track option) {
+              <option [value]="option" [selected]="draft(field).value === option">{{ option }}</option>
+            }
+          </select>
+        } @else if (field.kind === 'textarea') {
+          <textarea #long rows="4" maxlength="4000" [attr.aria-label]="field.label" [value]="draft(field).value" (input)="set(field, { value: long.value })"></textarea>
+        } @else {
+          <input #short maxlength="1000" [attr.aria-label]="field.label" [value]="draft(field).value" (input)="set(field, { value: short.value })" />
+        }
+        <p class="muted">{{ field.reason }}</p>
+        <label class="choice"><input #keep type="checkbox" [checked]="draft(field).remember" (change)="set(field, { remember: keep.checked })" /> Remember this for other forms</label>
+      </fieldset>
+    }
+    <button type="submit" class="yes" [disabled]="!ready()">Use these answers</button>
+  </form>
+} @else {
+  @if (job().state === 'ready_to_submit') {
+    <p>The form is filled in the other tab. Check it, tick what you agree to, and press Submit there. Then press <strong>I applied myself</strong> here.</p>
+    <div class="row">
+      <button type="button" class="yes" (click)="show()">Show the form</button>
+      <button type="button" class="ghost" (click)="start()">Fill it again</button>
+    </div>
+  } @else if (site() && installed()) {
+    <p>Nana opens the form on {{ site() }} in a new tab and fills it in with your approved resume. You check it and submit it yourself.</p>
+    <button type="button" class="yes" (click)="start()">Fill the form</button>
+  } @else if (site() && installed() === null) {
+    <p>Nana can fill this form with its extension, in Chrome or Edge on a computer. You install it once:</p>
+    <ol>
+      <li><a href="/nana-extension.zip" download>Download the extension</a> and unzip it.</li>
+      <li>Open <code>chrome://extensions</code> (in Edge <code>edge://extensions</code>) and turn on <strong>Developer mode</strong>.</li>
+      <li>Press <strong>Load unpacked</strong> and choose the <code>nana-extension</code> folder.</li>
+      <li>Come back here and reload this page.</li>
+    </ol>
+    <p class="muted">It works only on this page and on Greenhouse, Lever and Ashby forms, and never presses Submit.</p>
+  } @else if (!site()) {
+    <p>Nana can't fill this employer's form. Open the posting and apply with the details below.</p>
+  }
+
+  @if (byHand().length) {
+    <h4>Left for you</h4>
+    <ul>
+      @for (field of byHand(); track $index) {
+        <li>{{ field.label }} <span class="muted">{{ field.detail || field.reason }}</span></li>
+      }
+    </ul>
+  }
+  @if (filled().length) {
+    <details [open]="job().state === 'ready_to_submit'">
+      <summary>What Nana filled in ({{ filled().length }})</summary>
+      <dl>
+        @for (field of filled(); track $index) {
+          <dt>{{ field.label }}</dt>
+          <dd>{{ field.kind === 'file' ? 'Your resume' : field.value }} <span class="muted">From {{ field.reason }}</span></dd>
+        }
+      </dl>
+    </details>
+  }
+  @if (empty().length) {
+    <p class="muted">Left empty, because the form doesn't require them: {{ emptyLabels() }}</p>
+  }
+  <details [open]="!site()">
+    <summary>Apply by hand</summary>
+    @if (safeUrl(job().applyUrl); as href) {
+      <p><a [href]="href" target="_blank" rel="noopener noreferrer">Open the job posting</a>, attach the PDF above, and press <strong>I applied myself</strong> when you are done.</p>
+    }
+    <dl>
+      @for (item of details(); track item.label) {
+        <dt>{{ item.label }}</dt>
+        <dd>
+          {{ item.value }} <button type="button" class="link" [attr.aria-label]="'Copy ' + item.label" (click)="copy(item.value)">{{ copied() === item.value ? 'Copied' : 'Copy' }}</button>
+        </dd>
+      }
+    </dl>
+  </details>
+}
