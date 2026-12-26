@@ -1,3 +1,6 @@
 .sf/
 graphify-out/
 .DS_Store
+# The older laptop version is gone from the repo, but its private files (.env, cv/, output/) can still be on a computer.
+# Without this line, "git add ." would put them in this public repo.
+/Nana/

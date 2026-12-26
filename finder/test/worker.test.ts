@@ -16,7 +16,7 @@ import { splitStatements } from "../src/worker/schema";
 import { scopeSql } from "../src/worker/search";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const NANA_FIXTURES = `${ROOT}../Nana/agents/tests/fixtures/`;
+const FIXTURES = `${ROOT}test/fixtures/`;
 const NOW = Date.UTC(2026, 11, 24, 12);
 
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
@@ -33,7 +33,7 @@ const fixtureFetch = async (input: string): Promise<Response> => {
     : null;
   if (url.hostname === "api.adzuna.com") return new Response(readFileSync(`${ROOT}test/fixtures/adzuna.json`, "utf8"), { status: 200 });
   if (!file) return new Response("not found", { status: 404 });
-  return new Response(readFileSync(NANA_FIXTURES + file, "utf8"), { status: 200 });
+  return new Response(readFileSync(FIXTURES + file, "utf8"), { status: 200 });
 };
 
 beforeAll(async () => {
