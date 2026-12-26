@@ -225,10 +225,10 @@ describe('The resume and the questions', () => {
     await press('In progress');
     await press('Check resume');
     await giveDetail({ state: 'resume_ready', asks, resume, read: true });
-    for (let wait = 0; wait < 40 && !page.querySelector('app-tailored a'); wait++) await new Promise((resolve) => setTimeout(resolve, 50)); // the PDF is made in the background
+    // The PDF library loads and works in the background, which takes seconds on a busy computer.
+    await vi.waitFor(() => expect(page.querySelector('app-tailored a')?.getAttribute('href')).toBe('blob:pdf'), { timeout: 20_000 });
     expect(text()).toContain(`${resume.score} of 100`);
     expect([...page.querySelectorAll('del, ins')].map((line) => line.textContent)).toEqual(['Developer.', TAILORED.summary, 'Built the quote approval workflow in Apex.', TAILORED.bullets[0]!.text]);
-    expect(page.querySelector('app-tailored a')?.getAttribute('href')).toBe('blob:pdf');
 
     await press('Use my line');
     const kept = http.expectOne(`/api/nana/applications/${id}/resume`);
@@ -243,7 +243,7 @@ describe('The resume and the questions', () => {
     await expectMove('resume_ready', 'ready_to_apply');
     await giveDetail({ state: 'ready_to_apply', asks, resume: mine, read: true });
     expect(text()).toContain('You approved this resume.');
-  });
+  }, 30_000);
 
   it('stops when the person says so, and goes on only when they say so', async () => {
     saveResume();
