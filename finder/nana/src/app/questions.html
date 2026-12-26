@@ -1,0 +1,31 @@
+@if (questions().length) {
+  <form (submit)="$event.preventDefault(); save()">
+    <h3>Nana has questions</h3>
+    <p class="muted">The job asks for these, and your resume doesn't show them. Nana remembers each answer, and only puts a skill in your resume if you say yes.</p>
+    @for (item of questions(); track item.key) {
+      <fieldset>
+        <legend>
+          Have you used {{ item.skill }}? <span class="muted">{{ item.must ? 'Required' : 'Nice to have' }}</span>
+        </legend>
+        <label class="choice">
+          <input type="radio" [name]="item.key" [checked]="draft(item.key, item.likely)?.has === true" (change)="choose(item.key, true)" />
+          Yes
+        </label>
+        <label class="choice">
+          <input type="radio" [name]="item.key" [checked]="draft(item.key, item.likely)?.has === false" (change)="choose(item.key, false)" />
+          No
+        </label>
+        @if (draft(item.key, item.likely)?.has) {
+          <label class="wide">
+            Where did you use it? One line, in your words. Nana can use it in your resume.
+            <input #detail maxlength="300" [value]="draft(item.key, item.likely)?.detail" (input)="describe(item.key, detail.value)" />
+          </label>
+        }
+      </fieldset>
+    }
+    @if (error(); as message) {
+      <p class="banner error" role="alert">{{ message }}</p>
+    }
+    <button type="submit" class="ghost" [disabled]="!ready() || busy()">{{ busy() ? 'Saving…' : 'Save my answers' }}</button>
+  </form>
+}

@@ -1,0 +1,109 @@
+@if (store.loaded()) {
+  <section class="card" aria-labelledby="resume-title">
+    @if (error(); as message) {
+      <p class="banner error" role="alert">{{ message }}</p>
+    }
+
+    @if (progress(); as sentence) {
+      <h2 id="resume-title">Reading your resume</h2>
+      <p role="status">{{ sentence }}</p>
+      <p class="muted">Keep this tab open. A model on your own computer can take some minutes.</p>
+      <button type="button" class="ghost" (click)="stop()">Stop</button>
+    } @else if (result(); as read) {
+      <h2 id="resume-title">Check what Nana read</h2>
+      @if (open().length) {
+        <p>Everything else matches your resume word for word. Please settle {{ open().length === 1 ? 'this line' : 'these ' + open().length + ' lines' }}:</p>
+      } @else {
+        <p>Every line matches your resume word for word.</p>
+      }
+      <form (submit)="$event.preventDefault(); save(read)">
+        @for (item of open(); track $index) {
+          <fieldset>
+            <legend>{{ item.sentence }}</legend>
+            <label class="wide">
+              {{ read.problems[$index].kind === 'missing' ? 'The line' : 'Correct it, or empty it to leave it out' }}
+              <textarea
+                #text
+                rows="2"
+                [required]="['title', 'degree', 'institution'].includes(read.problems[$index].what)"
+                [value]="item.text"
+                (input)="settle($index, { text: text.value })"
+              ></textarea>
+            </label>
+            @if (read.problems[$index].kind === 'missing') {
+              <label class="wide">
+                Where it belongs
+                <select #under (change)="settle($index, { under: +under.value })">
+                  <option value="-1">Leave it out</option>
+                  @for (entry of read.raw.entries; track $index) {
+                    <option [value]="$index">{{ entry.title }}{{ entry.organization ? ', ' + entry.organization : '' }}</option>
+                  }
+                </select>
+              </label>
+            }
+          </fieldset>
+        }
+        <details>
+          <summary>See everything Nana read</summary>
+          <app-facts [facts]="facts(read)" />
+        </details>
+        <div class="row">
+          <button type="submit" class="ghost" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save to my account' }}</button>
+          <button type="button" class="ghost" [disabled]="saving()" (click)="readAgain()">Read it again</button>
+        </div>
+      </form>
+    } @else if (store.profile() && !again()) {
+      @let profile = store.profile()!;
+      <h2 id="resume-title">Your resume</h2>
+      <p>
+        {{ profile.facts.contact.name }}. Jobs and projects: {{ profile.facts.entries.length }}. Lines: {{ lineCount(profile.facts) }}.
+        <span class="muted">Saved to your account {{ timeAgo(profile.updatedAt) }}.</span>
+      </p>
+      @if (newer()) {
+        <p class="banner ok" role="status">Find jobs has a newer resume. <button type="button" class="ghost" (click)="again.set(true)">Read the new one</button></p>
+      }
+      <details>
+        <summary>What Nana knows</summary>
+        <app-facts [facts]="profile.facts" />
+        @if (store.answers().length) {
+          <h3>Your answers about skills</h3>
+          <ul>
+            @for (answer of store.answers(); track answer.key) {
+              <li>
+                {{ answer.skill }}: {{ answer.has ? 'yes' : 'no' }}{{ answer.detail ? ', ' + answer.detail : '' }}
+                <button type="button" class="ghost" (click)="forget(answer.key)">Forget<span class="visually-hidden"> the answer about {{ answer.skill }}</span></button>
+              </li>
+            }
+          </ul>
+        }
+        @if (text() && !newer()) {
+          <button type="button" class="ghost" (click)="again.set(true)">Read my resume again</button>
+        }
+      </details>
+    } @else if (!text()) {
+      <h2 id="resume-title">Add your resume first</h2>
+      <p>Choose it on <a href="/">Find jobs</a>, then come back here. Nana starts from the resume you use there.</p>
+    } @else if (!hasAi()) {
+      <h2 id="resume-title">Set up an AI first</h2>
+      <p>Nana needs one to read and tailor your resume. Open AI settings on <a href="/">Find jobs</a>, then come back here.</p>
+    } @else {
+      <h2 id="resume-title">Let Nana read your resume</h2>
+      <p>Is this you? Nana takes these details out before your AI sees the resume, and uses them in your applications.</p>
+      <form (submit)="$event.preventDefault(); readAgain()">
+        <div class="fields">
+          <label class="wide">Full name <input #name required maxlength="100" [value]="contact().name" (input)="setContact('name', name.value)" /></label>
+          <label class="wide">Email <input #email required type="email" maxlength="200" [value]="contact().email ?? ''" (input)="setContact('email', email.value)" /></label>
+          <label class="wide">Phone <input #phone type="tel" maxlength="40" [value]="contact().phone ?? ''" (input)="setContact('phone', phone.value)" /></label>
+          <label class="wide">City and country <input #place maxlength="100" [value]="contact().location ?? ''" (input)="setContact('location', place.value)" /></label>
+        </div>
+        <div class="row">
+          <button type="submit" class="ghost" [disabled]="!canStart()">Read my resume</button>
+          @if (again()) {
+            <button type="button" class="ghost" (click)="again.set(false)">Not now</button>
+          }
+        </div>
+      </form>
+      <p class="muted">Your resume's text and these details are saved to your account when you agree with them. The file itself is not uploaded.</p>
+    }
+  </section>
+}

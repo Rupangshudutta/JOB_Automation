@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { Account } from './account';
 import { GoogleButton } from './google-button';
 import { Jobs } from './jobs';
+import { Resume } from './resume';
 
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [GoogleButton, Jobs],
+  imports: [GoogleButton, Jobs, Resume],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

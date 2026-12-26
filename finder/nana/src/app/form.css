@@ -1,0 +1,81 @@
+form {
+  margin-bottom: 16px;
+}
+
+fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px 12px;
+}
+
+legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+legend .muted {
+  font-weight: 400;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-right: 16px;
+}
+
+.choice input {
+  min-height: 0;
+}
+
+.wide {
+  display: grid;
+  gap: 4px;
+}
+
+.wide input,
+.wide select,
+textarea {
+  width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 40px;
+  font: inherit;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.entry {
+  margin: 0 0 12px;
+}
+
+.entry ul {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+h2,
+h3 {
+  margin: 0 0 8px;
+}
+
+h3 {
+  font-size: 15px;
+}
