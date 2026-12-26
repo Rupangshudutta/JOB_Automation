@@ -1,6 +1,6 @@
 # JOB_Automation
 
-**Job Finder** is a website that finds jobs from a resume. Upload a PDF, DOCX or TXT file, choose where and how you want to work, and get a ranked list that says why each job matched. No login, and your resume is never uploaded to the site.
+**Job Finder** is a website that finds jobs from a resume. Upload a PDF, DOCX or TXT file, choose where and how you want to work, and get a ranked list that says why each job matched. Finding jobs needs no login, and never uploads your resume.
 
 The repo also holds **Nana**, the earlier personal assistant that runs on one laptop.
 
@@ -76,7 +76,7 @@ flowchart TB
 
 </details>
 
-Every diagram in this repo is a picture: tap it to open it large and zoom in. Where Nana will run, which database it will use and how it will fill forms are not decided yet.
+Every diagram in this repo is a picture: tap it to open it large and zoom in. Nana is moving from the laptop onto this website, one small step at a time: [issue #17](https://github.com/Rupangshudutta/JOB_Automation/issues/17) has the steps. The diagrams show Nana as it runs today.
 
 **Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 233 tests and a deploy dry run pass in CI. The AI options and **Go with AI** are tested in Chromium against stand-in AI servers and stand-in job forms, not yet against a real key, llamafile or LM Studio, or a real employer's form. A real Adzuna key is untested too.
 

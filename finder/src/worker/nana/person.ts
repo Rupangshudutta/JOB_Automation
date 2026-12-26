@@ -6,7 +6,9 @@
  */
 import { canMove, SOURCES_NOT_IN_NANA, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../../core/applications";
 import { openingKey } from "../../core/dedupe";
+import type { AboutMe, SaveProfile, StoredKeywords } from "../../core/profile-data";
 import { sha256Hex } from "../../core/text";
+import type { SkillAnswer } from "../../agents/questions";
 import type { GoogleAccount } from "./google";
 
 const DAY_MS = 86_400_000;
@@ -14,9 +16,12 @@ const SESSION_MS = 30 * DAY_MS;
 
 /** Every table with a person's data, and the columns they get when they download it. Children come before parents. */
 export const PERSONAL_TABLES: Readonly<Record<string, string>> = {
+  application_data: "application_id, kind, data, updated_at",
   application_events: "application_id, number, at, from_state, to_state",
   applications:
     "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, description, added_at, updated_at",
+  skill_answers: "skill, has, detail, updated_at",
+  profiles: "facts, updated_at",
   sessions: "created_at, seen_at, expires_at",
 };
 
@@ -39,9 +44,12 @@ interface ApplicationRow {
   posted_at: number | null;
   added_at: number;
   updated_at: number;
+  read: number;
 }
+const KEYWORDS = "keywords";
 const SUMMARY_COLUMNS =
-  "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, added_at, updated_at";
+  "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, added_at, updated_at, " +
+  `EXISTS (SELECT 1 FROM application_data d WHERE d.user_id = applications.user_id AND d.application_id = applications.id AND d.kind = '${KEYWORDS}') AS read`;
 const toSummary = (row: ApplicationRow): ApplicationSummary => ({
   id: row.id,
   state: row.state,
@@ -60,6 +68,7 @@ const toSummary = (row: ApplicationRow): ApplicationSummary => ({
   postedAt: row.posted_at,
   addedAt: row.added_at,
   updatedAt: row.updated_at,
+  read: row.read === 1,
 });
 
 const randomHex = (bytes: number): string => [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -134,9 +143,10 @@ export class Person {
   }
 
   async application(id: string): Promise<ApplicationDetail | null> {
-    const [found, events] = await this.db.batch<Record<string, unknown>>([
+    const [found, events, asks] = await this.db.batch<Record<string, unknown>>([
       this.db.prepare(`SELECT ${SUMMARY_COLUMNS}, description FROM applications WHERE user_id = ? AND id = ?`).bind(this.id, id),
       this.db.prepare("SELECT at, from_state, to_state FROM application_events WHERE user_id = ? AND application_id = ? ORDER BY number").bind(this.id, id),
+      this.db.prepare("SELECT data FROM application_data WHERE user_id = ? AND application_id = ? AND kind = ?").bind(this.id, id, KEYWORDS),
     ]);
     const row = found!.results[0] as unknown as (ApplicationRow & { description: string }) | undefined;
     if (!row) return null;
@@ -144,6 +154,7 @@ export class Person {
     return {
       ...toSummary(row),
       description: row.description,
+      asks: asks!.results[0] ? (JSON.parse(asks!.results[0].data as string) as StoredKeywords) : null,
       history: [{ at: row.added_at, from: null, to: "review" }, ...moves.map((move) => ({ at: move.at, from: move.from_state, to: move.to_state }))],
     };
   }
@@ -196,6 +207,60 @@ export class Person {
     }
     const row = await this.db.prepare("SELECT state FROM applications WHERE user_id = ? AND id = ?").bind(this.id, id).first<{ state: ApplicationState }>();
     return row ? { moved: false, state: row.state } : null;
+  }
+
+  // ── what Nana knows about the person ───────────────────────────────────────
+
+  async about(): Promise<AboutMe> {
+    const [profiles, answers] = await this.db.batch<Record<string, unknown>>([
+      this.db.prepare("SELECT facts, source, updated_at FROM profiles WHERE user_id = ?").bind(this.id),
+      this.db.prepare("SELECT key, skill, has, detail FROM skill_answers WHERE user_id = ? ORDER BY skill COLLATE NOCASE").bind(this.id),
+    ]);
+    const profile = profiles!.results[0] as { facts: string; source: string; updated_at: number } | undefined;
+    return {
+      profile: profile ? { facts: { ...JSON.parse(profile.facts), confirmed: [] }, source: profile.source, updatedAt: profile.updated_at } : null,
+      answers: (answers!.results as unknown as (Omit<SkillAnswer, "has"> & { has: number })[]).map((answer) => ({ ...answer, has: answer.has === 1 })),
+    };
+  }
+
+  async saveProfile({ facts, source }: SaveProfile, now: number): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO profiles (user_id, facts, source, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE SET facts = excluded.facts, source = excluded.source, updated_at = excluded.updated_at`,
+      )
+      .bind(this.id, JSON.stringify(facts), source, now)
+      .run();
+  }
+
+  async saveAnswers(answers: readonly SkillAnswer[], now: number): Promise<void> {
+    await this.db.batch(
+      answers.map(({ key, skill, has, detail }) =>
+        this.db
+          .prepare(
+            `INSERT INTO skill_answers (user_id, key, skill, has, detail, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (user_id, key) DO UPDATE SET skill = excluded.skill, has = excluded.has, detail = excluded.detail, updated_at = excluded.updated_at`,
+          )
+          .bind(this.id, key, skill, has ? 1 : 0, detail || null, now),
+      ),
+    );
+  }
+
+  async forgetAnswer(key: string): Promise<void> {
+    await this.db.prepare("DELETE FROM skill_answers WHERE user_id = ? AND key = ?").bind(this.id, key).run();
+  }
+
+  /** What one of this person's jobs asks for. False when the job is not theirs. */
+  async saveKeywords(id: string, asks: StoredKeywords, now: number): Promise<boolean> {
+    const { meta } = await this.db
+      .prepare(
+        `INSERT INTO application_data (user_id, application_id, kind, data, updated_at)
+         SELECT user_id, id, ?3, ?4, ?5 FROM applications WHERE user_id = ?1 AND id = ?2
+         ON CONFLICT (user_id, application_id, kind) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+      )
+      .bind(this.id, id, KEYWORDS, JSON.stringify(asks), now)
+      .run();
+    return meta.changes > 0;
   }
 
   // ── the account ────────────────────────────────────────────────────────────

@@ -11,7 +11,7 @@ const id = (n: number): string => String(n).padStart(32, '0');
 function job(n: number, more: Partial<ApplicationSummary> = {}): ApplicationSummary {
   return {
     id: id(n), state: 'review', title: `Developer ${n}`, company: 'Globex', location: 'Kolkata', workMode: 'remote', source: 'lever',
-    credit: { label: 'Lever', url: 'https://lever.test' }, url: 'https://jobs.test/1', applyUrl: 'https://jobs.test/1/apply', score: 80,
+    credit: { label: 'Lever', url: 'https://lever.test' }, url: 'https://jobs.test/1', applyUrl: 'https://jobs.test/1/apply', score: 80, read: false,
     matched: ['Apex'], missing: ['LWC'], experienceMin: 2, postedAt: Date.now(), addedAt: Date.now(), updatedAt: Date.now(), ...more,
   };
 }
@@ -39,6 +39,7 @@ describe('Jobs', () => {
     fixture = TestBed.createComponent(Jobs);
     fixture.detectChanges();
     http.expectOne(BASE).flush({ applications: jobs });
+    http.expectOne('/api/nana/about').flush({ profile: null, answers: [] });
     await settle();
   }
   function saveProfile(): void {
@@ -77,7 +78,7 @@ describe('Jobs', () => {
     expect(text('.banner.ok')).toContain('Developer 1 at Globex is now in In progress.');
 
     await press('Show it');
-    http.expectOne(`${BASE}/${id(1)}`).flush({ ...job(1, { state: 'approved' }), description: '', history: [] } satisfies ApplicationDetail);
+    http.expectOne(`${BASE}/${id(1)}`).flush({ ...job(1, { state: 'approved' }), description: '', asks: null, history: [] } satisfies ApplicationDetail);
     await settle();
     expect(titles()).toEqual(['Developer 1']);
     expect(text('.jobs')).toContain('Approved, waiting for Nana');
@@ -155,7 +156,7 @@ describe('Jobs', () => {
     await start([job(1)]);
     page().querySelector<HTMLButtonElement>('.title')!.click();
     http.expectOne(`${BASE}/${id(1)}`).flush({
-      ...job(1, { applyUrl: 'javascript:alert(1)' }), description: '<img src=x onerror=alert(1)> Apex',
+      ...job(1, { applyUrl: 'javascript:alert(1)' }), description: '<img src=x onerror=alert(1)> Apex', asks: null,
       history: [{ at: Date.now(), from: null, to: 'review' }],
     } satisfies ApplicationDetail);
     await settle();

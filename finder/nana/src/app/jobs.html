@@ -44,6 +44,13 @@
   }
 </div>
 
+@if (assistant.doing(); as sentence) {
+  <p class="muted" role="status">{{ sentence }} Keep this tab open.</p>
+}
+@if (assistant.error(); as message) {
+  <p class="banner error" role="alert">{{ message }}</p>
+}
+
 @if (hidden()) {
   <p class="muted">
     {{ hidden() }} more in this list {{ hidden() === 1 ? 'is' : 'are' }} hidden by your filters.
@@ -93,6 +100,9 @@
             </div>
           </div>
           <div class="actions">
+            @if (job.state === 'questions') {
+              <button type="button" class="yes" (click)="open(job)">Answer</button>
+            }
             @for (action of actions(job); track action.to) {
               <button type="button" [class]="action.kind" [disabled]="busy().has(job.id)" (click)="act(job, action)">{{ action.label }}</button>
             }
@@ -112,12 +122,22 @@
       @if (safeUrl(job.applyUrl); as href) {
         <p><a [href]="href" target="_blank" rel="noopener noreferrer">Open the job posting in a new tab</a></p>
       }
+      @if (job.state === 'questions') {
+        <app-questions [job]="job" (saved)="answered()" />
+      }
       <h3>Match score: {{ job.score }}</h3>
       @if (job.matched.length) {
         <p>You have: {{ job.matched.join(', ') }}</p>
       }
       @if (job.missing.length) {
         <p>Not in your profile: {{ job.missing.join(', ') }}</p>
+      }
+      @if (job.asks; as asks) {
+        <h3>What the job asks for</h3>
+        <p>{{ asks.keywords.length ? keywordList(asks.keywords) : 'No skills are named in the posting.' }}</p>
+        @if (asks.note; as note) {
+          <p class="muted">{{ note }}</p>
+        }
       }
       <h3>What happened</h3>
       <ol class="history">

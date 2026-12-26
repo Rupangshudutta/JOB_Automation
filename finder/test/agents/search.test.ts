@@ -56,6 +56,7 @@ describe("the tools", () => {
     expect(box().call("search_resume", { query: "SOQL" })).toMatchObject({ ok: true, value: expect.arrayContaining([expect.objectContaining({ id: "j1g1b3" })]) });
     expect(box().call("search_answers", { query: "notice period" })).toEqual({ ok: true, value: [{ question: "What is your notice period?", answer: "30 days" }] });
     expect(box().call("read_job", { part: "requirements" })).toEqual({ ok: true, value: "Requirements\n- Apex and SOQL" });
+    expect(box().call("read_job", {})).toEqual({ ok: true, value: context.job.description });
     expect(box().call("read_job", { part: "duties" })).toMatchObject({ value: expect.stringContaining("no such part") });
   });
 
@@ -81,6 +82,6 @@ describe("the tools", () => {
   it("only offer what an agent was given", () => {
     expect(new ToolBox(context, ["read_job"]).call("ask_person", { question: "Anything?" })).toMatchObject({ ok: false });
     const [spec] = toolSpecs(["read_job"]);
-    expect(spec).toMatchObject({ name: "read_job", parameters: { type: "object", required: ["part"], properties: { part: { enum: ["requirements", "duties", "other"] } } } });
+    expect(spec).toMatchObject({ name: "read_job", parameters: { type: "object", properties: { part: { enum: ["all", "requirements", "duties", "other"] } } } });
   });
 });
