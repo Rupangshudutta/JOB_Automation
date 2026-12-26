@@ -11,6 +11,7 @@
   },
   "include": [
     "src/core",
+    "src/agents",
     "src/sources",
     "src/worker",
     "test",

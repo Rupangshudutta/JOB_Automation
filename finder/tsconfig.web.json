@@ -13,6 +13,7 @@
   },
   "include": [
     "src/core",
+    "src/agents",
     "src/web",
     "vite.config.ts",
     "test/web"
