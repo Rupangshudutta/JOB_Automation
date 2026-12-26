@@ -1,0 +1,79 @@
+<header class="top">
+  <div>
+    <h1>Nana</h1>
+    <p class="sub">Jobs matched to your resume. Nothing is sent or submitted without you.</p>
+  </div>
+  <nav class="links" aria-label="Site">
+    <a href="/">Find jobs</a>
+    @if (account.me(); as me) {
+      <button type="button" class="ghost" [attr.aria-expanded]="showAccount()" aria-controls="account" (click)="toggleAccount()">
+        {{ me.name }}
+      </button>
+    }
+  </nav>
+</header>
+
+@if (account.error(); as message) {
+  <p class="banner error" role="alert">{{ message }}</p>
+}
+
+@if (showAccount() && account.me(); as me) {
+  <section id="account" class="card" aria-labelledby="account-title">
+    <h2 id="account-title">Your account</h2>
+    <p class="muted">Signed in as {{ me.email }}</p>
+    @if (confirmDelete()) {
+      <p><strong>Delete your account and everything stored with it?</strong> This cannot be undone here.</p>
+      <div class="row">
+        <button type="button" class="danger" [disabled]="account.busy()" (click)="deleteAccount()">Delete my account and data</button>
+        <button type="button" class="ghost" [disabled]="account.busy()" (click)="confirmDelete.set(false)">Keep my account</button>
+      </div>
+    } @else {
+      <div class="row">
+        <button type="button" class="ghost" [disabled]="account.busy()" (click)="signOut()">Sign out</button>
+        <a class="ghost" href="/api/nana/me/data" download="nana-my-data.json">Download my data</a>
+        <button type="button" class="ghost" (click)="confirmDelete.set(true)">Delete my account</button>
+        <a href="/privacy">Privacy</a>
+      </div>
+    }
+  </section>
+}
+
+<main>
+  @switch (account.state()) {
+    @case ('loading') {
+      <p class="muted" role="status">Opening Nana…</p>
+    }
+    @case ('failed') {
+      <button type="button" class="ghost" (click)="account.start()">Try again</button>
+    }
+    @case ('closed') {
+      <section class="card">
+        <h2>Nana is not open yet</h2>
+        <p>You can already <a href="/">find jobs that match your resume</a>, with no account.</p>
+      </section>
+    }
+    @case ('signed-out') {
+      <section class="card" aria-labelledby="sign-in-title">
+        <h2 id="sign-in-title">Sign in to use Nana</h2>
+        <p>Nana keeps your jobs, answers and tailored resumes for you, so they need an account. Finding jobs does not.</p>
+        @if (account.googleClientId(); as clientId) {
+          <app-google-button [clientId]="clientId" (credential)="account.signInWithGoogle($event)" />
+        }
+        @if (account.testSignIn()) {
+          <form class="row" (submit)="$event.preventDefault(); account.signInAsTester(tester.value)">
+            <label for="tester">Test name</label>
+            <input #tester id="tester" required maxlength="40" value="Tester" />
+            <button type="submit" class="ghost" [disabled]="account.busy()">Sign in as a tester</button>
+          </form>
+        }
+        <p class="muted">From Google we keep only your name, email address and account id. <a href="/privacy">What we store</a></p>
+      </section>
+    }
+    @case ('signed-in') {
+      <section class="card">
+        <h2>Your account is ready</h2>
+        <p>Your jobs will appear here in the next step. Until then, <a href="/">Find jobs</a> works as usual.</p>
+      </section>
+    }
+  }
+</main>

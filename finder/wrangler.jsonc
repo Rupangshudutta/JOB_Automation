@@ -9,7 +9,7 @@
   // `wrangler deploy` builds the browser app first, so a deploy never ships without it.
   "build": { "command": "npm run build:web" },
 
-  // The browser app, built by `npm run build:web` into dist/web. /api/* goes to the Worker first.
+  // The browser apps, built by `npm run build:web`: Find jobs into dist/web and Nana into dist/web/nana. /api/* goes to the Worker first.
   "assets": {
     "directory": "./dist/web",
     "binding": "ASSETS",
@@ -38,13 +38,19 @@
 
   // 20 searches per minute per IP, per Cloudflare location. namespace_id must be unique in your account.
   "ratelimits": [
-    { "name": "SEARCH_LIMITER", "namespace_id": "4201", "simple": { "limit": 20, "period": 60 } }
+    { "name": "SEARCH_LIMITER", "namespace_id": "4201", "simple": { "limit": 20, "period": 60 } },
+    // Every Nana request, per IP.
+    { "name": "NANA_LIMITER", "namespace_id": "4202", "simple": { "limit": 240, "period": 60 } }
   ],
 
   // Not secret. Secrets (ADZUNA_APP_ID, ADZUNA_APP_KEY, HIMALAYAS_API_KEY, ADMIN_TOKEN, TURNSTILE_SECRET_KEY)
   // go in with `npx wrangler secret put NAME`, never in this file.
   "vars": {
     "DAILY_WRITE_BUDGET": "80000",
-    "TURNSTILE_SITE_KEY": ""
+    "TURNSTILE_SITE_KEY": "",
+    // The off switch: any other value closes Nana, and Find jobs carries on.
+    "NANA": "on",
+    // The site's Google sign-in client id. Public by design. While it is empty, Nana says it is not open yet.
+    "GOOGLE_CLIENT_ID": ""
   }
 }

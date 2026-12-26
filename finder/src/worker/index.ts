@@ -1,30 +1,16 @@
 /**
  * Worker entry point.
- *   fetch:     /api/* routes; everything else is the static web app (ASSETS).
+ *   fetch:     /api/* routes (Nana's are in nana/routes.ts); everything else is the static web app (ASSETS).
  *   scheduled: one ingest unit per cron tick (see ingest.ts).
  */
 import { SearchRequestSchema } from "../core/types";
 import { getJob } from "./db";
 import type { Env } from "./env";
+import { json, problem, readJson } from "./http";
 import { runNextUnit } from "./ingest";
+import { handleNana } from "./nana/routes";
 import { ensureSchema } from "./schema";
 import { searchJobs, sourceStatuses } from "./search";
-
-const MAX_BODY_BYTES = 64 * 1024;
-const SECURITY_HEADERS = {
-  "Content-Type": "application/json; charset=utf-8",
-  "Cache-Control": "no-store",
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "no-referrer",
-};
-
-export function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { ...SECURITY_HEADERS, ...extra } });
-}
-
-function problem(status: number, message: string, detail?: unknown): Response {
-  return json({ error: message, ...(detail === undefined ? {} : { detail }) }, status);
-}
 
 /** Constant-time comparison, so the admin token cannot be guessed one character at a time. */
 function sameSecret(a: string, b: string): boolean {
@@ -33,14 +19,6 @@ function sameSecret(a: string, b: string): boolean {
   let diff = left.length ^ right.length;
   for (let i = 0; i < Math.max(left.length, right.length); i++) diff |= (left[i] ?? 0) ^ (right[i] ?? 0);
   return diff === 0;
-}
-
-async function readJson(request: Request): Promise<unknown> {
-  const length = Number(request.headers.get("Content-Length") ?? 0);
-  if (length > MAX_BODY_BYTES) throw new RangeError("body too large");
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new RangeError("body too large");
-  return JSON.parse(text);
 }
 
 async function turnstileOk(env: Env, request: Request): Promise<boolean> {
@@ -62,6 +40,8 @@ export async function handleApi(request: Request, env: Env, now = Date.now()): P
   const path = url.pathname;
   // Creates the tables on a brand-new database (first request after a deploy from GitHub).
   await ensureSchema(env.DB);
+
+  if (path.startsWith("/api/nana/")) return handleNana(request, env, now);
 
   if (path === "/api/health" && request.method === "GET") {
     const row = await env.DB.prepare("SELECT COUNT(*) AS jobs FROM jobs").first<{ jobs: number }>();
