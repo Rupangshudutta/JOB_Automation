@@ -1,0 +1,56 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import type { AddJobs, AddResult, ApplicationDetail, ApplicationState, ApplicationSummary } from '../../../src/core/applications';
+import { isGoodMatch } from '../../../src/core/score';
+import type { SearchResponse } from '../../../src/core/types';
+import { loadSaved, profileFromFields, searchBody } from '../../../src/web/saved';
+
+const BASE = '/api/nana/applications';
+/** More than one screen needs, so that openings already in the lists do not leave the search empty. */
+const SEARCH_LIMIT = 50;
+
+export interface NewJobs extends AddResult {
+  /** Good matches the search found, before leaving out the ones already here. */
+  matches: number;
+}
+
+/** The only place that knows the addresses of the jobs API. */
+@Injectable({ providedIn: 'root' })
+export class JobsApi {
+  private readonly http = inject(HttpClient);
+
+  async list(): Promise<ApplicationSummary[]> {
+    return (await firstValueFrom(this.http.get<{ applications: ApplicationSummary[] }>(BASE))).applications;
+  }
+
+  get(id: string): Promise<ApplicationDetail> {
+    return firstValueFrom(this.http.get<ApplicationDetail>(`${BASE}/${id}`));
+  }
+
+  move(id: string, from: ApplicationState, to: ApplicationState): Promise<{ state: ApplicationState }> {
+    return firstValueFrom(this.http.post<{ state: ApplicationState }>(`${BASE}/${id}/state`, { from, to }));
+  }
+
+  /** True when Find jobs has a resume or profile saved in this browser. */
+  hasProfile(): boolean {
+    return loadSaved() !== null;
+  }
+
+  /** Searches with the profile and choices from Find jobs, and puts the good matches in the review list. */
+  async findNew(): Promise<NewJobs> {
+    const saved = loadSaved();
+    if (!saved) throw new Error('Add your resume on Find jobs first. Nana searches with that profile.');
+    const body = searchBody(profileFromFields(saved.fields, saved.draft), saved.search, SEARCH_LIMIT);
+    const { matches } = await firstValueFrom(this.http.post<SearchResponse>('/api/search', body));
+    const good = matches.filter(isGoodMatch);
+    if (!good.length) return { matches: 0, added: 0, known: 0 };
+    const jobs: AddJobs['jobs'] = good.map((match) => ({
+      id: match.job.id,
+      score: match.score,
+      matched: match.matchedSkills.slice(0, 40),
+      missing: match.missingSkills.slice(0, 40),
+    }));
+    return { matches: good.length, ...(await firstValueFrom(this.http.post<AddResult>(BASE, { jobs }))) };
+  }
+}

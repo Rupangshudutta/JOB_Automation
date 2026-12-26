@@ -6,7 +6,7 @@
  * ever set with textContent (never innerHTML), and links are allowed only when
  * they are http(s), so a hostile job posting cannot run script on this page.
  */
-import { extractProfile, seniorityFromYears } from "../core/profile";
+import { extractProfile } from "../core/profile";
 import type { CandidateProfile, JobMatch, LlmFit, SearchResponse, SourceStatus } from "../core/types";
 import { NEAR_WORK, SAME_WORK } from "../core/work";
 import { profileWithLlm, rerankWithLlm } from "./ai";
@@ -17,7 +17,7 @@ import {
   type ClientOptions, type LlmMode, type LlmProvider, type LlmSettings, type Preset,
 } from "./llm";
 import { createProvider } from "./provider";
-import { clearSaved, loadSaved, save, type SavedState } from "./saved";
+import { clearSaved, loadSaved, profileFromFields, save, searchBody, type SavedState } from "./saved";
 
 // ── tiny DOM helpers ─────────────────────────────────────────────────────────
 
@@ -49,7 +49,6 @@ function setStatus(id: string, message: string, error = false): void {
   element.classList.toggle("error", error);
 }
 
-const splitList = (text: string): string[] => [...new Set(text.split(/[,\n]/).map((part) => part.trim()).filter(Boolean))];
 
 // ── state ────────────────────────────────────────────────────────────────────
 
@@ -164,24 +163,7 @@ function showProfile(value: CandidateProfile): void {
   $<HTMLTextAreaElement>("p-skills").value = value.skills.map((skill) => skill.name).join(", ");
 }
 
-/** The profile as the user edited it. Evidence lines are kept for skills that are still listed. */
-function readProfile(): CandidateProfile {
-  const yearsText = $<HTMLInputElement>("p-years").value.trim();
-  const years = yearsText === "" ? null : Math.min(50, Math.max(0, Number(yearsText)));
-  const evidence = new Map((profile?.skills ?? []).map((skill) => [skill.name.toLowerCase(), skill.evidence]));
-  const headline = $<HTMLInputElement>("p-headline").value.trim() || null;
-  const roles = splitList($<HTMLInputElement>("p-roles").value).slice(0, 8);
-  return {
-    headline,
-    targetRoles: roles.length ? roles : headline ? [headline] : [],
-    skills: splitList($<HTMLTextAreaElement>("p-skills").value)
-      .slice(0, 80)
-      .map((name) => ({ name: name.slice(0, 60), evidence: evidence.get(name.toLowerCase()) ?? "" })),
-    totalYears: years !== null && Number.isFinite(years) ? years : null,
-    seniority: seniorityFromYears(years !== null && Number.isFinite(years) ? years : null),
-    homeCountry: profile?.homeCountry ?? null,
-  };
-}
+const readProfile = (): CandidateProfile => profileFromFields(typedFields(), profile);
 
 function wireProfile(): void {
   wireAiJob("ai-profile", "profile-status", "AI could not read the resume.", async (llm, say) => {
@@ -209,6 +191,15 @@ function wireProfile(): void {
 
 const FIELD_IDS = { headline: "p-headline", years: "p-years", roles: "p-roles", skills: "p-skills" } as const;
 const field = (name: keyof typeof FIELD_IDS) => $<HTMLInputElement>(FIELD_IDS[name]);
+const typedFields = (): SavedState["fields"] => ({ headline: field("headline").value, years: field("years").value, roles: field("roles").value, skills: field("skills").value });
+const searchChoices = (): SavedState["search"] => ({
+  mode: (checked("mode")[0] ?? "auto") as SavedState["search"]["mode"],
+  text: $<HTMLInputElement>("s-text").value,
+  where: checked("where") as SavedState["search"]["where"],
+  how: checked("how") as SavedState["search"]["how"],
+  unclear: $<HTMLInputElement>("s-unclear").checked,
+  days: $<HTMLSelectElement>("s-days").value,
+});
 
 /** Saves the resume text, the profile form as typed and the search choices in this browser. */
 function remember(): void {
@@ -217,15 +208,8 @@ function remember(): void {
     version: 1,
     resume: { name: resumeName, text: resumeText },
     draft: profile,
-    fields: { headline: field("headline").value, years: field("years").value, roles: field("roles").value, skills: field("skills").value },
-    search: {
-      mode: (checked("mode")[0] ?? "auto") as SavedState["search"]["mode"],
-      text: $<HTMLInputElement>("s-text").value,
-      where: checked("where") as SavedState["search"]["where"],
-      how: checked("how") as SavedState["search"]["how"],
-      unclear: $<HTMLInputElement>("s-unclear").checked,
-      days: $<HTMLSelectElement>("s-days").value,
-    },
+    fields: typedFields(),
+    search: searchChoices(),
   });
   $("saved-row").hidden = !saved;
 }
@@ -286,23 +270,13 @@ function wireSearch(): void {
 /** Returns the matches, or null when it could not search (the reason is then on the page). */
 async function runSearch(): Promise<JobMatch[] | null> {
   profile = readProfile();
-  const mode = (checked("mode")[0] ?? "auto") as "auto" | "role" | "headline";
-  const text = $<HTMLInputElement>("s-text").value.trim();
-  if (mode !== "auto" && !text) return cannotSearch("Type a role or headline, or choose 'My profile'.");
-  if (mode === "auto" && profile.targetRoles.length === 0 && profile.skills.length === 0) {
-    return cannotSearch("Add at least one role or skill to your profile first.");
+  const choices = searchChoices();
+  let body: Record<string, unknown>;
+  try {
+    body = searchBody(profile, choices, 30);
+  } catch (error) {
+    return cannotSearch((error as Error).message);
   }
-  const days = $<HTMLSelectElement>("s-days").value;
-  const body = {
-    profile,
-    mode,
-    ...(mode === "auto" ? {} : { text }),
-    where: checked("where"),
-    how: checked("how"),
-    includeUnclear: $<HTMLInputElement>("s-unclear").checked,
-    ...(days ? { postedWithinDays: Number(days) } : {}),
-    limit: 30,
-  };
   const button = $<HTMLButtonElement>("search");
   button.disabled = true;
   setStatus("search-status", "Searching…");
@@ -316,7 +290,7 @@ async function runSearch(): Promise<JobMatch[] | null> {
     llmFits = new Map();
     renderResults();
     renderSources(data.sources);
-    renderElsewhere(mode === "auto" ? (profile.targetRoles[0] ?? profile.headline ?? "") : text);
+    renderElsewhere(choices.mode === "auto" ? (profile.targetRoles[0] ?? profile.headline ?? "") : choices.text.trim());
     setStatus("search-status", data.matches.length ? `${data.matches.length} matches from ${data.candidates} candidates.${data.repeats ? ` ${data.repeats} repeated listings were left out.` : ""}` : "No matches yet. Try ticking more boxes or 'Include unclear'.");
     $("results-card").hidden = false;
     $("ai-rank").hidden = !provider() || data.matches.length === 0;
