@@ -18,16 +18,19 @@ export const APPLICATIONS_SQL = "-- One row per person and opening, from \"found
 
 export const PROFILE_SQL = "-- What Nana knows about a person: the resume as checked facts, and their answers about skills.\n-- The resume's file is never stored, only its text sorted into fields (src/agents/facts.ts).\n\nCREATE TABLE IF NOT EXISTS profiles (\n  user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,\n  facts      TEXT NOT NULL,                     -- JSON, FactStore\n  source     TEXT NOT NULL,                     -- sha256 of the text it was read from, to notice a newer resume\n  updated_at INTEGER NOT NULL\n) WITHOUT ROWID;\n\n-- One answer per skill, asked once and used for every later job.\nCREATE TABLE IF NOT EXISTS skill_answers (\n  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,\n  key        TEXT NOT NULL,                     -- one name for all spellings of the skill\n  skill      TEXT NOT NULL,\n  has        INTEGER NOT NULL,                  -- 1 yes, 0 no\n  detail     TEXT,                              -- where it was used, in the person's own words\n  updated_at INTEGER NOT NULL,\n  PRIMARY KEY (user_id, key)\n) WITHOUT ROWID;\n\n-- What Nana worked out for one application, one row per kind (keywords, and later the resume, form answers and email).\n-- Kept apart from `applications`, so that the list never has to load it.\nCREATE TABLE IF NOT EXISTS application_data (\n  user_id        TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,\n  application_id TEXT NOT NULL,\n  kind           TEXT NOT NULL,\n  data           TEXT NOT NULL,                 -- JSON\n  updated_at     INTEGER NOT NULL,\n  PRIMARY KEY (user_id, application_id, kind)\n) WITHOUT ROWID;\n";
 
+export const FORM_ANSWERS_SQL = "-- Answers a person gave on application forms and wants to use again.\n\nCREATE TABLE IF NOT EXISTS form_answers (\n  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,\n  key        TEXT NOT NULL,                     -- the question without case, spaces and signs\n  company    TEXT NOT NULL,                     -- empty when the answer is good for every employer\n  question   TEXT NOT NULL,\n  answer     TEXT NOT NULL,\n  updated_at INTEGER NOT NULL,\n  PRIMARY KEY (user_id, key, company)\n) WITHOUT ROWID;\n";
+
 /** Every migration file with its SQL, oldest first. */
 export const MIGRATIONS: readonly { file: string; sql: string }[] = [
   { file: "0001_init.sql", sql: SCHEMA_SQL },
   { file: "0002_accounts.sql", sql: ACCOUNTS_SQL },
   { file: "0003_applications.sql", sql: APPLICATIONS_SQL },
   { file: "0004_profile.sql", sql: PROFILE_SQL },
+  { file: "0005_form_answers.sql", sql: FORM_ANSWERS_SQL },
 ];
 
 /** One name from each migration is not enough: a deploy may add a table to a database that has all the older ones. */
-const TABLES = ["jobs", "jobs_fts", "source_state", "usage_daily", "users", "sessions", "applications", "application_events", "profiles", "skill_answers", "application_data"];
+const TABLES = ["jobs", "jobs_fts", "source_state", "usage_daily", "users", "sessions", "applications", "application_events", "profiles", "skill_answers", "application_data", "form_answers"];
 
 /** Splits SQL into statements, dropping comment lines and keeping CREATE TRIGGER ... END; blocks whole. */
 export function splitStatements(sql: string): string[] {

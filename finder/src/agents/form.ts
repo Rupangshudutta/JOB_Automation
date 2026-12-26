@@ -10,6 +10,7 @@
  */
 import { z } from "zod";
 import type { FactStore } from "./facts";
+import { cleanLabel, RESUME_VALUE, type FormSite } from "./form-text";
 import { meaning } from "./terms";
 
 export const FIELD_KINDS = ["text", "textarea", "select", "radio", "checkboxes", "checkbox", "yesno", "combobox", "autocomplete", "file"] as const;
@@ -29,9 +30,6 @@ export type FormField = z.infer<typeof FormFieldSchema>;
 
 // ── which form is it? ────────────────────────────────────────────────────────
 
-export const FORM_SITES = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby" } as const;
-export type FormSite = keyof typeof FORM_SITES;
-
 /** The address of the form itself, or null when Nana cannot fill that site. */
 export function detectForm(address: string): { site: FormSite; url: string } | null {
   let url: URL;
@@ -50,8 +48,6 @@ export function detectForm(address: string): { site: FormSite; url: string } | n
 
 // ── questions ────────────────────────────────────────────────────────────────
 
-/** The question as a person reads it: one line, without the marks for "required". */
-export const cleanLabel = (label: string): string => label.normalize("NFKC").replace(/✱/g, " ").replace(/\s+/g, " ").trim().replace(/\s*\*+$/, "").trim();
 const plain = (text: string): string => cleanLabel(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 /** The same for every way of writing one question. */
 export const questionKey = (label: string): string => plain(label).slice(0, 300);
@@ -161,7 +157,6 @@ export interface Decision {
   suggestion: string | null;
 }
 
-export const RESUME_VALUE = "resume";
 const RESUME_FILE = /resume|résumé|\bcv\b|curriculum/i;
 
 export interface Known {

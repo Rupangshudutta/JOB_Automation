@@ -3,7 +3,7 @@
  */
 import { z } from "zod";
 import { AddJobsSchema, MoveSchema, STATES } from "../../core/applications";
-import { ForgetAnswerSchema, SaveAnswersSchema, SaveKeywordsSchema, SaveProfileSchema, StoredResumeSchema } from "../../core/profile-data";
+import { ForgetAnswerSchema, ForgetFormAnswerSchema, SaveAnswersSchema, SaveFormAnswersSchema, SaveKeywordsSchema, SaveProfileSchema, StoredFormSchema, StoredResumeSchema } from "../../core/profile-data";
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
 import { checkOldestSource } from "../ingest";
@@ -76,6 +76,8 @@ const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
     (await person.saveData(id, "keywords", await body(request, SaveKeywordsSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
   "PUT /applications/:id/resume": async ({ person, request, id, now }) =>
     (await person.saveData(id, "resume", await body(request, StoredResumeSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
+  "PUT /applications/:id/form": async ({ person, request, id, now }) =>
+    (await person.saveData(id, "form", await body(request, StoredFormSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
   // One source for each request, because a free Worker may work only for a moment. The screen asks again for the next one.
   "POST /sources/check": async ({ env, now }) => json(await checkOldestSource(env, (input, init) => fetch(input, init), now)),
   "GET /about": async ({ person }) => json(await person.about()),
@@ -89,6 +91,14 @@ const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
   },
   "POST /answers/forget": async ({ person, request }) => {
     await person.forgetAnswer((await body(request, ForgetAnswerSchema)).key);
+    return json({ forgotten: true });
+  },
+  "PUT /form-answers": async ({ person, request, now }) => {
+    await person.saveFormAnswers((await body(request, SaveFormAnswersSchema)).answers, now);
+    return json({ saved: true });
+  },
+  "POST /form-answers/forget": async ({ person, request }) => {
+    await person.forgetFormAnswer(await body(request, ForgetFormAnswerSchema));
     return json({ forgotten: true });
   },
   "GET /me": async ({ person }) => json(who(person)),
