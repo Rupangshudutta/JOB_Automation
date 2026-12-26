@@ -17,7 +17,8 @@ import { checkDraft } from "./truth";
 /** One step of an agent may look things up this often. After that it has to answer with what it has. */
 export const MAX_TOOL_CALLS = 6;
 const MAX_HITS = 5;
-const MAX_PART_CHARS = 4000;
+/** As long as the longest posting the site stores. */
+const MAX_POSTING_CHARS = 6000;
 
 export interface ToolContext {
   facts: FactStore;
@@ -54,9 +55,9 @@ const TOOLS = {
     run: (args, box) => box.pastAnswers.search(args.query, MAX_HITS).map(({ doc }) => ({ question: doc.question, answer: doc.answer })),
   }),
   read_job: tool({
-    description: "Read one part of the job posting: requirements, duties, or other (company, benefits and the rest).",
-    args: z.object({ part: z.enum(JOB_PARTS) }),
-    run: (args, box) => jobParts(box.context.job.description)[args.part].slice(0, MAX_PART_CHARS) || "The posting has no such part. Try another part.",
+    description: "Read the job posting: all of it, or only its requirements, duties, or other (company, benefits and the rest).",
+    args: z.object({ part: z.enum(["all", ...JOB_PARTS]).default("all") }),
+    run: (args, box) => (args.part === "all" ? box.context.job.description : jobParts(box.context.job.description)[args.part]).slice(0, MAX_POSTING_CHARS) || "The posting has no such part. Try another part.",
   }),
   check_draft: tool({
     description: "Check a resume draft for anything the resume does not support: changed numbers, new skills or tools, missing jobs. Returns the problems to fix.",

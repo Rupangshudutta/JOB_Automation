@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import type { JobKeyword } from '../../../src/agents/job';
 import {
   LISTS,
   STATES,
@@ -8,9 +9,13 @@ import {
   type ApplicationSummary,
   type ListId,
 } from '../../../src/core/applications';
+import { Assistant } from './assistant';
+import { Board } from './board';
 import { describeError } from './describe-error';
 import { safeUrl, scoreBand, timeAgo } from './format';
 import { JobsApi } from './jobs-api';
+import { ProfileStore } from './profile-store';
+import { Questions } from './questions';
 
 interface Action {
   to: ApplicationState;
@@ -47,11 +52,15 @@ const POSTED = [
 @Component({
   selector: 'app-jobs',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Questions],
   templateUrl: './jobs.html',
   styleUrl: './jobs.css',
 })
 export class Jobs {
   private readonly api = inject(JobsApi);
+  private readonly board = inject(Board);
+  private readonly store = inject(ProfileStore);
+  protected readonly assistant = inject(Assistant);
 
   protected readonly lists = LISTS;
   protected readonly posted = POSTED;
@@ -59,7 +68,7 @@ export class Jobs {
   protected readonly timeAgo = timeAgo;
   protected readonly safeUrl = safeUrl;
 
-  protected readonly all = signal<ApplicationSummary[]>([]);
+  protected readonly all = this.board.all;
   protected readonly list = signal<ListId>('review');
   protected readonly minScore = signal(0);
   protected readonly postedHours = signal(0);
@@ -85,10 +94,12 @@ export class Jobs {
   protected readonly hidden = computed(() => this.inList().length - this.shown().length);
 
   constructor() {
-    void this.load().then(() => {
+    this.board.clear();
+    this.store.clear();
+    void this.load().then(async () => {
       // A first visit with a saved profile: look for jobs right away instead of showing an empty page.
-      if (!this.error() && !this.all().length && this.api.hasProfile()) return this.refresh();
-      return undefined;
+      if (!this.error() && !this.all().length && this.api.hasProfile()) await this.refresh();
+      await this.assistant.run();
     });
   }
 
@@ -99,6 +110,10 @@ export class Jobs {
 
   protected stateLabel(state: ApplicationState): string {
     return STATES[state].label;
+  }
+
+  protected keywordList(keywords: readonly JobKeyword[]): string {
+    return keywords.map((item) => (item.must ? item.term : `${item.term} (nice to have)`)).join(', ');
   }
 
   protected show(list: ListId): void {
@@ -116,7 +131,7 @@ export class Jobs {
     this.loading.set(true);
     this.error.set(null);
     try {
-      this.all.set(await this.api.list());
+      await Promise.all([this.board.load(), this.store.load()]);
     } catch (error) {
       this.error.set(describeError(error));
     } finally {
@@ -132,7 +147,7 @@ export class Jobs {
     this.notice.set(null);
     try {
       const { added, matches } = await this.api.findNew();
-      this.all.set(await this.api.list());
+      await this.board.load();
       this.notice.set({ text: this.summary(added, matches) });
     } catch (error) {
       this.error.set(describeError(error));
@@ -176,20 +191,27 @@ export class Jobs {
     this.error.set(null);
     this.notice.set(null);
     try {
-      const { state } = await this.api.move(job.id, job.state, action.to);
+      const state = await this.board.move(job, action.to);
       const moved = { ...job, state };
-      this.all.update((jobs) => jobs.map((item) => (item.id === job.id ? { ...item, state } : item)));
       const list = LISTS.find((item) => item.id === STATES[state].list)!;
       this.notice.set({ text: `${job.title} at ${job.company} is now in ${list.label}.`, job: moved });
       if (list.id !== this.list()) this.close();
       else if (this.selectedId() === job.id) await this.open(moved);
+      void this.assistant.run();
     } catch (error) {
       this.error.set(describeError(error));
       // Another tab or device moved it first: show how things really stand.
-      if (error instanceof HttpErrorResponse && error.status === 409) this.all.set(await this.api.list());
+      if (error instanceof HttpErrorResponse && error.status === 409) await this.board.load();
     } finally {
       this.setBusy(job.id, false);
     }
+  }
+
+  /** The questions are answered: show where the job is now, and let Nana go on. */
+  protected async answered(): Promise<void> {
+    const job = this.all().find((item) => item.id === this.selectedId());
+    if (job) await this.open(job);
+    void this.assistant.run();
   }
 
   private setBusy(id: string, busy: boolean): void {
