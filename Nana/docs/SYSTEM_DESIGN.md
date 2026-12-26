@@ -142,6 +142,11 @@ What this means day to day: you get **one digest a day** with three parts: "appl
 
 Everything runs **on your laptop**, because the LLM is local and the browser automation should use your own logged-in browser profile.
 
+[![Nana architecture](../../docs/diagrams/nana-architecture.png)](../../docs/diagrams/nana-architecture.svg)
+
+<details>
+<summary>Mermaid code: Nana architecture</summary>
+
 ```mermaid
 flowchart LR
     subgraph User["You"]
@@ -195,6 +200,8 @@ flowchart LR
     GW --> LLM
 ```
 
+</details>
+
 ### 3.1 Who owns what (and why)
 
 | Layer | Owns | Does not own |
@@ -213,6 +220,11 @@ flowchart LR
 ---
 
 ## 4. The end-to-end flow
+
+[![A day in Nana](../../docs/diagrams/nana-daily-flow.png)](../../docs/diagrams/nana-daily-flow.svg)
+
+<details>
+<summary>Mermaid code: A day in Nana</summary>
 
 ```mermaid
 sequenceDiagram
@@ -241,6 +253,8 @@ sequenceDiagram
     U->>W: press Submit yourself
     W->>Q: application submitted, prep task enqueued
 ```
+
+</details>
 
 ---
 
@@ -296,8 +310,13 @@ RETURNING id, type, payload;
 
 All scouts produce the same normalized `JobPosting` shape, then share one pipeline:
 
+[![From a job source to the review list](../../docs/diagrams/nana-discovery.png)](../../docs/diagrams/nana-discovery.svg)
+
+<details>
+<summary>Mermaid code: From a job source to the review list</summary>
+
 ```mermaid
-flowchart LR
+flowchart TB
     A["Source adapter<br/>fetch raw"] --> B["Normalize<br/>to JobPosting"]
     B --> C{"Seen before?<br/>url_hash / dedupe_key"}
     C -- yes --> D["Update last_seen_at"]
@@ -305,10 +324,12 @@ flowchart LR
     E -- fail --> F["Store as filtered_out"]
     E -- pass --> G["LLM fit score<br/>JSON output"]
     G --> H["Store job + match"]
-    H --> I{"score >= threshold?"}
+    H --> I{"score at or above<br/>the threshold?"}
     I -- yes --> J["Add to next digest"]
     I -- no --> K["Visible in UI under 'low fit'"]
 ```
+
+</details>
 
 ### 6.1 Scout A: company career pages (top, mid, small companies)
 
@@ -524,6 +545,11 @@ Rendering: an HTML template to PDF (Playwright `page.pdf()`), single column, ATS
 
 ### 8.2 The agent loop
 
+[![How a form is filled](../../docs/diagrams/nana-form-filling.png)](../../docs/diagrams/nana-form-filling.svg)
+
+<details>
+<summary>Mermaid code: How a form is filled</summary>
+
 ```mermaid
 flowchart TD
     A["Open application URL"] --> B["Extract form fields<br/>label, type, options, required"]
@@ -542,6 +568,8 @@ flowchart TD
     J -- no --> K["Upload tailored resume, screenshot"]
     K --> L["Status: ready_to_submit<br/>you click Submit"]
 ```
+
+</details>
 
 The LLM's job inside this loop is narrow: map a field label to a known profile key or a stored question, and, for free-text questions ("Why do you want to work here?"), draft an answer that you approve.
 
@@ -668,6 +696,11 @@ def find_jd_contacts(jd_text: str) -> list[dict[str, str]]:
 
 ## 11. Data model
 
+[![Nana database tables](../../docs/diagrams/nana-database.png)](../../docs/diagrams/nana-database.svg)
+
+<details>
+<summary>Mermaid code: Nana database tables</summary>
+
 ```mermaid
 erDiagram
     COMPANIES ||--o{ JOBS : posts
@@ -736,6 +769,8 @@ erDiagram
         text idempotency_key UK
     }
 ```
+
+</details>
 
 (Columns trimmed for readability; full DDL for the MVP tables is below. `SOURCES`, `CONTACTS`, `QUESTION_ASKS`, `RESUME_VERSIONS`, `OUTREACH_EMAILS`, `INTERVIEW_PREP`, `MOCK_SESSIONS`, `LLM_CALLS` and `NOTIFICATIONS` are defined in their phase.)
 
@@ -849,6 +884,11 @@ Why some choices:
 
 ### 11.2 Application state machine
 
+[![States of an application](../../docs/diagrams/nana-application-states.png)](../../docs/diagrams/nana-application-states.svg)
+
+<details>
+<summary>Mermaid code: States of an application</summary>
+
 ```mermaid
 stateDiagram-v2
     [*] --> pending_review
@@ -873,6 +913,8 @@ stateDiagram-v2
     rejected --> [*]
     closed --> [*]
 ```
+
+</details>
 
 Only the Node API performs transitions, and it rejects illegal ones (e.g. `pending_review` to `submitted`). Every transition writes an `application_events` row. Phase 1 uses only `pending_review`, `approved`, `rejected`. **As built:** you can switch between `approved` and `rejected` until tailoring starts, to undo a mis-click. The table lives in `apps/api/src/jobs/state-machine.ts`, and a test checks it against the database `CHECK` list.
 

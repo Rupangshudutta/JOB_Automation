@@ -75,8 +75,13 @@ What happened on the first real run (2026-11-06, in the build container):
 
 ## 2. The whole trip of one job
 
+[![How a job reaches the review list](../../docs/diagrams/nana-phase0-flow.png)](../../docs/diagrams/nana-phase0-flow.svg)
+
+<details>
+<summary>Mermaid code: How a job reaches the review list</summary>
+
 ```mermaid
-flowchart LR
+flowchart TB
     S["Node scheduler<br/>every minute"] -->|"INSERT task<br/>key = source + window"| T[("tasks table")]
     U["You: POST /api/discovery/run"] --> T
     T -->|"claim with<br/>FOR UPDATE SKIP LOCKED"| W["Python worker"]
@@ -91,6 +96,8 @@ flowchart LR
     A --> D["POST /api/jobs/:id/decision"]
     D --> AP[("applications +<br/>application_events")]
 ```
+
+</details>
 
 Who owns what:
 
