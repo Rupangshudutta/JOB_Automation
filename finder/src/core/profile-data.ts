@@ -23,6 +23,7 @@ export interface AboutMe {
   profile: StoredProfile | null;
   answers: SkillAnswer[];
   formAnswers: SavedAnswer[];
+  emails: WrittenEmail[];
 }
 
 export const SaveAnswersSchema = z.object({ answers: z.array(SkillAnswerSchema).min(1).max(40) });
@@ -86,3 +87,30 @@ export const StoredFieldSchema = FormFieldSchema.omit({ index: true }).extend({
 export type StoredField = z.infer<typeof StoredFieldSchema>;
 export const StoredFormSchema = z.object({ url: z.string().max(2000), fields: z.array(StoredFieldSchema).max(120) });
 export type StoredForm = z.infer<typeof StoredFormSchema>;
+
+/** The email about one job, and where its address came from. */
+export const StoredEmailSchema = z.object({
+  /** Empty when no address was found. */
+  to: z.string().trim().max(254).regex(/^$|^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/),
+  name: z.string().max(200).nullable(),
+  foundIn: z.enum(["posting", "hunter", "you"]).nullable(),
+  evidence: z.string().max(500),
+  ownDomain: z.boolean(),
+  subject: z.string().max(300),
+  /** Empty when nothing was written yet. */
+  body: z.string().max(10_000),
+  byAi: z.boolean(),
+  /** What the person should know, for example that Hunter.io refused the key. */
+  note: z.string().max(1000).nullable(),
+  writtenAt: z.number().int().nullable(),
+  /** When it became a Gmail draft or a file. Sending it is the person's own step, which Nana cannot see. */
+  handedOver: z.object({ at: z.number().int(), as: z.enum(["gmail", "file"]) }).nullable(),
+});
+export type StoredEmail = z.infer<typeof StoredEmailSchema>;
+/** An email that exists already, so that no address gets a second one soon. */
+export interface WrittenEmail {
+  application: string;
+  to: string;
+  title: string;
+  at: number;
+}

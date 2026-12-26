@@ -3,11 +3,12 @@
  */
 import { z } from "zod";
 import { AddJobsSchema, MoveSchema, STATES } from "../../core/applications";
-import { ForgetAnswerSchema, ForgetFormAnswerSchema, SaveAnswersSchema, SaveFormAnswersSchema, SaveKeywordsSchema, SaveProfileSchema, StoredFormSchema, StoredResumeSchema } from "../../core/profile-data";
+import { ForgetAnswerSchema, ForgetFormAnswerSchema, SaveAnswersSchema, SaveFormAnswersSchema, SaveKeywordsSchema, SaveProfileSchema, StoredEmailSchema, StoredFormSchema, StoredResumeSchema } from "../../core/profile-data";
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
 import { checkOldestSource } from "../ingest";
 import { SignInError, verifyGoogleToken, type GoogleAccount } from "./google";
+import { FindContactSchema, HunterError, findAtHunter } from "./hunter";
 import { Person } from "./person";
 
 /** "__Host-" makes the browser keep the cookie to this exact site, over https only. */
@@ -78,6 +79,17 @@ const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
     (await person.saveData(id, "resume", await body(request, StoredResumeSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
   "PUT /applications/:id/form": async ({ person, request, id, now }) =>
     (await person.saveData(id, "form", await body(request, StoredFormSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
+  "PUT /applications/:id/email": async ({ person, request, id, now }) =>
+    (await person.saveData(id, "email", await body(request, StoredEmailSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
+  "POST /contacts/find": async ({ request }) => {
+    const wanted = await body(request, FindContactSchema);
+    try {
+      return json({ contact: await findAtHunter(wanted, (input, init) => fetch(input, init)) });
+    } catch (error) {
+      if (error instanceof HunterError) return problem(502, error.message);
+      throw error;
+    }
+  },
   // One source for each request, because a free Worker may work only for a moment. The screen asks again for the next one.
   "POST /sources/check": async ({ env, now }) => json(await checkOldestSource(env, (input, init) => fetch(input, init), now)),
   "GET /about": async ({ person }) => json(await person.about()),

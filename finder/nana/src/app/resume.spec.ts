@@ -74,7 +74,7 @@ describe('The resume and the questions', () => {
     });
   }
   /** Both parts of the page, as App shows them. */
-  async function start(jobs: ApplicationDetail[] = [], about: object = { profile: null, answers: [], formAnswers: [] }): Promise<void> {
+  async function start(jobs: ApplicationDetail[] = [], about: object = { profile: null, answers: [], formAnswers: [], emails: [] }): Promise<void> {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AiSource, useValue: { get: () => ai } }] });
     http = TestBed.inject(HttpTestingController);
     const lists = TestBed.createComponent(Jobs);
@@ -134,7 +134,7 @@ describe('The resume and the questions', () => {
   it('shows the next person nothing of the one before', async () => {
     saveResume();
     const facts = { contact: { name: 'Asha', location: null, phone: null, email: 'a@b.c', links: [] }, headline: null, summary: 'Apex', skillGroups: [], entries: [], education: [], certifications: [], confirmed: [] };
-    await start([{ state: 'rejected' } as ApplicationDetail], { profile: { facts, source: 'a'.repeat(64), updatedAt: 1 }, answers: [], formAnswers: [] });
+    await start([{ state: 'rejected' } as ApplicationDetail], { profile: { facts, source: 'a'.repeat(64), updatedAt: 1 }, answers: [], formAnswers: [], emails: [] });
     expect(text()).toContain('Asha. Jobs and projects');
     TestBed.createComponent(Jobs); // signed in again: the lists start anew
     TestBed.tick();
@@ -150,15 +150,15 @@ describe('The resume and the questions', () => {
   const asks = { keywords: [{ term: 'Kubernetes', must: true }], note: null };
   const job = {
     id, state: 'approved', title: 'Developer', company: 'Globex', location: null, workMode: 'remote', source: 'lever', credit: { label: 'Lever', url: 'https://lever.test' },
-    url: 'https://jobs.test', applyUrl: 'https://jobs.test', score: 80, matched: [], missing: [], experienceMin: null, postedAt: null, addedAt: 1, updatedAt: 1, read: false,
-    description: 'We use Kubernetes.', asks: null, resume: null, form: null, history: [],
+    url: 'https://jobs.test', applyUrl: 'https://jobs.test', score: 80, matched: [], missing: [], experienceMin: null, postedAt: null, addedAt: 1, updatedAt: 1, read: false, emailChecked: true,
+    description: 'We use Kubernetes.', asks: null, resume: null, form: null, email: null, history: [],
   } satisfies ApplicationDetail;
   const facts = {
     contact: { name: 'Asha', location: null, phone: null, email: 'a@b.c', links: [] }, headline: null, summary: 'Developer.', skillGroups: [], education: [], certifications: [], confirmed: [],
     entries: [{ id: 'j1', kind: 'job', title: 'Salesforce Developer', organization: 'Acme', location: null, dates: null, start: null, groups: [{ id: 'j1g1', name: null, subtitle: null, bullets: [{ id: 'j1g1b1', text: 'Built the quote approval workflow in Apex.' }] }] }],
   };
   const yes = { key: 'kubernetes', skill: 'Kubernetes', has: true, detail: 'Ran our services on it at Acme.' };
-  const known = (answers: object[]): object => ({ profile: { facts, source: 'a'.repeat(64), updatedAt: 1 }, answers, formAnswers: [] });
+  const known = (answers: object[]): object => ({ profile: { facts, source: 'a'.repeat(64), updatedAt: 1 }, answers, formAnswers: [], emails: [] });
   const expectMove = async (from: string, to: string): Promise<void> => {
     const move = http.expectOne(`/api/nana/applications/${id}/state`);
     expect(move.request.body).toEqual({ from, to });

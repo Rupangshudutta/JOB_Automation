@@ -13,6 +13,7 @@ import { Apply } from './apply';
 import { Assistant } from './assistant';
 import { Board } from './board';
 import { describeError } from './describe-error';
+import { Email } from './email';
 import { safeUrl, scoreBand, timeAgo } from './format';
 import { JobsApi } from './jobs-api';
 import { ProfileStore } from './profile-store';
@@ -57,7 +58,7 @@ const POSTED = [
 @Component({
   selector: 'app-jobs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Apply, Questions, Tailored],
+  imports: [Apply, Email, Questions, Tailored],
   templateUrl: './jobs.html',
   styleUrl: './jobs.css',
 })
@@ -105,7 +106,7 @@ export class Jobs {
     effect(() => {
       const shown = this.selected();
       const job = this.all().find((item) => item.id === shown?.id);
-      if (shown && job && job.state !== shown.state) void this.open(job);
+      if (shown && job && (job.state !== shown.state || job.emailChecked !== shown.emailChecked)) void this.open(job);
     });
     this.board.clear();
     this.store.clear();
@@ -127,6 +128,11 @@ export class Jobs {
   /** The states in which the employer's form is what counts. */
   protected canApply(state: ApplicationState): boolean {
     return state === 'ready_to_apply' || state === 'filling' || state === 'needs_answers' || state === 'ready_to_submit';
+  }
+
+  /** From the approved resume on, also after applying: an email can still help then. */
+  protected canEmail(state: ApplicationState): boolean {
+    return this.canApply(state) || STATES[state].list === 'applied';
   }
 
   protected stateLabel(state: ApplicationState): string {

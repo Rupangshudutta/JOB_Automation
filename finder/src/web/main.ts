@@ -17,6 +17,7 @@ import {
   type ClientOptions, type LlmMode, type LlmProvider, type LlmSettings, type Preset,
 } from "./llm";
 import { createProvider } from "./provider";
+import { saveHunterKey } from "./hunter-key";
 import { clearRun } from "./run-limit";
 import { clearSaved, loadSaved, profileFromFields, save, searchBody, type SavedState } from "./saved";
 
@@ -241,10 +242,11 @@ function wireSaved(): void {
     $(card).addEventListener("change", remember);
   }
   $("clear-saved").addEventListener("click", () => {
-    if (!confirm("Clear your resume, profile, search choices and AI settings (API key included) from this browser?")) return;
+    if (!confirm("Clear your resume, profile, search choices and AI settings (API keys included) from this browser?")) return;
     clearSaved();
     clearSettings();
     clearRun();
+    saveHunterKey("");
     location.reload();
   });
 }
