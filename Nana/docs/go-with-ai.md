@@ -20,6 +20,11 @@ After a refresh, or on another day, the site picks up your last run and lists yo
 
 ## What happens
 
+![One Go with AI run](../../docs/diagrams/nana-go-with-ai.png)
+
+<details>
+<summary>Mermaid code: One Go with AI run</summary>
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -47,6 +52,8 @@ sequenceDiagram
     end
     S->>A: GET /api/runs/:id every 3 seconds
 ```
+
+</details>
 
 **Code does what code can.** Searching, filtering, checking the AI's work, making the PDF and filling forms use no AI. The AI does five things: read the resume once, list what each posting asks for, reword the resume, suggest answers to ordinary form questions, and write the email.
 

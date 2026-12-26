@@ -9,10 +9,80 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 | [`finder/`](finder/README.md) | **Job Finder**, the public website | Anyone | Cloudflare Workers + D1 |
 | [`Nana/`](Nana/README.md) | **Nana**: finds, scores and tracks jobs, tailors the resume truthfully, fills application forms (never submits), drafts HR emails | One person, on their laptop | Python + NestJS + Angular + PostgreSQL |
 
+## High level overview
+
+> [!IMPORTANT]
+> **One website to search, one screen to apply.** Green boxes with solid lines work today. Orange boxes with dashed lines are **planned and not built yet**: Nana moves off the laptop, **Go with AI** opens it, and every job is reviewed, tailored, applied to and emailed from that one screen.
+
+![High level overview of JOB_Automation](docs/diagrams/overview.png)
+
+<details>
+<summary>Mermaid code: High level overview of JOB_Automation</summary>
+
+```mermaid
+flowchart TB
+    subgraph repo["JOB_Automation folders, working today"]
+        subgraph finder["finder/ : the Job Finder website, live on Cloudflare"]
+            fweb["src/web/<br/>resume, profile, what to look for,<br/>AI settings, Find jobs, Go with AI"]
+            fworker["src/worker/<br/>search, and reads the job sites<br/>every 5 minutes"]
+            fcore["src/core/ and src/sources/<br/>scoring rules,<br/>one reader per kind of job site"]
+            fdb[("migrations/<br/>job list in Cloudflare D1")]
+        end
+        subgraph nana["Nana/ : the job assistant, on your laptop"]
+            nstart["start-nana.bat and infra/<br/>start Nana, database in Docker"]
+            nweb["apps/web/<br/>Nana's screen on port 4200:<br/>approve or reject jobs"]
+            napi["apps/api/<br/>takes every request,<br/>puts work in the queue"]
+            ndb[("db/migrations/<br/>PostgreSQL: jobs, answers,<br/>resumes, work queue")]
+            nagents["agents/<br/>find and score jobs, tailor the resume,<br/>fill forms, look up HR emails"]
+        end
+        ci[".github/workflows/<br/>tests everything, deploys finder/"]
+    end
+    subgraph plan["PLANNED, NOT BUILT YET : Nana in the cloud, one screen for everything"]
+        review["Nana opens with your matches<br/>Approve or reject each job<br/>Refresh looks for new openings"]
+        ask["On an approved job, Nana asks<br/>what it needs for the resume"]
+        tailor["Tailor the resume,<br/>refine until it scores above 97"]
+        okay["You approve the resume"]
+        form["Open the job in a new tab<br/>and fill the form"]
+        submit["You check it and press Submit"]
+        mail["Find an HR email in the posting,<br/>or else on Hunter.io"]
+        send["Nana shows the draft,<br/>you send the email"]
+    end
+    fweb --> fworker
+    fworker --> fdb
+    fworker --> fcore
+    nstart --> nweb
+    nweb --> napi
+    napi --> ndb
+    ndb --> nagents
+    fweb -- "Go with AI today" --> nana
+    ci --> finder
+    fweb -. "Go with AI, planned" .-> plan
+    review -.-> ask
+    ask -.-> tailor
+    tailor -.-> okay
+    okay -.-> form
+    form -.-> submit
+    okay -.-> mail
+    mail -.-> send
+    classDef live fill:#e6f4ea,stroke:#137333,color:#0b3d1c
+    classDef next fill:#fff4e0,stroke:#b06000,color:#4a2800,stroke-dasharray:6 4
+    class fweb,fworker,fcore,fdb,nstart,nweb,napi,ndb,nagents,ci live
+    class review,ask,tailor,okay,form,submit,mail,send next
+    style repo fill:#ffffff,stroke:#5f6368
+    style finder fill:#f8fafd,stroke:#5f6368
+    style nana fill:#f8fafd,stroke:#5f6368
+    style plan fill:#fffaf0,stroke:#b06000,stroke-dasharray:6 4
+```
+
+</details>
+
+Every diagram in this repo is a picture: tap it to open it large and zoom in. Where Nana will run, which database it will use and how it will fill forms are not decided yet.
+
 **Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 233 tests and a deploy dry run pass in CI. The AI options and **Go with AI** are tested in Chromium against stand-in AI servers and stand-in job forms, not yet against a real key, llamafile or LM Studio, or a real employer's form. A real Adzuna key is untested too.
 
 ## Contents
 
+- [High level overview](#high-level-overview)
 - [What Job Finder does](#what-job-finder-does)
 - [Run it on your laptop](#run-it-on-your-laptop)
 - [Deploy to Cloudflare](#deploy-to-cloudflare)
@@ -73,6 +143,11 @@ The deploy job ends by asking the live site which version it runs, so a green ch
 
 ## How it is built
 
+![How Job Finder is built](docs/diagrams/finder-architecture.png)
+
+<details>
+<summary>Mermaid code: How Job Finder is built</summary>
+
 ```mermaid
 flowchart TB
     subgraph Browser["Visitor's browser"]
@@ -106,6 +181,8 @@ flowchart TB
     ASSETS --> Browser
 ```
 
+</details>
+
 **The three rules that shape the design**
 
 1. **Our server never gets the resume.** The page reads the file and drafts a profile on the visitor's device, and keeps its text, the profile and the search choices in that browser until they press **Clear saved data**. A cloud AI gets the text only if the visitor connects one and presses **Improve with AI**. Only the profile they reviewed (headline, roles, skills, years) is sent with a search, used for that request, and not stored.
@@ -113,6 +190,11 @@ flowchart TB
 3. **Facts about a job are stored once; fit is computed per search.** The index holds where a job is and how it is worked. Whether it suits *you* is decided at search time from your profile.
 
 ## One search, end to end
+
+![One search, end to end](docs/diagrams/finder-search.png)
+
+<details>
+<summary>Mermaid code: One search, end to end</summary>
 
 ```mermaid
 sequenceDiagram
@@ -142,6 +224,8 @@ sequenceDiagram
     end
     B-->>U: results, where Apply opens the original posting
 ```
+
+</details>
 
 ## The checkboxes
 
@@ -173,8 +257,13 @@ With an LLM connected, the browser can re-rank the top 30 (the top 10 for a loca
 
 ## Using your own AI
 
+![Which AI is used](docs/diagrams/finder-ai-choice.png)
+
+<details>
+<summary>Mermaid code: Which AI is used</summary>
+
 ```mermaid
-flowchart LR
+flowchart TB
     A{"AI setting"} -->|"No AI"| N["Rule-based profile<br/>+ deterministic score"]
     A -->|"My API key"| C["Browser calls the provider<br/>key stays in this browser"]
     A -->|"My local model"| L["Browser calls localhost<br/>needs CORS + Chrome permission"]
@@ -182,6 +271,8 @@ flowchart LR
     L --> R
     R -->|"invalid JSON twice or timeout"| N
 ```
+
+</details>
 
 | Option | Verdict | Why |
 |---|---|---|
@@ -227,6 +318,8 @@ finder/                 Job Finder (TypeScript, Cloudflare)
   config/sources.json   which sources and companies ingest reads
   test/                 vitest: core, sources, schema, Worker on a real local D1, page and guide in happy-dom
 Nana/                   the personal assistant (see Nana/README.md)
+docs/diagrams/          a picture of every diagram in the docs
+scripts/diagrams.mjs    draws those pictures from the Mermaid code
 .github/workflows/      CI for both projects
 ```
 
@@ -239,6 +332,8 @@ npm run typecheck
 ```
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a Cloudflare dry run and Nana's Python, Node and Angular tests, on every pull request. On `main` it then [deploys Job Finder](#deploy-to-cloudflare).
+
+**Changing a diagram:** edit its Mermaid code in the `.md` file, run `node scripts/diagrams.mjs` in the repo's main folder, and commit the new pictures. CI fails when a picture is older than its code.
 
 ## Known limits
 

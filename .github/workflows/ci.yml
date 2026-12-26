@@ -89,6 +89,13 @@ jobs:
         if: steps.newest.outputs.deploy
         run: node scripts/check-live.mjs "$RUNNER_TEMP/deploy.ndjson"
 
+  diagrams:
+    name: Diagram pictures match their code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/diagrams.mjs --check
+
   nana-agents:
     name: Nana Python agents
     runs-on: ubuntu-latest

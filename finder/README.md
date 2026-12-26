@@ -178,6 +178,11 @@ The second button hands the best matches to [Nana](../Nana/docs/go-with-ai.md) a
 
 `config/sources.json` becomes 109 **units**, 74 without an Adzuna key (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.
 
+![One scheduled read of a job source](../docs/diagrams/finder-ingest.png)
+
+<details>
+<summary>Mermaid code: One scheduled read of a job source</summary>
+
 ```mermaid
 flowchart TB
     T["Cron tick"] --> P{"Most overdue unit<br/>with its secrets set?"}
@@ -195,6 +200,8 @@ flowchart TB
     R --> E
     E --> ST["Record status and next run"]
 ```
+
+</details>
 
 To add a company, add one line to `companies` with its board slug (the part after `boards.greenhouse.io/`, `jobs.lever.co/` or `jobs.ashbyhq.com/`). A wrong slug shows as `gone` on `/api/sources` and never affects other units. The 65 companies shipped were found with web searches for employers that hire in India or remotely, and are read once a day; three of them have recorded responses in the tests.
 
