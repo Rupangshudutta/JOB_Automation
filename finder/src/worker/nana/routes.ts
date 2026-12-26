@@ -6,6 +6,7 @@ import { AddJobsSchema, MoveSchema, STATES } from "../../core/applications";
 import { ForgetAnswerSchema, SaveAnswersSchema, SaveKeywordsSchema, SaveProfileSchema, StoredResumeSchema } from "../../core/profile-data";
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
+import { checkOldestSource } from "../ingest";
 import { SignInError, verifyGoogleToken, type GoogleAccount } from "./google";
 import { Person } from "./person";
 
@@ -38,6 +39,7 @@ async function accountFrom(body: unknown, env: Env, url: URL, now: number): Prom
 const who = (person: Person): { email: string; name: string } => ({ email: person.email, name: person.name });
 
 interface Call {
+  env: Env;
   person: Person;
   request: Request;
   now: number;
@@ -74,6 +76,8 @@ const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
     (await person.saveData(id, "keywords", await body(request, SaveKeywordsSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
   "PUT /applications/:id/resume": async ({ person, request, id, now }) =>
     (await person.saveData(id, "resume", await body(request, StoredResumeSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
+  // One source for each request, because a free Worker may work only for a moment. The screen asks again for the next one.
+  "POST /sources/check": async ({ env, now }) => json(await checkOldestSource(env, (input, init) => fetch(input, init), now)),
   "GET /about": async ({ person }) => json(await person.about()),
   "PUT /profile": async ({ person, request, now }) => {
     await person.saveProfile(await body(request, SaveProfileSchema), now);
@@ -141,7 +145,7 @@ export async function handleNana(request: Request, env: Env, now: number): Promi
   if (!handler) return problem(404, "Not found.");
   const session = token ? await Person.fromToken(env.DB, token, now) : null;
   if (!session) return problem(401, "Please sign in.");
-  const response = await handler({ person: session.person, request, now, id }).catch((error: unknown) => {
+  const response = await handler({ env, person: session.person, request, now, id }).catch((error: unknown) => {
     if (error instanceof BadBody) return problem(400, error.message);
     throw error;
   });

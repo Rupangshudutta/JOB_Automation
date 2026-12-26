@@ -157,6 +157,24 @@ export async function ensureUnits(db: D1Database, unitIds: readonly string[]): P
   return result.meta?.rows_written ?? 0;
 }
 
+/**
+ * Takes the unit that was read longest ago, for one caller only: with two people pressing Refresh at once, each
+ * gets another unit. `leastMs` says how long each unit must be left alone. A unit that failed keeps its back-off.
+ */
+export async function claimOldestUnit(db: D1Database, leastMs: Readonly<Record<string, number>>, now: number): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `UPDATE source_state SET last_run_at = ?1 WHERE unit = (
+         SELECT s.unit FROM source_state s JOIN json_each(?2) least ON least.key = s.unit
+         WHERE COALESCE(s.last_run_at, 0) <= ?1 - least.value AND (s.status IN ('ok', 'empty', 'never') OR s.next_run_at <= ?1)
+         ORDER BY COALESCE(s.last_run_at, 0), s.unit LIMIT 1)
+       RETURNING unit`,
+    )
+    .bind(now, JSON.stringify(leastMs))
+    .first<{ unit: string }>();
+  return row?.unit ?? null;
+}
+
 export async function listSourceStatus(db: D1Database, unitIds: readonly string[], notReady: ReadonlySet<string> = new Set()): Promise<SourceStatus[]> {
   const { results } = await db
     .prepare("SELECT unit, status, last_run_at, last_error, last_count FROM source_state ORDER BY unit")

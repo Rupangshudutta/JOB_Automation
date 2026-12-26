@@ -24,7 +24,7 @@
         }
       </select>
     </label>
-    <button type="button" class="ghost" title="Looks for new openings that fit your profile" [disabled]="searching() || loading()" (click)="refresh()">
+    <button type="button" class="ghost" title="Looks for new openings that fit your profile" [disabled]="searching() !== null || loading()" (click)="refresh()">
       {{ searching() ? 'Looking for jobs…' : 'Refresh' }}
     </button>
   </div>
@@ -44,6 +44,9 @@
   }
 </div>
 
+@if (searching(); as sentence) {
+  <p class="muted" role="status">{{ sentence }}</p>
+}
 @if (assistant.doing(); as sentence) {
   <p class="muted" role="status">
     {{ sentence }} Keep this tab open. <button type="button" class="link" (click)="assistant.stop()">Stop</button>

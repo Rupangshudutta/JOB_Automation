@@ -46,7 +46,7 @@
   // Not secret. Secrets (ADZUNA_APP_ID, ADZUNA_APP_KEY, HIMALAYAS_API_KEY, ADMIN_TOKEN, TURNSTILE_SECRET_KEY)
   // go in with `npx wrangler secret put NAME`, never in this file.
   "vars": {
-    "DAILY_WRITE_BUDGET": "80000",
+    "DAILY_WRITE_BUDGET": "60000",
     "TURNSTILE_SITE_KEY": "",
     // The off switch: any other value closes Nana, and Find jobs carries on.
     "NANA": "on",
