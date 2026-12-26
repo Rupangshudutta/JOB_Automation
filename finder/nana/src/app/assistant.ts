@@ -11,6 +11,7 @@ import { Board } from './board';
 import { describeError } from './describe-error';
 import { JobsApi } from './jobs-api';
 import { ProfileStore } from './profile-store';
+import { Spending } from './spending';
 
 /**
  * Nana's own work on approved jobs, one job at a time, in this tab.
@@ -24,6 +25,7 @@ export class Assistant {
   private readonly ai = inject(AiSource);
   private readonly board = inject(Board);
   private readonly store = inject(ProfileStore);
+  private readonly spending = inject(Spending);
 
   /** What Nana is doing now, for the page, or null. */
   readonly doing = signal<string | null>(null);
@@ -37,7 +39,7 @@ export class Assistant {
 
   /** Works through the approved jobs until each one has its resume or waits for the person. Safe to call at any time. */
   async run(): Promise<void> {
-    if (this.running || this.paused() || !this.store.profile()) return;
+    if (this.running || this.halted() || !this.store.profile()) return;
     this.running = true;
     this.error.set(null);
     const work = async (): Promise<void> => {
@@ -88,9 +90,14 @@ export class Assistant {
     }
   }
 
+  /** Stopped by the person, or by their limit of AI tokens. */
+  private halted(): boolean {
+    return this.paused() || this.spending.reached();
+  }
+
   /** "tailoring" is here too: that job was in work when the page was closed. */
   private next(): ApplicationSummary | undefined {
-    if (this.paused()) return undefined;
+    if (this.halted()) return undefined;
     return this.board.all().find((job) => (job.state === 'approved' || job.state === 'tailoring') && !this.failed.has(job.id));
   }
 
@@ -100,7 +107,7 @@ export class Assistant {
       this.doing.set(step);
       const detail = await this.api.get(job.id);
       const asks = await readJob(this.askAi(step), detail);
-      if (this.paused()) return; // stopped halfway: what was read without the AI is not kept
+      if (this.halted()) return; // stopped halfway: what was read without the AI is not kept
       await this.api.saveKeywords(job.id, asks);
       this.board.change(job.id, { read: true });
     });
@@ -143,7 +150,7 @@ export class Assistant {
     } catch (error) {
       // The person moved the job while Nana was working on it: that is their decision, not a failure.
       if (error instanceof HttpErrorResponse && error.status === 409) return this.board.load();
-      if (!this.paused()) {
+      if (!this.halted()) {
         this.failed.add(job.id);
         this.error.set(`${job.title} at ${job.company}: ${describeError(error)}`);
       }

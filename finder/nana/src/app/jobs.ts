@@ -15,6 +15,7 @@ import { describeError } from './describe-error';
 import { safeUrl, scoreBand, timeAgo } from './format';
 import { JobsApi } from './jobs-api';
 import { ProfileStore } from './profile-store';
+import { Spending } from './spending';
 import { Questions } from './questions';
 import { Tailored } from './tailored';
 
@@ -62,6 +63,7 @@ export class Jobs {
   private readonly board = inject(Board);
   private readonly store = inject(ProfileStore);
   protected readonly assistant = inject(Assistant);
+  protected readonly spending = inject(Spending);
 
   protected readonly lists = LISTS;
   protected readonly posted = POSTED;
@@ -103,9 +105,12 @@ export class Jobs {
     });
     this.board.clear();
     this.store.clear();
+    // Go with AI on Find jobs opens Nana with "?find". Taken out of the address, so that a reload does not search again.
+    const asked = new URLSearchParams(location.search).has('find');
+    if (asked) history.replaceState(null, '', location.pathname);
     void this.load().then(async () => {
-      // A first visit with a saved profile: look for jobs right away instead of showing an empty page.
-      if (!this.error() && !this.all().length && this.api.hasProfile()) await this.refresh();
+      // Also on a first visit with a saved profile, instead of showing an empty page.
+      if (!this.error() && (asked || (!this.all().length && this.api.hasProfile()))) await this.refresh();
       await this.assistant.run();
     });
   }
@@ -218,6 +223,11 @@ export class Jobs {
     const job = this.all().find((item) => item.id === this.selectedId());
     if (job && job.state === this.selected()?.state) await this.open(job); // a new state is shown by the effect above
     void this.assistant.run();
+  }
+
+  /** The person lets Nana use more tokens. */
+  protected goOn(limit: number): void {
+    if (this.spending.renew(limit)) void this.assistant.goOn();
   }
 
   private setBusy(id: string, busy: boolean): void {

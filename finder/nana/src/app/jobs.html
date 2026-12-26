@@ -48,8 +48,17 @@
   <p class="muted" role="status">
     {{ sentence }} Keep this tab open. <button type="button" class="link" (click)="assistant.stop()">Stop</button>
   </p>
+} @else if (spending.reached()) {
+  <form class="limit" role="status" (submit)="$event.preventDefault(); goOn(limit.valueAsNumber)">
+    <p>Nana stopped at your limit of {{ spending.limit().toLocaleString('en') }} AI tokens for this run. Nothing is lost.</p>
+    <label>Tokens it may use from here <input #limit type="number" required min="10000" max="5000000" step="10000" [value]="spending.limit()" /></label>
+    <button type="submit" class="ghost">Go on</button>
+  </form>
 } @else if (assistant.paused()) {
   <p class="muted">You stopped Nana. <button type="button" class="link" (click)="assistant.goOn()">Go on</button></p>
+}
+@if (spending.spent()) {
+  <p class="muted">About {{ spending.spent().toLocaleString('en') }} of {{ spending.limit().toLocaleString('en') }} AI tokens used in this run.</p>
 }
 @if (assistant.error(); as message) {
   <p class="banner error" role="alert">{{ message }}</p>

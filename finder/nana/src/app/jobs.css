@@ -282,3 +282,24 @@ select {
     flex: 1;
   }
 }
+
+.limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 12px 0;
+}
+
+.limit p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.limit label {
+  display: grid;
+  gap: 4px;
+}
