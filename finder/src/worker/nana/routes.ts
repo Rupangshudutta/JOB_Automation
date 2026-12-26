@@ -1,0 +1,98 @@
+/**
+ * Nana's API, under /api/nana/. Everything except `config` and signing in needs a signed-in person.
+ */
+import { z } from "zod";
+import type { Env } from "../env";
+import { json, problem, readJson } from "../http";
+import { SignInError, verifyGoogleToken, type GoogleAccount } from "./google";
+import { Person } from "./person";
+
+/** "__Host-" makes the browser keep the cookie to this exact site, over https only. */
+const COOKIE = "__Host-nana";
+const COOKIE_DAYS = 30;
+const cookie = (value: string, maxAge: number): string => `${COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+const signedInCookie = (token: string): string => cookie(token, COOKIE_DAYS * 86_400);
+
+const readCookie = (request: Request): string | null => new RegExp(`(?:^|;\\s*)${COOKIE}=([a-f0-9]{64})(?:;|$)`).exec(request.headers.get("Cookie") ?? "")?.[1] ?? null;
+
+const isLocalhost = (url: URL): boolean => url.hostname === "localhost" || url.hostname === "127.0.0.1";
+const devSignInAllowed = (env: Env, url: URL): boolean => env.NANA_DEV_SIGN_IN === "yes" && isLocalhost(url);
+
+const SignInSchema = z.union([z.object({ credential: z.string().min(20).max(4096) }), z.object({ testName: z.string().trim().min(1).max(40) })]);
+
+async function accountFrom(body: unknown, env: Env, url: URL, now: number): Promise<GoogleAccount> {
+  const parsed = SignInSchema.safeParse(body);
+  if (!parsed.success) throw new SignInError("The sign-in was not complete. Please try again.");
+  if ("testName" in parsed.data) {
+    if (!devSignInAllowed(env, url)) throw new SignInError("Test sign-in works only on your own computer.");
+    const name = parsed.data.testName;
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    return { sub: `test:${slug}`, email: `${slug}@example.test`, name };
+  }
+  if (!env.GOOGLE_CLIENT_ID) throw new SignInError("Nana is not open yet.");
+  return verifyGoogleToken(parsed.data.credential, env.GOOGLE_CLIENT_ID, (address) => fetch(address), now);
+}
+
+const who = (person: Person): { email: string; name: string } => ({ email: person.email, name: person.name });
+
+/** What one route does for a signed-in person. */
+type Handler = (person: Person, request: Request) => Promise<Response>;
+
+const ROUTES: Record<string, Handler> = {
+  "GET /me": async (person) => json(who(person)),
+  "DELETE /me": async (person) => {
+    await person.deleteAccount();
+    return json({ deleted: true }, 200, { "Set-Cookie": cookie("", 0) });
+  },
+  "GET /me/data": async (person) => json(await person.export(), 200, { "Content-Disposition": 'attachment; filename="nana-my-data.json"' }),
+};
+
+export async function handleNana(request: Request, env: Env, now: number): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname.slice("/api/nana".length);
+  const open = env.NANA === "on" && (Boolean(env.GOOGLE_CLIENT_ID) || devSignInAllowed(env, url));
+
+  if (path === "/config" && request.method === "GET") {
+    return json({ open, googleClientId: env.GOOGLE_CLIENT_ID || null, testSignIn: devSignInAllowed(env, url) });
+  }
+  if (!open) return problem(503, "Nana is not open right now. Find jobs works as usual.");
+
+  if (env.NANA_LIMITER) {
+    const { success } = await env.NANA_LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
+    if (!success) return problem(429, "Too many requests. Please wait a minute and try again.");
+  }
+  // Browsers always send Origin with these requests. Another site must not be able to act with this person's cookie.
+  if (request.method !== "GET" && request.headers.get("Origin") !== url.origin) return problem(403, "This request did not come from Nana's own page.");
+
+  const token = readCookie(request);
+
+  if (path === "/session" && request.method === "POST") {
+    let body: unknown;
+    try {
+      body = await readJson(request, 8 * 1024);
+    } catch {
+      return problem(400, "The sign-in was not complete. Please try again.");
+    }
+    try {
+      const signedIn = await Person.signIn(env.DB, await accountFrom(body, env, url, now), now);
+      if (token) await Person.signOut(env.DB, token); // this browser's earlier session, perhaps another person's
+      return json(who(signedIn.person), 200, { "Set-Cookie": signedInCookie(signedIn.token) });
+    } catch (error) {
+      if (error instanceof SignInError) return problem(401, error.message);
+      throw error;
+    }
+  }
+
+  if (path === "/session" && request.method === "DELETE") {
+    if (token) await Person.signOut(env.DB, token);
+    return json({ signedOut: true }, 200, { "Set-Cookie": cookie("", 0) });
+  }
+
+  const handler = ROUTES[`${request.method} ${path}`];
+  if (!handler) return problem(404, "Not found.");
+  const session = token ? await Person.fromToken(env.DB, token, now) : null;
+  if (!session) return problem(401, "Please sign in.");
+  const response = await handler(session.person, request);
+  if (session.renewed && !response.headers.has("Set-Cookie")) response.headers.append("Set-Cookie", signedInCookie(token!));
+  return response;
+}

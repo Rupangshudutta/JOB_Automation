@@ -1,0 +1,95 @@
+/**
+ * One signed-in person and their data.
+ *
+ * This is the only file that reads or writes personal tables. A `Person` exists only for a valid session, and every
+ * statement here uses its id, so a route cannot ask for someone else's rows even by mistake.
+ */
+import { sha256Hex } from "../../core/text";
+import type { GoogleAccount } from "./google";
+
+const DAY_MS = 86_400_000;
+const SESSION_MS = 30 * DAY_MS;
+
+/** Every table with a person's data, and the columns they get when they download it. Children come before parents. */
+export const PERSONAL_TABLES: Readonly<Record<string, string>> = {
+  sessions: "created_at, seen_at, expires_at",
+};
+
+const randomHex = (bytes: number): string => [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+export interface Session {
+  person: Person;
+  /** True when the cookie should be sent again with a later end. */
+  renewed: boolean;
+}
+
+export class Person {
+  private constructor(
+    private readonly db: D1Database,
+    private readonly id: string,
+    readonly email: string,
+    readonly name: string,
+  ) {}
+
+  /** Signs an account in, making the person on their first visit. Returns the cookie's value, which is stored nowhere. */
+  static async signIn(db: D1Database, account: GoogleAccount, now: number): Promise<{ token: string; person: Person }> {
+    const user = await db
+      .prepare(
+        `INSERT INTO users (id, google_sub, email, name, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+         ON CONFLICT (google_sub) DO UPDATE SET email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at
+         RETURNING id`,
+      )
+      .bind(randomHex(16), account.sub, account.email, account.name, now)
+      .first<{ id: string }>();
+    const token = randomHex(32);
+    await db.batch([
+      db.prepare("DELETE FROM sessions WHERE user_id = ? AND expires_at < ?").bind(user!.id, now),
+      db.prepare("INSERT INTO sessions (token_hash, user_id, created_at, seen_at, expires_at) VALUES (?1, ?2, ?3, ?3, ?4)").bind(await sha256Hex(token), user!.id, now, now + SESSION_MS),
+    ]);
+    return { token, person: new Person(db, user!.id, account.email, account.name) };
+  }
+
+  /** The person this cookie belongs to, or null. A session that is used stays open; one left alone ends after 30 days. */
+  static async fromToken(db: D1Database, token: string, now: number): Promise<Session | null> {
+    const hash = await sha256Hex(token);
+    const row = await db
+      .prepare(
+        `SELECT s.user_id, s.seen_at, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ? AND s.expires_at > ?`,
+      )
+      .bind(hash, now)
+      .first<{ user_id: string; seen_at: number; email: string; name: string }>();
+    if (!row) return null;
+    // Once a day is enough, because every write counts toward the free plan's daily limit.
+    const renewed = now - row.seen_at > DAY_MS;
+    if (renewed) {
+      await db.batch([
+        db.prepare("UPDATE sessions SET seen_at = ?, expires_at = ? WHERE token_hash = ?").bind(now, now + SESSION_MS, hash),
+        db.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(now, row.user_id),
+      ]);
+    }
+    return { person: new Person(db, row.user_id, row.email, row.name), renewed };
+  }
+
+  static async signOut(db: D1Database, token: string): Promise<void> {
+    await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).run();
+  }
+
+  /** Everything stored about this person, for them to keep. */
+  async export(): Promise<Record<string, unknown>> {
+    const names = Object.keys(PERSONAL_TABLES);
+    const [users, ...tables] = await this.db.batch<Record<string, unknown>>([
+      this.db.prepare("SELECT email, name, created_at, last_seen_at FROM users WHERE id = ?").bind(this.id),
+      ...names.map((name) => this.db.prepare(`SELECT ${PERSONAL_TABLES[name]} FROM ${name} WHERE user_id = ?`).bind(this.id)),
+    ]);
+    return { account: users!.results[0] ?? null, ...Object.fromEntries(names.map((name, index) => [name, tables[index]!.results])) };
+  }
+
+  /** Deletes the person and every row of theirs, all together or not at all. */
+  async deleteAccount(): Promise<void> {
+    await this.db.batch([
+      ...Object.keys(PERSONAL_TABLES).map((name) => this.db.prepare(`DELETE FROM ${name} WHERE user_id = ?`).bind(this.id)),
+      this.db.prepare("DELETE FROM users WHERE id = ?").bind(this.id),
+    ]);
+  }
+}

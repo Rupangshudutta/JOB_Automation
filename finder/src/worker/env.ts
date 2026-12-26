@@ -16,4 +16,11 @@ export interface Env {
   TURNSTILE_SITE_KEY?: string;
   /** Stop ingest for the UTC day after this many D1 rows written. Free plan limit is 100,000. */
   DAILY_WRITE_BUDGET?: string;
+  /** "on" opens Nana. Anything else closes it, and Find jobs carries on. */
+  NANA?: string;
+  /** The Google sign-in client of this site. Public by design: it is in the page's own code. */
+  GOOGLE_CLIENT_ID?: string;
+  /** "yes" in .dev.vars lets a tester sign in with only a name, and only at localhost. */
+  NANA_DEV_SIGN_IN?: string;
+  NANA_LIMITER?: RateLimit;
 }

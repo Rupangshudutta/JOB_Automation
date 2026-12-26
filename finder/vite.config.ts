@@ -12,8 +12,8 @@ export default defineConfig({
     target: "es2022",
     sourcemap: true,
     rollupOptions: {
-      // Two pages: the app and the interactive guide (which runs the same core modules).
-      input: { index: "src/web/index.html", guide: "src/web/guide.html" },
+      // Three pages: the app, the interactive guide (which runs the same core modules) and the privacy page.
+      input: { index: "src/web/index.html", guide: "src/web/guide.html", privacy: "src/web/privacy.html" },
     },
   },
   server: {

@@ -1,0 +1,124 @@
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --text: #1c2330;
+  --muted: #5b6577;
+  --border: #d9dee7;
+  --accent: #2557d6;
+  --strong: #146c43;
+  --strong-bg: #d9f2e4;
+  --ok: #8a5a00;
+  --ok-bg: #fdebc8;
+  --weak: #5b6577;
+  --weak-bg: #e8ebf0;
+  --danger: #b3261e;
+  --danger-bg: #fbe3e1;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12161d;
+    --surface: #1b212b;
+    --text: #e8ecf3;
+    --muted: #9aa5b8;
+    --border: #2f3846;
+    --accent: #7ba3ff;
+    --strong: #7fdca8;
+    --strong-bg: #173a29;
+    --ok: #f2c46b;
+    --ok-bg: #3d2f10;
+    --weak: #9aa5b8;
+    --weak-bg: #2a313d;
+    --danger: #ff9b94;
+    --danger-bg: #43201e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+button,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+a {
+  color: var(--accent);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.ghost,
+.danger,
+input {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-decoration: none;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.banner {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+
+.banner.error {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
