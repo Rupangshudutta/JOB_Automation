@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Ai } from '../../../src/agents/ai';
 import type { ApplicationDetail } from '../../../src/core/applications';
+import type { StoredResume } from '../../../src/core/profile-data';
 import { save } from '../../../src/web/saved';
 import { AiSource } from './ai-source';
 import { Jobs } from './jobs';
@@ -24,14 +25,18 @@ const READ = {
   entries: [{ kind: 'job', title: 'Salesforce Developer', organization: 'Acme', dates: 'Sept 2025 - Present', start: '2025-09', groups: [{ bullets: ['Built the quote approval workflow in Apex.', 'Led a team of forty people.'] }] }],
 };
 
-/** Answers a resume with READ, a second look with the same wrong line, and a posting with one skill. */
+const TAILORED = { summary: 'Developer who runs services on Kubernetes.', bullets: [{ id: 'j1g1b1', text: 'Built the approval workflow for quotes in Apex.' }], skillsFirst: [] };
+
+/** Answers a resume with READ, a second look with the same wrong line, a posting with one skill, and a job with one reworded line. */
 class StandInAi implements Ai {
   readonly local = false;
   readonly asked: string[] = [];
+  fail = '';
   contextTokens = (): Promise<null> => Promise.resolve(null);
   completeJson: Ai['completeJson'] = (_system, user, schema) => {
     this.asked.push(user);
-    const answer = user.includes('VALUES:') ? { fixes: [] } : user.startsWith('RESUME:') ? READ : { keywords: [{ term: 'Kubernetes', must: true }] };
+    if (this.fail) return Promise.reject(new Error(this.fail));
+    const answer = user.includes('VALUES:') ? { fixes: [] } : user.startsWith('RESUME:') ? READ : user.startsWith('JOB:') ? TAILORED : { keywords: [{ term: 'Kubernetes', must: true }] };
     return Promise.resolve(schema.parse(answer));
   };
 }
@@ -140,53 +145,119 @@ describe('The resume and the questions', () => {
     expect(text()).not.toContain('Asha. Jobs and projects');
   });
 
+  const id = '1'.padStart(32, '0');
+  const asks = { keywords: [{ term: 'Kubernetes', must: true }], note: null };
+  const job = {
+    id, state: 'approved', title: 'Developer', company: 'Globex', location: null, workMode: 'remote', source: 'lever', credit: { label: 'Lever', url: 'https://lever.test' },
+    url: 'https://jobs.test', applyUrl: 'https://jobs.test', score: 80, matched: [], missing: [], experienceMin: null, postedAt: null, addedAt: 1, updatedAt: 1, read: false,
+    description: 'We use Kubernetes.', asks: null, resume: null, history: [],
+  } satisfies ApplicationDetail;
+  const facts = {
+    contact: { name: 'Asha', location: null, phone: null, email: 'a@b.c', links: [] }, headline: null, summary: 'Developer.', skillGroups: [], education: [], certifications: [], confirmed: [],
+    entries: [{ id: 'j1', kind: 'job', title: 'Salesforce Developer', organization: 'Acme', location: null, dates: null, start: null, groups: [{ id: 'j1g1', name: null, subtitle: null, bullets: [{ id: 'j1g1b1', text: 'Built the quote approval workflow in Apex.' }] }] }],
+  };
+  const yes = { key: 'kubernetes', skill: 'Kubernetes', has: true, detail: 'Ran our services on it at Acme.' };
+  const known = (answers: object[]): object => ({ profile: { facts, source: 'a'.repeat(64), updatedAt: 1 }, answers });
+  const expectMove = async (from: string, to: string): Promise<void> => {
+    const move = http.expectOne(`/api/nana/applications/${id}/state`);
+    expect(move.request.body).toEqual({ from, to });
+    move.flush({ state: to });
+    await settle();
+  };
+  const giveDetail = async (more: Partial<ApplicationDetail>): Promise<void> => {
+    http.expectOne(`/api/nana/applications/${id}`).flush({ ...job, ...more });
+    await settle();
+  };
+
   it('asks once about a skill, and the answer moves the job on', async () => {
     saveResume();
-    const id = '1'.padStart(32, '0');
-    const job = {
-      id, state: 'approved', title: 'Developer', company: 'Globex', location: null, workMode: 'remote', source: 'lever', credit: { label: 'Lever', url: 'https://lever.test' },
-      url: 'https://jobs.test', applyUrl: 'https://jobs.test', score: 80, matched: [], missing: [], experienceMin: null, postedAt: null, addedAt: 1, updatedAt: 1, read: false,
-      description: 'We use Kubernetes.', asks: null, history: [],
-    } satisfies ApplicationDetail;
-    const facts = { contact: { name: 'Asha', location: null, phone: null, email: 'a@b.c', links: [] }, headline: null, summary: 'Apex', skillGroups: [], entries: [], education: [], certifications: [], confirmed: [] };
-    await start([job], { profile: { facts, source: 'a'.repeat(64), updatedAt: 1 }, answers: [] });
-
-    http.expectOne(`/api/nana/applications/${id}`).flush(job);
-    await settle();
+    await start([job], known([]));
+    await giveDetail({});
     const saved = http.expectOne(`/api/nana/applications/${id}/keywords`);
-    const asks = { keywords: [{ term: 'Kubernetes', must: true }], note: null };
     expect(saved.request.body).toEqual(asks);
     saved.flush({ saved: true });
     await settle();
-    const move = http.expectOne(`/api/nana/applications/${id}/state`);
-    expect(move.request.body).toEqual({ from: 'approved', to: 'questions' });
-    move.flush({ state: 'questions' });
-    await settle();
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'questions');
     expect(text()).toContain('Find jobs has a newer resume');
 
     await press('In progress');
     await press('Answer');
-    http.expectOne(`/api/nana/applications/${id}`).flush({ ...job, state: 'questions', asks, read: true });
-    await settle();
+    await giveDetail({ state: 'questions', asks, read: true });
     expect(text()).toContain('Have you used Kubernetes? Required');
     page.querySelector<HTMLInputElement>('app-questions input[type=radio]')!.click();
     await settle();
-    type('app-questions .wide input', 'Ran our services on it at Acme.');
+    type('app-questions .wide input', yes.detail);
     await settle();
     await press('Save my answers');
     const answers = http.expectOne('/api/nana/answers');
-    expect(answers.request.body).toEqual({ answers: [{ key: 'kubernetes', skill: 'Kubernetes', has: true, detail: 'Ran our services on it at Acme.' }] });
+    expect(answers.request.body).toEqual({ answers: [yes] });
+    ai!.fail = 'The provider is busy.'; // the next step is another test's
     answers.flush({ saved: true });
     await settle();
-    http.expectOne(`/api/nana/applications/${id}`).flush({ ...job, state: 'questions', asks, read: true });
-    await settle();
-    const back = http.expectOne(`/api/nana/applications/${id}/state`);
-    expect(back.request.body).toEqual({ from: 'questions', to: 'approved' });
-    back.flush({ state: 'approved' });
-    await settle();
-    http.expectOne(`/api/nana/applications/${id}`).flush({ ...job, asks, read: true });
+    await giveDetail({ state: 'questions', asks, read: true });
+    await expectMove('questions', 'approved');
+    for (const request of http.match(`/api/nana/applications/${id}`)) request.flush({ ...job, asks, read: true });
     await settle();
     expect(text()).toContain('Kubernetes: yes, Ran our services on it at Acme.');
     expect(page.querySelector('app-questions')).toBeNull();
+    await expectMove('approved', 'tailoring');
+    await expectMove('tailoring', 'approved'); // back, because the AI failed
+    for (const request of http.match(`/api/nana/applications/${id}`)) request.flush({ ...job, asks, read: true });
+    await settle();
+    expect(text()).toContain('Developer at Globex: The provider is busy.');
+  });
+
+  it('tailors a job that is ready, shows each changed line, and keeps what the person decides', async () => {
+    URL.createObjectURL = () => 'blob:pdf';
+    URL.revokeObjectURL = () => undefined;
+    saveResume();
+    await start([{ ...job, asks, read: true }], known([yes]));
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'tailoring');
+    const saved = http.expectOne(`/api/nana/applications/${id}/resume`);
+    const resume = saved.request.body as StoredResume;
+    expect(resume).toMatchObject({ tailored: true, rounds: 1, factsFrom: 1, missing: [], content: { summary: TAILORED.summary, additional: ['Kubernetes: Ran our services on it at Acme.'] } });
+    saved.flush({ saved: true });
+    await settle();
+    await expectMove('tailoring', 'resume_ready');
+
+    await press('In progress');
+    await press('Check resume');
+    await giveDetail({ state: 'resume_ready', asks, resume, read: true });
+    for (let wait = 0; wait < 40 && !page.querySelector('app-tailored a'); wait++) await new Promise((resolve) => setTimeout(resolve, 50)); // the PDF is made in the background
+    expect(text()).toContain(`${resume.score} of 100`);
+    expect([...page.querySelectorAll('del, ins')].map((line) => line.textContent)).toEqual(['Developer.', TAILORED.summary, 'Built the quote approval workflow in Apex.', TAILORED.bullets[0]!.text]);
+    expect(page.querySelector('app-tailored a')?.getAttribute('href')).toBe('blob:pdf');
+
+    await press('Use my line');
+    const kept = http.expectOne(`/api/nana/applications/${id}/resume`);
+    const mine = kept.request.body as StoredResume;
+    expect(mine.content.entries[0]!.groups[0]!.bullets[0]).toMatchObject({ text: 'Built the quote approval workflow in Apex.', changed: false });
+    kept.flush({ saved: true });
+    await settle();
+    await giveDetail({ state: 'resume_ready', asks, resume: mine, read: true });
+    expect(page.querySelectorAll('ins')).toHaveLength(1);
+
+    await press('Approve this resume');
+    await expectMove('resume_ready', 'ready_to_apply');
+    await giveDetail({ state: 'ready_to_apply', asks, resume: mine, read: true });
+    expect(text()).toContain('You approved this resume.');
+  });
+
+  it('stops when the person says so, and goes on only when they say so', async () => {
+    saveResume();
+    await start([{ ...job, asks, read: true }], known([yes]));
+    await press('Stop');
+    await giveDetail({ asks, read: true });
+    expect(text()).toContain('You stopped Nana.');
+    expect(ai!.asked).toEqual([]); // and no move either: `verify` would find it
+    await press('Go on');
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'tailoring');
+    expect(ai!.asked).toHaveLength(1);
+    http.expectOne(`/api/nana/applications/${id}/resume`).flush({ saved: true });
+    await settle();
+    await expectMove('tailoring', 'resume_ready');
   });
 });

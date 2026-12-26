@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { AddJobs, AddResult, ApplicationDetail, ApplicationState, ApplicationSummary } from '../../../src/core/applications';
-import type { StoredKeywords } from '../../../src/core/profile-data';
+import type { StoredKeywords, StoredResume } from '../../../src/core/profile-data';
 import { isGoodMatch } from '../../../src/core/score';
 import type { SearchResponse } from '../../../src/core/types';
 import { loadSaved, profileFromFields, searchBody } from '../../../src/web/saved';
@@ -35,6 +35,10 @@ export class JobsApi {
 
   saveKeywords(id: string, asks: StoredKeywords): Promise<unknown> {
     return firstValueFrom(this.http.put(`${BASE}/${id}/keywords`, asks));
+  }
+
+  saveResume(id: string, resume: StoredResume): Promise<unknown> {
+    return firstValueFrom(this.http.put(`${BASE}/${id}/resume`, resume));
   }
 
   /** True when Find jobs has a resume or profile saved in this browser. */

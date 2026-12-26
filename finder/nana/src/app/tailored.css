@@ -1,0 +1,49 @@
+.points {
+  color: var(--ok);
+}
+
+.points.good {
+  color: var(--strong);
+}
+
+h4 {
+  margin: 12px 0 4px;
+}
+
+.changes {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.changes li {
+  border-left: 3px solid var(--border);
+  margin-bottom: 12px;
+  padding-left: 10px;
+}
+
+del,
+ins {
+  display: block;
+  text-decoration: none;
+  margin-bottom: 4px;
+}
+
+del {
+  color: var(--muted);
+}
+
+del::before {
+  content: 'Was: ';
+}
+
+ins::before {
+  content: 'Now: ';
+  font-weight: 600;
+}
+
+.approve {
+  border-color: var(--strong);
+  color: var(--strong);
+  font-weight: 600;
+}

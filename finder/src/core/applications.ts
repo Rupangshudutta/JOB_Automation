@@ -5,7 +5,7 @@
  * state belongs to exactly one list, so a job can always be found somewhere.
  */
 import { z } from "zod";
-import type { StoredKeywords } from "./profile-data";
+import type { StoredKeywords, StoredResume } from "./profile-data";
 
 export const STATES = {
   review: { label: "To review", list: "review", next: ["approved", "rejected"] },
@@ -84,5 +84,7 @@ export interface ApplicationDetail extends ApplicationSummary {
   description: string;
   /** What the job asks for, or null when Nana has not read it yet. */
   asks: StoredKeywords | null;
+  /** The resume for this job, or null when Nana has not made it yet. */
+  resume: StoredResume | null;
   history: { at: number; from: ApplicationState | null; to: ApplicationState }[];
 }

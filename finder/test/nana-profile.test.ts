@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
+import { buildContent, untouchedDraft } from "../src/agents/draft";
 import type { AboutMe } from "../src/core/profile-data";
 import { upsertJobs } from "../src/worker/db";
 import type { Env } from "../src/worker/env";
@@ -86,6 +87,18 @@ it("what a job asks for is stored with the job, and the list knows that it was r
   expect((await call(asha, "GET", "/applications")).data.applications[0].read).toBe(true);
 });
 
+it("a tailored resume is stored whole with its job, and a wrong one is refused", async () => {
+  await call(asha, "POST", "/applications", { jobs: [{ id: JOB, score: 80, matched: [], missing: [] }] });
+  const [job] = (await call(asha, "GET", "/applications")).data.applications;
+  const resume = { content: buildContent(untouchedDraft(ASHA), ASHA), score: 97, before: 71, missing: ["Kafka"], rounds: 2, tailored: true, note: null, factsFrom: NOW };
+  const path = `/applications/${job.id}/resume`;
+  expect((await call(asha, "GET", `/applications/${job.id}`)).data.resume).toBeNull();
+  expect((await call(asha, "PUT", path, { ...resume, content: { ...resume.content, entries: "none" } })).status).toBe(400);
+  expect((await call(meera, "PUT", path, resume)).status).toBe(404);
+  expect((await call(asha, "PUT", path, resume)).status).toBe(200);
+  expect((await call(asha, "GET", `/applications/${job.id}`)).data.resume).toEqual(resume);
+});
+
 it("another person never sees it, and deleting the account takes all of it", async () => {
   await call(asha, "PUT", "/profile", { facts: ASHA, source: SOURCE });
   await call(asha, "PUT", "/answers", { answers: [kafka] });
@@ -100,6 +113,6 @@ it("another person never sees it, and deleting the account takes all of it", asy
   expect(await env.DB.prepare("SELECT (SELECT COUNT(*) FROM profiles) + (SELECT COUNT(*) FROM skill_answers) AS left").first()).toEqual({ left: 0 });
 });
 
-it.each([["GET", "/about"], ["PUT", "/profile"], ["PUT", "/answers"], ["POST", "/answers/forget"], ["PUT", `/applications/${JOB}/keywords`]])("needs a sign-in: %s %s", async (method, path) => {
+it.each([["GET", "/about"], ["PUT", "/profile"], ["PUT", "/answers"], ["POST", "/answers/forget"], ["PUT", `/applications/${JOB}/keywords`], ["PUT", `/applications/${JOB}/resume`]])("needs a sign-in: %s %s", async (method, path) => {
   expect((await call("", method, path, method === "GET" ? undefined : {})).status).toBe(401);
 });

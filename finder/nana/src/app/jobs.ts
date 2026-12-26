@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import type { JobKeyword } from '../../../src/agents/job';
 import {
   LISTS,
@@ -16,6 +16,7 @@ import { safeUrl, scoreBand, timeAgo } from './format';
 import { JobsApi } from './jobs-api';
 import { ProfileStore } from './profile-store';
 import { Questions } from './questions';
+import { Tailored } from './tailored';
 
 interface Action {
   to: ApplicationState;
@@ -52,7 +53,7 @@ const POSTED = [
 @Component({
   selector: 'app-jobs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Questions],
+  imports: [Questions, Tailored],
   templateUrl: './jobs.html',
   styleUrl: './jobs.css',
 })
@@ -94,6 +95,12 @@ export class Jobs {
   protected readonly hidden = computed(() => this.inList().length - this.shown().length);
 
   constructor() {
+    // Nana can move a job while the person looks at it: then its details are read again.
+    effect(() => {
+      const shown = this.selected();
+      const job = this.all().find((item) => item.id === shown?.id);
+      if (shown && job && job.state !== shown.state) void this.open(job);
+    });
     this.board.clear();
     this.store.clear();
     void this.load().then(async () => {
@@ -196,7 +203,6 @@ export class Jobs {
       const list = LISTS.find((item) => item.id === STATES[state].list)!;
       this.notice.set({ text: `${job.title} at ${job.company} is now in ${list.label}.`, job: moved });
       if (list.id !== this.list()) this.close();
-      else if (this.selectedId() === job.id) await this.open(moved);
       void this.assistant.run();
     } catch (error) {
       this.error.set(describeError(error));
@@ -207,10 +213,10 @@ export class Jobs {
     }
   }
 
-  /** The questions are answered: show where the job is now, and let Nana go on. */
+  /** The questions are answered, or the resume was decided on: show where the job is now, and let Nana go on. */
   protected async answered(): Promise<void> {
     const job = this.all().find((item) => item.id === this.selectedId());
-    if (job) await this.open(job);
+    if (job && job.state === this.selected()?.state) await this.open(job); // a new state is shown by the effect above
     void this.assistant.run();
   }
 

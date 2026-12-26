@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { openQuestions, type SkillQuestion } from '../../../src/agents/questions';
+import type { Ai } from '../../../src/agents/ai';
+import { openQuestions, withAnswers, type SkillQuestion } from '../../../src/agents/questions';
 import { readJob } from '../../../src/agents/read-job';
+import { tailorResume } from '../../../src/agents/tailor';
 import type { ApplicationDetail, ApplicationSummary } from '../../../src/core/applications';
 import { loadSaved } from '../../../src/web/saved';
 import { AiSource } from './ai-source';
@@ -26,17 +28,20 @@ export class Assistant {
   /** What Nana is doing now, for the page, or null. */
   readonly doing = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  /** The person pressed Stop. Nothing starts again until they say so. */
+  readonly paused = signal(false);
   private running = false;
-  /** Jobs that failed on this visit. A reload tries them again. */
+  private request: AbortController | null = null;
+  /** Jobs that failed on this visit. A reload, or the person, tries them again. */
   private readonly failed = new Set<string>();
 
-  /** Reads what each approved job asks for, and stops at the ones that need answers. Safe to call at any time. */
+  /** Works through the approved jobs until each one has its resume or waits for the person. Safe to call at any time. */
   async run(): Promise<void> {
-    if (this.running || !this.store.profile()) return;
+    if (this.running || this.paused() || !this.store.profile()) return;
     this.running = true;
     this.error.set(null);
     const work = async (): Promise<void> => {
-      for (let job = this.next(); job; job = this.next()) await this.read(job);
+      for (let job = this.next(); job; job = this.next()) await (job.read ? this.tailor(job) : this.read(job));
     };
     try {
       // With Nana open in two tabs, only one of them works, so that no AI tokens are paid for twice.
@@ -47,6 +52,24 @@ export class Assistant {
       this.running = false;
       this.doing.set(null);
     }
+  }
+
+  /** Stops at once. The job that Nana was working on waits where it was. */
+  stop(): void {
+    this.paused.set(true);
+    this.request?.abort();
+  }
+
+  goOn(): Promise<void> {
+    this.paused.set(false);
+    return this.run();
+  }
+
+  /** Makes a new resume for a job that has one. */
+  async again(job: ApplicationSummary): Promise<void> {
+    this.failed.delete(job.id);
+    await this.attempt(job, async () => void (await this.board.move(job, 'tailoring')));
+    await this.goOn();
   }
 
   /** The skills to ask about for this job. */
@@ -65,29 +88,67 @@ export class Assistant {
     }
   }
 
+  /** "tailoring" is here too: that job was in work when the page was closed. */
   private next(): ApplicationSummary | undefined {
-    return this.board.all().find((job) => job.state === 'approved' && !job.read && !this.failed.has(job.id));
+    if (this.paused()) return undefined;
+    return this.board.all().find((job) => (job.state === 'approved' || job.state === 'tailoring') && !this.failed.has(job.id));
   }
 
   private read(job: ApplicationSummary): Promise<void> {
     return this.attempt(job, async () => {
-      this.doing.set(`Reading what ${job.company} asks for in "${job.title}".`);
+      const step = `Reading what ${job.company} asks for in "${job.title}".`;
+      this.doing.set(step);
       const detail = await this.api.get(job.id);
-      const asks = await readJob(this.ai.get(), detail);
+      const asks = await readJob(this.askAi(step), detail);
+      if (this.paused()) return; // stopped halfway: what was read without the AI is not kept
       await this.api.saveKeywords(job.id, asks);
       this.board.change(job.id, { read: true });
-      if (this.questions({ ...detail, asks }).length) await this.board.move(job, 'questions');
     });
+  }
+
+  private tailor(job: ApplicationSummary): Promise<void> {
+    return this.attempt(job, async () => {
+      let step = `Tailoring your resume for "${job.title}" at ${job.company}.`;
+      this.doing.set(step);
+      const detail = await this.api.get(job.id);
+      const profile = this.store.profile();
+      if (!profile || !detail.asks) return void this.board.change(job.id, { read: false });
+      if (this.questions(detail).length) return void (await this.board.move(job, 'questions'));
+
+      if (this.paused()) return; // stopped before the AI was asked
+      const ai = this.askAi(() => step);
+      if (!ai) throw new Error('Set up an AI on Find jobs, then come back here.');
+      if (job.state !== 'tailoring') await this.board.move(job, 'tailoring');
+      const facts = withAnswers(profile.facts, detail.asks.keywords, this.store.answers());
+      const result = await tailorResume(ai, facts, detail.asks.keywords, detail, (round, best) => {
+        step = `Tailoring your resume for "${job.title}" at ${job.company}: round ${round}, ${best} of 100.`;
+        this.doing.set(step);
+      });
+      const { content, report, before, rounds, tailored, note } = result;
+      await this.api.saveResume(job.id, { content, score: report.score, missing: report.missing, before, rounds, tailored, note: note?.slice(0, 2000) ?? null, factsFrom: profile.updatedAt });
+      await this.board.move({ id: job.id, state: 'tailoring' }, 'resume_ready');
+    });
+  }
+
+  /** The person's AI, with its progress shown behind the step it is for. */
+  private askAi(step: string | (() => string)): Ai | null {
+    this.request = new AbortController();
+    const onProgress = (detail: string): void => this.doing.set(`${typeof step === 'string' ? step : step()} It is ${detail}.`);
+    return this.ai.get({ signal: this.request.signal, onProgress });
   }
 
   private async attempt(job: ApplicationSummary, step: () => Promise<void>): Promise<void> {
     try {
       await step();
     } catch (error) {
-      this.failed.add(job.id);
       // The person moved the job while Nana was working on it: that is their decision, not a failure.
-      if (error instanceof HttpErrorResponse && error.status === 409) await this.board.load();
-      else this.error.set(`${job.title} at ${job.company}: ${describeError(error)}`);
+      if (error instanceof HttpErrorResponse && error.status === 409) return this.board.load();
+      if (!this.paused()) {
+        this.failed.add(job.id);
+        this.error.set(`${job.title} at ${job.company}: ${describeError(error)}`);
+      }
+      // Back to where it can start again.
+      if (this.board.all().find((item) => item.id === job.id)?.state === 'tailoring') await this.board.move({ id: job.id, state: 'tailoring' }, 'approved').catch(() => undefined);
     }
   }
 }
