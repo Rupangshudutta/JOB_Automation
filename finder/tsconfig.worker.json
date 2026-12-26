@@ -18,6 +18,7 @@
     "vitest.config.ts"
   ],
   "exclude": [
-    "test/web"
+    "test/web",
+    "test/extension"
   ]
 }

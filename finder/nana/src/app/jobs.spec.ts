@@ -40,7 +40,7 @@ describe('Jobs', () => {
     fixture = TestBed.createComponent(Jobs);
     fixture.detectChanges();
     http.expectOne(BASE).flush({ applications: jobs });
-    http.expectOne('/api/nana/about').flush({ profile: null, answers: [] });
+    http.expectOne('/api/nana/about').flush({ profile: null, answers: [], formAnswers: [] });
     await settle();
   }
   /** The server's answer about one job source. */
@@ -84,7 +84,7 @@ describe('Jobs', () => {
     expect(text('.banner.ok')).toContain('Developer 1 at Globex is now in In progress.');
 
     await press('Show it');
-    http.expectOne(`${BASE}/${id(1)}`).flush({ ...job(1, { state: 'approved' }), description: '', asks: null, resume: null, history: [] } satisfies ApplicationDetail);
+    http.expectOne(`${BASE}/${id(1)}`).flush({ ...job(1, { state: 'approved' }), description: '', asks: null, resume: null, form: null, history: [] } satisfies ApplicationDetail);
     await settle();
     expect(titles()).toEqual(['Developer 1']);
     expect(text('.jobs')).toContain('Approved, waiting for Nana');
@@ -200,6 +200,7 @@ describe('Jobs', () => {
     page().querySelector<HTMLButtonElement>('.title')!.click();
     http.expectOne(`${BASE}/${id(1)}`).flush({
       ...job(1, { applyUrl: 'javascript:alert(1)' }), description: '<img src=x onerror=alert(1)> Apex', asks: null, resume: null,
+      form: null,
       history: [{ at: Date.now(), from: null, to: 'review' }],
     } satisfies ApplicationDetail);
     await settle();

@@ -174,6 +174,20 @@ sudo systemctl edit ollama.service && sudo systemctl daemon-reload && sudo syste
 
 The second button opens [Nana](nana/) at `/nana/?find` on this same site. `src/web/go-with-ai.ts` first checks that an AI is set up, that the search choices are complete and that Nana is open, and saves the profile in this browser. Nana reads it there, searches at once and works through the jobs the person approves. Every AI call goes from the browser straight to the provider or the local model. `src/web/run-limit.ts` holds the limit of AI tokens for one run (150,000 unless changed) and the count so far. The count is the provider's own where it gives one, and otherwise an estimate.
 
+## The browser extension
+
+`src/extension/` fills application forms on Greenhouse, Lever and Ashby in the visitor's own Chrome or Edge. The build makes `dist/extension` (to load by hand) and `nana-extension.zip` (the download in Nana).
+
+| File | Does |
+|---|---|
+| `nana-page.ts` | Carries messages between Nana's page and the extension |
+| `background.ts` | Opens the form's tab and remembers which tab belongs to which job |
+| `form-page.ts`, `form-dom.ts`, `bar.ts` | Reads the form, fills it, checks each field, and shows a bar that says what is going on |
+
+It holds no answers. Nana's page decides each one (`src/agents/form.ts`), asks the person about the rest, and may suggest answers from the resume (`src/agents/form-answers.ts`). It never presses Submit and never ticks a consent box. For your own copy of the site, build with `NANA_SITE=https://your-address`.
+
+To load it: open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, press **Load unpacked** and choose the folder.
+
 ## How ingest works
 
 `config/sources.json` becomes 112 **units**, 77 without an Adzuna key (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.

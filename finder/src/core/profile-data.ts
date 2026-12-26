@@ -2,6 +2,7 @@
 import { z } from "zod";
 import type { ResumeContent } from "../agents/draft";
 import { EducationSchema, EntrySchema, FactStoreSchema, SkillGroupSchema, type FactStore } from "../agents/facts";
+import { FormFieldSchema, SavedAnswerSchema, type SavedAnswer } from "../agents/form";
 import { JobKeywordSchema, MAX_KEYWORDS, type JobKeyword } from "../agents/job";
 import { SkillAnswerSchema, type SkillAnswer } from "../agents/questions";
 
@@ -21,6 +22,7 @@ export interface StoredProfile {
 export interface AboutMe {
   profile: StoredProfile | null;
   answers: SkillAnswer[];
+  formAnswers: SavedAnswer[];
 }
 
 export const SaveAnswersSchema = z.object({ answers: z.array(SkillAnswerSchema).min(1).max(40) });
@@ -64,3 +66,23 @@ export const StoredResumeSchema = z.object({
   factsFrom: z.number().int(),
 });
 export type StoredResume = z.infer<typeof StoredResumeSchema>;
+
+export const SaveFormAnswersSchema = z.object({ answers: z.array(SavedAnswerSchema).min(1).max(60) });
+export const ForgetFormAnswerSchema = SavedAnswerSchema.pick({ key: true, company: true });
+
+const answer = z.string().max(4000).nullable();
+/** One question of an employer's form, and what became of it. */
+export const StoredFieldSchema = FormFieldSchema.omit({ index: true }).extend({
+  action: z.enum(["fill", "ask", "blank", "leave"]),
+  value: answer,
+  suggestion: answer,
+  reason: z.string().max(5000),
+  /** The person gave this answer for this job. It is used again when the form is opened again. */
+  confirmed: z.boolean(),
+  /** Whether the page took the value, or null when nothing was filled in yet. */
+  ok: z.boolean().nullable(),
+  detail: z.string().max(500),
+});
+export type StoredField = z.infer<typeof StoredFieldSchema>;
+export const StoredFormSchema = z.object({ url: z.string().max(2000), fields: z.array(StoredFieldSchema).max(120) });
+export type StoredForm = z.infer<typeof StoredFormSchema>;
