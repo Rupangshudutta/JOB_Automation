@@ -53,7 +53,7 @@ Never put the token in a file or a message. If it leaks, roll it in Cloudflare a
 | Check the live site | `scripts/check-live.mjs` compares the version in `/api/health` with the one just deployed |
 | Two pushes close together | One deploy runs at a time, and a commit that is no longer the newest on `main` is not deployed |
 
-The keys you add in Cloudflare (below) stay in place after each deploy. The Nana checks run too, but they do not hold back a Finder deploy, because no Finder code uses Nana.
+The keys you add in Cloudflare (below) stay in place after each deploy.
 
 ### Undo a deploy
 
@@ -373,11 +373,11 @@ npm run typecheck    # Worker, pages and extension
 |---|---|
 | `test/classify.test.ts` | 24 real-looking location strings classify as expected |
 | `test/core.test.ts` | Skills, text helpers, profile extraction, scoring, the checkbox rule |
-| `test/sources.test.ts` | Each adapter against recorded responses (Nana's fixtures, plus a hand-written Adzuna one) |
+| `test/sources.test.ts` | Each adapter against recorded responses, plus a hand-written Adzuna one |
 | `test/worker.test.ts` | Ingest and every API route on a real local D1 with the real migration; the SQL scope rule returns exactly what `core/scope.ts` does for 32 box combinations |
 | `test/schema.test.ts` | An empty database gets its tables on the first API call, and running the schema again is safe |
 | `test/nana-*.test.ts` | Sign-in, and that a person can only ever see, change, download and delete their own data |
-| `test/agents/*.test.ts` | Nana's rules: nothing invented gets through, budgets hold, and the results match the older Python agents on the same input |
+| `test/agents/*.test.ts` | Nana's rules: nothing invented gets through, budgets hold, and the results match the first, Python version of Nana on the same input |
 | `test/extension/*.test.ts` | Reading and filling copies of real Greenhouse, Lever and Ashby forms, and never the Submit button |
 | `test/web/*.test.ts` | The page and the guide in happy-dom: profile drafting, request body, safe rendering of hostile job text, saved data after a refresh, the AI client against faked replies |
 

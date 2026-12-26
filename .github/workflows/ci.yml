@@ -1,4 +1,4 @@
-# Runs every test suite in the repo on each pull request and push to main.
+# Runs every test suite on each pull request and push to main.
 # After a push to main, it also deploys finder/ to Cloudflare once the finder checks pass (see finder/README.md).
 name: CI
 
@@ -39,7 +39,6 @@ jobs:
     name: Deploy Finder to Cloudflare
     # Only main of this repo. Pull requests and forks never get here, so they never see the secrets.
     if: github.repository == 'Rupangshudutta/JOB_Automation' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    # Not the Nana jobs: Nana is a separate app that runs on a laptop, and no code in finder/ uses it.
     needs: finder
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -101,71 +100,3 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node scripts/diagrams.mjs --check
-
-  nana-agents:
-    name: Nana Python agents
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: nana
-          POSTGRES_PASSWORD: nana_ci_only
-          POSTGRES_DB: nana_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U nana -d nana_test" --health-interval 5s --health-timeout 3s --health-retries 10
-    env:
-      NANA_TEST_DATABASE_URL: postgresql://nana:nana_ci_only@127.0.0.1:5432/nana_test
-    defaults:
-      run:
-        working-directory: Nana/agents
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --frozen
-      - run: uv run pytest -q
-
-  nana-api:
-    name: Nana API (NestJS)
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: nana
-          POSTGRES_PASSWORD: nana_ci_only
-          POSTGRES_DB: nana_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U nana -d nana_test" --health-interval 5s --health-timeout 3s --health-retries 10
-    env:
-      NANA_TEST_DATABASE_URL: postgresql://nana:nana_ci_only@127.0.0.1:5432/nana_test
-    defaults:
-      run:
-        working-directory: Nana/apps/api
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: Nana/apps/api/package-lock.json
-      - run: npm ci
-      - run: npm test
-
-  nana-web:
-    name: Nana review screen (Angular)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: Nana/apps/web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: Nana/apps/web/package-lock.json
-      - run: npm ci
-      - run: npx ng test --watch=false
