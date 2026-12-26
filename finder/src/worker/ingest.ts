@@ -8,14 +8,17 @@
  */
 import { normalizePosting } from "../sources/normalize";
 import type { FetchLike } from "../sources/http";
+import { SOURCES_NOT_IN_NANA } from "../core/applications";
+import type { SourceCheck } from "../core/types";
 import { SourceError } from "../sources/types";
-import { addRowsWritten, ensureUnits, expireJobs, recordUnitRun, rowsWrittenToday, upsertJobs, type UpsertStats } from "./db";
+import { addRowsWritten, claimOldestUnit, ensureUnits, expireJobs, recordUnitRun, rowsWrittenToday, upsertJobs, type UpsertStats } from "./db";
 import type { Env } from "./env";
 import { ensureSchema } from "./schema";
 import { buildUnits, SOURCES, type Unit } from "./units";
 
 const MINUTE = 60_000;
-export const DEFAULT_DAILY_WRITE_BUDGET = 80_000;
+/** Below D1's 100,000 free writes a day, so that enough stays for what people do in Nana. */
+export const DEFAULT_DAILY_WRITE_BUDGET = 60_000;
 
 export interface IngestReport {
   unit: string | null;
@@ -83,4 +86,15 @@ export async function runNextUnit(env: Env, fetcher: FetchLike, now: number, onl
   const unit = onlyUnit ? (units.find((candidate) => candidate.id === onlyUnit) ?? null) : await pickDueUnit(env.DB, ready, now);
   if (!unit) return { unit: null, status: onlyUnit ? "unknown unit" : "nothing due" };
   return runUnit(env, unit, fetcher, now);
+}
+
+/** Nana's Refresh: asks the one source that has waited longest, if there is one that may be asked again already. */
+export async function checkOldestSource(env: Env, fetcher: FetchLike, now: number): Promise<SourceCheck> {
+  const units = buildUnits().filter((unit) => unit.ready(env) && !SOURCES_NOT_IN_NANA.includes(unit.id.split(":")[0]!));
+  await addRowsWritten(env.DB, now, await ensureUnits(env.DB, units.map((unit) => unit.id)));
+  const claimed = await claimOldestUnit(env.DB, Object.fromEntries(units.map((unit) => [unit.id, unit.leastMinutes * MINUTE])), now);
+  const unit = units.find((candidate) => candidate.id === claimed);
+  if (!unit) return { source: null, answered: false, added: 0, full: false };
+  const report = await runUnit(env, unit, fetcher, now);
+  return { source: unit.name, answered: report.status === "ok" || report.status === "empty", added: report.stats?.inserted ?? 0, full: report.status === "skipped" };
 }
