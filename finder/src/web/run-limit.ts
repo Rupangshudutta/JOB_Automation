@@ -40,5 +40,4 @@ export function clearRun(): void {
   // Written by Go with AI when Nana still ran on the visitor's computer.
   localStorage.removeItem("jobfinder.limits");
   localStorage.removeItem("jobfinder.nana");
-  sessionStorage.removeItem("jobfinder.hunter");
 }

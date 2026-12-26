@@ -39,3 +39,11 @@ h3 {
 code {
   overflow-wrap: anywhere;
 }
+
+.wide {
+  margin-bottom: 12px;
+}
+
+.yes + details {
+  margin-top: 12px;
+}

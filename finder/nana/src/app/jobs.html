@@ -151,6 +151,9 @@
       @if (canApply(job.state)) {
         <app-apply [job]="job" />
       }
+      @if (job.resume && canEmail(job.state)) {
+        <app-email [job]="job" (changed)="answered()" />
+      }
       <h3>Match score: {{ job.score }}</h3>
       @if (job.matched.length) {
         <p>You have: {{ job.matched.join(', ') }}</p>

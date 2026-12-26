@@ -223,14 +223,6 @@ select {
   color: var(--weak);
 }
 
-.link {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: inherit;
-  text-decoration: underline;
-}
-
 .chips {
   margin-top: 6px;
 }

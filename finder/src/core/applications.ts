@@ -5,7 +5,7 @@
  * state belongs to exactly one list, so a job can always be found somewhere.
  */
 import { z } from "zod";
-import type { StoredForm, StoredKeywords, StoredResume } from "./profile-data";
+import type { StoredEmail, StoredForm, StoredKeywords, StoredResume } from "./profile-data";
 
 export const STATES = {
   review: { label: "To review", list: "review", next: ["approved", "rejected"] },
@@ -79,6 +79,8 @@ export interface ApplicationSummary {
   updatedAt: number;
   /** True once Nana has read what this job asks for. */
   read: boolean;
+  /** True once Nana has looked for someone to write to. */
+  emailChecked: boolean;
 }
 export interface ApplicationDetail extends ApplicationSummary {
   description: string;
@@ -88,5 +90,7 @@ export interface ApplicationDetail extends ApplicationSummary {
   resume: StoredResume | null;
   /** The employer's form as Nana last saw it, or null when it was never opened. */
   form: StoredForm | null;
+  /** The email to a hiring contact, or null when Nana has not looked for one yet. */
+  email: StoredEmail | null;
   history: { at: number; from: ApplicationState | null; to: ApplicationState }[];
 }

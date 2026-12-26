@@ -1,7 +1,7 @@
 /** A person's resume, answers and keywords in D1: saved, read back, corrected, forgotten, and never another person's. */
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { buildContent, untouchedDraft } from "../src/agents/draft";
 import type { AboutMe } from "../src/core/profile-data";
@@ -50,7 +50,7 @@ afterAll(async () => proxy?.dispose());
 
 describe("the resume", () => {
   it("is empty at first, then comes back as it was saved, and a newer one takes its place", async () => {
-    expect(await about(asha)).toEqual({ profile: null, answers: [], formAnswers: [] });
+    expect(await about(asha)).toEqual({ profile: null, answers: [], formAnswers: [], emails: [] });
     expect((await call(asha, "PUT", "/profile", { facts: ASHA, source: SOURCE })).status).toBe(200);
     expect((await about(asha)).profile).toEqual({ facts: ASHA, source: SOURCE, updatedAt: NOW });
     await call(asha, "PUT", "/profile", { facts: MEERA, source: "b".repeat(64) }, NOW + 1);
@@ -122,12 +122,46 @@ it("answers on forms are kept once per question and employer, and what the form 
   expect((await call(asha, "GET", `/applications/${job.id}`)).data.form).toEqual(form);
 });
 
+it("the email of a job is kept with it, and the address is known for the next job", async () => {
+  await call(asha, "POST", "/applications", { jobs: [{ id: JOB, score: 80, matched: [], missing: [] }] });
+  const [job] = (await call(asha, "GET", "/applications")).data.applications;
+  expect(job.emailChecked).toBe(false);
+  const email = { to: "", name: null, foundIn: null, evidence: "", ownDomain: false, subject: "", body: "", byAi: false, note: "No address.", writtenAt: null, handedOver: null };
+  const path = `/applications/${job.id}/email`;
+  expect((await call(asha, "PUT", path, email)).status).toBe(200);
+  expect((await about(asha)).emails).toEqual([]); // nobody was written to
+  const written = { ...email, to: "jobs@globex.test", foundIn: "posting", subject: "Hi", body: "Hello, I built CPQ.", writtenAt: NOW };
+  expect((await call(meera, "PUT", path, written)).status).toBe(404);
+  for (const to of ["a@b.test, c@d.test", "a@b.test\nBcc: c@d.test", "nobody"]) expect((await call(asha, "PUT", path, { ...written, to })).status).toBe(400);
+  expect((await call(asha, "PUT", path, written)).status).toBe(200);
+  expect((await about(asha)).emails).toEqual([{ application: job.id, to: "jobs@globex.test", title: "Developer", at: NOW }]);
+  await call(asha, "PUT", path, { ...written, handedOver: { at: NOW + 9, as: "gmail" } });
+  expect((await about(asha)).emails[0]!.at).toBe(NOW + 9);
+  expect((await about(meera)).emails).toEqual([]);
+  expect((await call(asha, "GET", `/applications/${job.id}`)).data).toMatchObject({ emailChecked: true, email: { body: written.body } });
+  expect(JSON.stringify((await call(asha, "GET", "/me/data")).data)).toContain("I built CPQ.");
+});
+
+it("Hunter.io is asked with the person's key, which is kept nowhere", async () => {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (address: string, init: RequestInit) => {
+    asked.push(`${address} ${new Headers(init.headers).get("X-API-KEY")}`);
+    return new Response(JSON.stringify({ errors: [] }), { status: asked.length === 1 ? 401 : 500 });
+  });
+  const answer = await call(asha, "POST", "/contacts/find", { company: "Globex", key: "made-up-key" });
+  vi.unstubAllGlobals();
+  expect(answer).toMatchObject({ status: 502, data: { error: expect.stringContaining("refused the key") } });
+  expect(asked).toEqual(["https://api.hunter.io/v2/domain-search?company=Globex&department=hr&limit=10 made-up-key"]);
+  expect(JSON.stringify([answer.data, (await call(asha, "GET", "/me/data")).data])).not.toContain("made-up-key");
+  expect((await call(asha, "POST", "/contacts/find", { company: "Globex" })).status).toBe(400);
+});
+
 it("another person never sees it, and deleting the account takes all of it", async () => {
   await call(asha, "PUT", "/profile", { facts: ASHA, source: SOURCE });
   await call(asha, "PUT", "/answers", { answers: [kafka] });
   await call(meera, "PUT", "/answers", { answers: [{ ...kafka, has: false, detail: null }] });
   await call(meera, "POST", "/answers/forget", { key: "kafka" });
-  expect(await about(meera)).toEqual({ profile: null, answers: [], formAnswers: [] });
+  expect(await about(meera)).toEqual({ profile: null, answers: [], formAnswers: [], emails: [] });
   expect((await about(asha)).answers).toEqual([kafka]);
 
   const download = JSON.stringify((await call(asha, "GET", "/me/data")).data);
@@ -136,6 +170,6 @@ it("another person never sees it, and deleting the account takes all of it", asy
   expect(await env.DB.prepare("SELECT (SELECT COUNT(*) FROM profiles) + (SELECT COUNT(*) FROM skill_answers) AS left").first()).toEqual({ left: 0 });
 });
 
-it.each([["GET", "/about"], ["PUT", "/profile"], ["PUT", "/answers"], ["POST", "/answers/forget"], ["PUT", `/applications/${JOB}/keywords`], ["PUT", `/applications/${JOB}/resume`], ["PUT", `/applications/${JOB}/form`], ["PUT", "/form-answers"], ["POST", "/form-answers/forget"]])("needs a sign-in: %s %s", async (method, path) => {
+it.each([["GET", "/about"], ["PUT", "/profile"], ["PUT", "/answers"], ["POST", "/answers/forget"], ["PUT", `/applications/${JOB}/keywords`], ["PUT", `/applications/${JOB}/resume`], ["PUT", `/applications/${JOB}/form`], ["PUT", "/form-answers"], ["POST", "/form-answers/forget"], ["PUT", `/applications/${JOB}/email`], ["POST", "/contacts/find"]])("needs a sign-in: %s %s", async (method, path) => {
   expect((await call("", method, path, method === "GET" ? undefined : {})).status).toBe(401);
 });

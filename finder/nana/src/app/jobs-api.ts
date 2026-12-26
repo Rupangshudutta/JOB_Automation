@@ -1,8 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import type { Contact } from '../../../src/agents/contact';
 import type { AddJobs, AddResult, ApplicationDetail, ApplicationState, ApplicationSummary } from '../../../src/core/applications';
-import type { StoredForm, StoredKeywords, StoredResume } from '../../../src/core/profile-data';
+import type { StoredEmail, StoredForm, StoredKeywords, StoredResume } from '../../../src/core/profile-data';
 import { isGoodMatch } from '../../../src/core/score';
 import type { SearchResponse, SourceCheck } from '../../../src/core/types';
 import { loadSaved, profileFromFields, searchBody } from '../../../src/web/saved';
@@ -43,6 +44,15 @@ export class JobsApi {
 
   saveForm(id: string, form: StoredForm): Promise<unknown> {
     return firstValueFrom(this.http.put(`${BASE}/${id}/form`, form));
+  }
+
+  saveEmail(id: string, email: StoredEmail): Promise<unknown> {
+    return firstValueFrom(this.http.put(`${BASE}/${id}/email`, email));
+  }
+
+  /** Asks Hunter.io for a hiring contact, through our server. */
+  async findContact(company: string, key: string): Promise<Contact | null> {
+    return (await firstValueFrom(this.http.post<{ contact: Contact | null }>('/api/nana/contacts/find', { company, key }))).contact;
   }
 
   /** True when Find jobs has a resume or profile saved in this browser. */
