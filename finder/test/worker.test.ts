@@ -11,7 +11,7 @@ import { matchesScope } from "../src/core/scope";
 import type { CandidateProfile, SearchResponse } from "../src/core/types";
 import type { Env } from "../src/worker/env";
 import { handleApi } from "../src/worker/index";
-import { runNextUnit } from "../src/worker/ingest";
+import { checkOldestSource, runNextUnit } from "../src/worker/ingest";
 import { splitStatements } from "../src/worker/schema";
 import { scopeSql } from "../src/worker/search";
 
@@ -109,6 +109,58 @@ describe("ingest", () => {
     const blocked = async () => new Response("no", { status: 403 });
     const report = await runNextUnit(env, blocked, NOW + 2000, "ats:greenhouse:vercel");
     expect(report.status).toBe("blocked");
+  });
+});
+
+describe("Nana's Refresh", () => {
+  const HOUR = 3_600_000;
+  const state = (unit: string, lastRun: number, status = "ok", nextRun = NOW + 100 * HOUR) =>
+    env.DB.prepare("UPDATE source_state SET last_run_at = ?, status = ?, next_run_at = ? WHERE unit = ?").bind(lastRun, status, nextRun, unit).run();
+  const lastRun = async (unit: string) => (await env.DB.prepare("SELECT last_run_at FROM source_state WHERE unit = ?").bind(unit).first<{ last_run_at: number }>())!.last_run_at;
+  const everyone = async (lastRunAt: number) => env.DB.prepare("UPDATE source_state SET last_run_at = ?, status = 'ok', next_run_at = ?").bind(lastRunAt, NOW + 100 * HOUR).run();
+  let kept: unknown[];
+  beforeAll(async () => (kept = (await env.DB.prepare("SELECT * FROM source_state").all()).results));
+  afterAll(async () => {
+    for (const row of kept as { unit: string; status: string; last_run_at: number | null; next_run_at: number }[]) {
+      await env.DB.prepare("UPDATE source_state SET status = ?, last_run_at = ?, next_run_at = ? WHERE unit = ?").bind(row.status, row.last_run_at, row.next_run_at, row.unit).run();
+    }
+  });
+
+  it("asks the source that waited longest, before its turn on the schedule, and then leaves it alone for an hour", async () => {
+    await everyone(NOW - HOUR / 2);
+    await state("ats:lever:palantir", NOW - 3 * HOUR);
+    await state("remoteok", NOW - 2 * HOUR);
+    expect(await checkOldestSource(env, fixtureFetch, NOW)).toMatchObject({ source: "Palantir", answered: true, full: false });
+    expect(await checkOldestSource(env, fixtureFetch, NOW)).toMatchObject({ source: "Remote OK" });
+    expect(await checkOldestSource(env, fixtureFetch, NOW)).toEqual({ source: null, answered: false, added: 0, full: false });
+  });
+
+  it("gives two people who press at once two different sources", async () => {
+    await everyone(NOW - 2 * HOUR);
+    const [first, second] = await Promise.all([checkOldestSource(env, fixtureFetch, NOW), checkOldestSource(env, fixtureFetch, NOW)]);
+    expect(first.source).not.toBeNull();
+    expect(first.source).not.toBe(second.source);
+  });
+
+  it("never asks Jobicy early, a source in its back-off, or one that may not be shown in Nana", async () => {
+    await everyone(NOW);
+    await state("jobicy:newest", NOW - 3 * HOUR);
+    await state("ats:greenhouse:vercel", NOW - 9 * HOUR, "blocked");
+    await state("adzuna:in:software developer", NOW - 99 * HOUR);
+    const keyed = { ...env, ADZUNA_APP_ID: "id", ADZUNA_APP_KEY: "secret-key" } as Env;
+    expect((await checkOldestSource(keyed, fixtureFetch, NOW)).source).toBeNull();
+    await state("ats:greenhouse:vercel", NOW - 9 * HOUR, "blocked", NOW - 1);
+    expect((await checkOldestSource(keyed, fixtureFetch, NOW)).source).toBe("Vercel");
+  });
+
+  it("goes on after a source that does not answer, and says when today's room is used up", async () => {
+    await everyone(NOW);
+    await state("remoteok", NOW - 2 * HOUR);
+    expect(await checkOldestSource(env, async () => new Response("no", { status: 500 }), NOW)).toEqual({ source: "Remote OK", answered: false, added: 0, full: false });
+    await state("arbeitnow", NOW - 2 * HOUR);
+    const before = await lastRun("arbeitnow");
+    expect(await checkOldestSource({ ...env, DAILY_WRITE_BUDGET: "0" } as Env, fixtureFetch, NOW)).toMatchObject({ full: true });
+    expect(await lastRun("arbeitnow")).toBeGreaterThan(before);
   });
 });
 

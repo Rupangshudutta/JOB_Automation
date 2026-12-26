@@ -198,3 +198,9 @@ it("says when it works again after the free plan's daily limit is used up", asyn
   expect(response.status).toBe(503);
   expect(await response.json()).toEqual({ error: expect.stringContaining("5:30 AM in India") });
 });
+
+describe("asking the job sources", () => {
+  it("is only for people who signed in", async () => {
+    expect((await call("", "POST", "/sources/check", {})).status).toBe(401);
+  });
+});

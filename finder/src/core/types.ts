@@ -123,3 +123,15 @@ export const LlmFitSchema = z.object({
 });
 export const LlmFitListSchema = z.object({ results: z.array(LlmFitSchema).max(20) });
 export type LlmFit = z.infer<typeof LlmFitSchema>;
+
+/** What one step of Nana's Refresh did. */
+export interface SourceCheck {
+  /** The source that was asked, or null when every source was asked a short while ago. */
+  source: string | null;
+  /** False when that source could not be read. */
+  answered: boolean;
+  /** Openings that were not known before. */
+  added: number;
+  /** Today's room for new openings in the free database is used up. */
+  full: boolean;
+}

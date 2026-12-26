@@ -13,7 +13,11 @@ import type { Env } from "./env";
 
 export interface Unit {
   id: string;
+  /** For people: "Checked Himalayas". */
+  name: string;
   everyMinutes: number;
+  /** Nana's Refresh may ask earlier than the schedule, but never sooner than this after the last time. */
+  leastMinutes: number;
   /** False when the unit cannot run with this deployment's secrets (for example, no Adzuna key). */
   ready(env: Env): boolean;
   /** Returns null when the unit cannot run (for example, a missing API key). */
@@ -37,23 +41,28 @@ export interface SourcesConfig {
 export const SOURCES: SourcesConfig = config as SourcesConfig;
 
 const always = (): boolean => true;
+const HOUR = 60;
 
 export function buildUnits(cfg: SourcesConfig = SOURCES): Unit[] {
   const units: Unit[] = [];
   if (cfg.remoteok.enabled) {
-    units.push({ id: "remoteok", everyMinutes: cfg.remoteok.everyMinutes, ready: always, run: (fetcher) => fetchRemoteOk(fetcher) });
+    units.push({ id: "remoteok", name: "Remote OK", everyMinutes: cfg.remoteok.everyMinutes, leastMinutes: HOUR, ready: always, run: (fetcher) => fetchRemoteOk(fetcher) });
   }
   if (cfg.himalayas.enabled) {
     units.push({
       id: "himalayas:feed",
+      name: "Himalayas",
       everyMinutes: cfg.himalayas.feed.everyMinutes,
+      leastMinutes: HOUR,
       ready: always,
       run: (fetcher, env) => fetchHimalayas(fetcher, { pages: cfg.himalayas.feed.pages, apiKey: env.HIMALAYAS_API_KEY }),
     });
     for (const search of cfg.himalayas.searches) {
       units.push({
         id: `himalayas:search:${search.query}:${search.country ?? "any"}`,
+        name: `Himalayas ("${search.query}")`,
         everyMinutes: search.everyMinutes,
+        leastMinutes: HOUR,
         ready: always,
         run: (fetcher, env) =>
           fetchHimalayas(fetcher, { query: search.query, country: search.country, pages: search.pages, apiKey: env.HIMALAYAS_API_KEY }),
@@ -65,7 +74,9 @@ export function buildUnits(cfg: SourcesConfig = SOURCES): Unit[] {
       for (const query of cfg.adzuna.queries) {
         units.push({
           id: `adzuna:${country}:${query}`,
+          name: "Adzuna",
           everyMinutes: cfg.adzuna.everyMinutes,
+          leastMinutes: cfg.adzuna.everyMinutes,
           ready: (env) => Boolean(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY),
           run: async (fetcher, env) => {
             if (!env.ADZUNA_APP_ID || !env.ADZUNA_APP_KEY) return null;
@@ -83,17 +94,20 @@ export function buildUnits(cfg: SourcesConfig = SOURCES): Unit[] {
     }
   }
   if (cfg.arbeitnow.enabled) {
-    units.push({ id: "arbeitnow", everyMinutes: cfg.arbeitnow.everyMinutes, ready: always, run: (fetcher) => fetchArbeitnow(fetcher, cfg.arbeitnow.keep) });
+    units.push({ id: "arbeitnow", name: "Arbeitnow", everyMinutes: cfg.arbeitnow.everyMinutes, leastMinutes: HOUR, ready: always, run: (fetcher) => fetchArbeitnow(fetcher, cfg.arbeitnow.keep) });
   }
   if (cfg.jobicy.enabled) {
     for (const search of cfg.jobicy.searches) {
-      units.push({ id: `jobicy:${search.tag ?? "newest"}`, everyMinutes: cfg.jobicy.everyMinutes, ready: always, run: (fetcher) => fetchJobicy(fetcher, search) });
+      // Jobicy allows one question an hour in all, and it has several searches: they keep to the schedule.
+      units.push({ id: `jobicy:${search.tag ?? "newest"}`, name: "Jobicy", everyMinutes: cfg.jobicy.everyMinutes, leastMinutes: cfg.jobicy.everyMinutes, ready: always, run: (fetcher) => fetchJobicy(fetcher, search) });
     }
   }
   for (const company of cfg.companies) {
     units.push({
       id: `ats:${company.type}:${company.slug}`,
+      name: company.name,
       everyMinutes: company.everyMinutes,
+      leastMinutes: HOUR,
       ready: always,
       run: (fetcher) => fetchBoard(fetcher, company.type, company.slug, company.name),
     });
