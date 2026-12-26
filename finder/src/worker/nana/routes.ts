@@ -2,6 +2,7 @@
  * Nana's API, under /api/nana/. Everything except `config` and signing in needs a signed-in person.
  */
 import { z } from "zod";
+import { AddJobsSchema, MoveSchema, STATES } from "../../core/applications";
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
 import { SignInError, verifyGoogleToken, type GoogleAccount } from "./google";
@@ -35,16 +36,45 @@ async function accountFrom(body: unknown, env: Env, url: URL, now: number): Prom
 
 const who = (person: Person): { email: string; name: string } => ({ email: person.email, name: person.name });
 
-/** What one route does for a signed-in person. */
-type Handler = (person: Person, request: Request) => Promise<Response>;
+interface Call {
+  person: Person;
+  request: Request;
+  now: number;
+  /** The id in the address, for routes that have one. */
+  id: string;
+}
 
-const ROUTES: Record<string, Handler> = {
-  "GET /me": async (person) => json(who(person)),
-  "DELETE /me": async (person) => {
+/** The body, checked. A wrong one ends the request with a 400. */
+class BadBody extends Error {}
+async function body<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+  const parsed = schema.safeParse(await readJson(request).catch(() => undefined));
+  if (!parsed.success) throw new BadBody("That request was not complete. Reload the page and try again.");
+  return parsed.data;
+}
+
+const NO_APPLICATION = "This job is not in your lists.";
+
+/** What each route does for a signed-in person. ":id" stands for one 32-character id. */
+const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
+  "GET /applications": async ({ person }) => json({ applications: await person.applications() }),
+  "POST /applications": async ({ person, request, now }) => json(await person.addJobs(await body(request, AddJobsSchema), now)),
+  "GET /applications/:id": async ({ person, id }) => {
+    const application = await person.application(id);
+    return application ? json(application) : problem(404, NO_APPLICATION);
+  },
+  "POST /applications/:id/state": async ({ person, request, id, now }) => {
+    const { from, to } = await body(request, MoveSchema);
+    const result = await person.move(id, from, to, now);
+    if (!result) return problem(404, NO_APPLICATION);
+    if (result.moved) return json({ state: result.state });
+    return json({ error: `Nothing was changed. This job is now in: ${STATES[result.state].label}.`, state: result.state }, 409);
+  },
+  "GET /me": async ({ person }) => json(who(person)),
+  "DELETE /me": async ({ person }) => {
     await person.deleteAccount();
     return json({ deleted: true }, 200, { "Set-Cookie": cookie("", 0) });
   },
-  "GET /me/data": async (person) => json(await person.export(), 200, { "Content-Disposition": 'attachment; filename="nana-my-data.json"' }),
+  "GET /me/data": async ({ person }) => json(await person.export(), 200, { "Content-Disposition": 'attachment; filename="nana-my-data.json"' }),
 };
 
 export async function handleNana(request: Request, env: Env, now: number): Promise<Response> {
@@ -67,14 +97,14 @@ export async function handleNana(request: Request, env: Env, now: number): Promi
   const token = readCookie(request);
 
   if (path === "/session" && request.method === "POST") {
-    let body: unknown;
+    let sent: unknown;
     try {
-      body = await readJson(request, 8 * 1024);
+      sent = await readJson(request, 8 * 1024);
     } catch {
       return problem(400, "The sign-in was not complete. Please try again.");
     }
     try {
-      const signedIn = await Person.signIn(env.DB, await accountFrom(body, env, url, now), now);
+      const signedIn = await Person.signIn(env.DB, await accountFrom(sent, env, url, now), now);
       if (token) await Person.signOut(env.DB, token); // this browser's earlier session, perhaps another person's
       return json(who(signedIn.person), 200, { "Set-Cookie": signedInCookie(signedIn.token) });
     } catch (error) {
@@ -88,11 +118,15 @@ export async function handleNana(request: Request, env: Env, now: number): Promi
     return json({ signedOut: true }, 200, { "Set-Cookie": cookie("", 0) });
   }
 
-  const handler = ROUTES[`${request.method} ${path}`];
+  const id = /\/([a-f0-9]{32})(?=\/|$)/.exec(path)?.[1] ?? "";
+  const handler = ROUTES[`${request.method} ${id ? path.replace(id, ":id") : path}`];
   if (!handler) return problem(404, "Not found.");
   const session = token ? await Person.fromToken(env.DB, token, now) : null;
   if (!session) return problem(401, "Please sign in.");
-  const response = await handler(session.person, request);
+  const response = await handler({ person: session.person, request, now, id }).catch((error: unknown) => {
+    if (error instanceof BadBody) return problem(400, error.message);
+    throw error;
+  });
   if (session.renewed && !response.headers.has("Set-Cookie")) response.headers.append("Set-Cookie", signedInCookie(token!));
   return response;
 }

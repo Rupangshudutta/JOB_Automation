@@ -92,6 +92,9 @@ export async function handleApi(request: Request, env: Env, now = Date.now()): P
   return problem(404, "Not found.");
 }
 
+/** Cloudflare's own words when the free plan's daily reads or writes run out. Shared by everyone, first come first served. */
+const DAILY_LIMIT = /exceeded D1's free tier daily/;
+
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
@@ -100,6 +103,7 @@ export default {
         return await handleApi(request, env);
       } catch (error) {
         console.error("api error", (error as Error).message);
+        if (DAILY_LIMIT.test((error as Error).message)) return problem(503, "This site has used up its free database for today. It works again after midnight UTC, which is 5:30 AM in India.");
         return problem(500, "Something went wrong on our side. Please try again.");
       }
     }

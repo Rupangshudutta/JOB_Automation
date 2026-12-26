@@ -6,6 +6,7 @@
  * 2. TypeScript scores the candidates (core/score.ts), drops repeats (core/dedupe.ts) and returns the best.
  * The profile is used for this request only; nothing about the visitor is stored.
  */
+import { SOURCES_NOT_IN_NANA } from "../core/applications";
 import { dropRepeats } from "../core/dedupe";
 import { profileSkillSlugs, rankJobs, wantedRoles } from "../core/score";
 import { titleTokens } from "../core/text";
@@ -26,7 +27,7 @@ const RESULT_COLUMNS = `j.id, j.source, j.url, j.apply_url, j.title, j.company, 
   substr(j.description, 1, 600) AS description, j.credit_label, j.credit_url`;
 
 /** The checkbox rule as SQL. Keep in step with core/scope.ts (a test checks they agree). */
-export function scopeSql(request: Pick<SearchRequest, "where" | "how" | "includeUnclear">): { sql: string; params: (string | number)[] } {
+export function scopeSql(request: Pick<SearchRequest, "where" | "how" | "includeUnclear"> & Partial<Pick<SearchRequest, "forNana">>): { sql: string; params: (string | number)[] } {
   const parts: string[] = [];
   const params: (string | number)[] = [];
 
@@ -43,6 +44,11 @@ export function scopeSql(request: Pick<SearchRequest, "where" | "how" | "include
   const modeSql = `j.work_mode IN (${modes.map(() => "?").join(",")})`;
   params.push(...modes);
   parts.push(request.includeUnclear ? `(${modeSql} OR j.work_mode = 'unknown')` : modeSql);
+
+  if (request.forNana) {
+    parts.push(`j.source NOT IN (${SOURCES_NOT_IN_NANA.map(() => "?").join(",")})`);
+    params.push(...SOURCES_NOT_IN_NANA);
+  }
 
   return { sql: parts.join(" AND "), params };
 }

@@ -4,7 +4,8 @@
  * The AI settings are kept separately, in llm.ts, because the API key has its own rule.
  */
 import { z } from "zod";
-import { CandidateProfileSchema, HOW_OPTIONS, WHERE_OPTIONS } from "../core/types";
+import { seniorityFromYears } from "../core/profile";
+import { CandidateProfileSchema, HOW_OPTIONS, WHERE_OPTIONS, type CandidateProfile } from "../core/types";
 
 const KEY = "jobfinder.saved";
 
@@ -49,4 +50,40 @@ export function save(state: SavedState): boolean {
 
 export function clearSaved(): void {
   localStorage.removeItem(KEY);
+}
+
+const splitList = (text: string): string[] => [...new Set(text.split(/[,\n]/).map((part) => part.trim()).filter(Boolean))];
+
+/** The profile as the person edited it. Evidence lines are kept for skills that are still listed. */
+export function profileFromFields(fields: SavedState["fields"], draft: CandidateProfile | null): CandidateProfile {
+  const typed = fields.years.trim() === "" ? NaN : Number(fields.years);
+  const years = Number.isFinite(typed) ? Math.min(50, Math.max(0, typed)) : null;
+  const evidence = new Map((draft?.skills ?? []).map((skill) => [skill.name.toLowerCase(), skill.evidence]));
+  const headline = fields.headline.trim() || null;
+  const roles = splitList(fields.roles).slice(0, 8);
+  return {
+    headline,
+    targetRoles: roles.length ? roles : headline ? [headline] : [],
+    skills: splitList(fields.skills).slice(0, 80).map((name) => ({ name: name.slice(0, 60), evidence: evidence.get(name.toLowerCase()) ?? "" })),
+    totalYears: years,
+    seniority: seniorityFromYears(years),
+    homeCountry: draft?.homeCountry ?? null,
+  };
+}
+
+/** What Find jobs would send for these choices. Throws a sentence that says what is missing. */
+export function searchBody(profile: CandidateProfile, search: SavedState["search"], limit: number): Record<string, unknown> {
+  const text = search.text.trim();
+  if (search.mode !== "auto" && !text) throw new Error("Type a role or headline, or choose 'My profile'.");
+  if (search.mode === "auto" && !profile.targetRoles.length && !profile.skills.length) throw new Error("Add at least one role or skill to your profile first.");
+  return {
+    profile,
+    mode: search.mode,
+    ...(search.mode === "auto" ? {} : { text }),
+    where: search.where,
+    how: search.how,
+    includeUnclear: search.unclear,
+    ...(search.days ? { postedWithinDays: Number(search.days) } : {}),
+    limit,
+  };
 }

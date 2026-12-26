@@ -4,6 +4,8 @@
  * This is the only file that reads or writes personal tables. A `Person` exists only for a valid session, and every
  * statement here uses its id, so a route cannot ask for someone else's rows even by mistake.
  */
+import { canMove, SOURCES_NOT_IN_NANA, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../../core/applications";
+import { openingKey } from "../../core/dedupe";
 import { sha256Hex } from "../../core/text";
 import type { GoogleAccount } from "./google";
 
@@ -12,8 +14,53 @@ const SESSION_MS = 30 * DAY_MS;
 
 /** Every table with a person's data, and the columns they get when they download it. Children come before parents. */
 export const PERSONAL_TABLES: Readonly<Record<string, string>> = {
+  application_events: "application_id, number, at, from_state, to_state",
+  applications:
+    "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, description, added_at, updated_at",
   sessions: "created_at, seen_at, expires_at",
 };
+
+interface ApplicationRow {
+  id: string;
+  state: ApplicationState;
+  score: number;
+  matched: string;
+  missing: string;
+  title: string;
+  company: string;
+  location: string | null;
+  work_mode: string;
+  source: string;
+  credit_label: string;
+  credit_url: string;
+  url: string;
+  apply_url: string;
+  experience_min: number | null;
+  posted_at: number | null;
+  added_at: number;
+  updated_at: number;
+}
+const SUMMARY_COLUMNS =
+  "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, added_at, updated_at";
+const toSummary = (row: ApplicationRow): ApplicationSummary => ({
+  id: row.id,
+  state: row.state,
+  title: row.title,
+  company: row.company,
+  location: row.location,
+  workMode: row.work_mode,
+  source: row.source,
+  credit: { label: row.credit_label, url: row.credit_url },
+  url: row.url,
+  applyUrl: row.apply_url,
+  score: row.score,
+  matched: JSON.parse(row.matched) as string[],
+  missing: JSON.parse(row.missing) as string[],
+  experienceMin: row.experience_min,
+  postedAt: row.posted_at,
+  addedAt: row.added_at,
+  updatedAt: row.updated_at,
+});
 
 const randomHex = (bytes: number): string => [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -74,6 +121,84 @@ export class Person {
   static async signOut(db: D1Database, token: string): Promise<void> {
     await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).run();
   }
+
+  // ── applications ───────────────────────────────────────────────────────────
+
+  /** Every application, best match first. All states: the screen sorts them into lists, so none can go missing here. */
+  async applications(): Promise<ApplicationSummary[]> {
+    const { results } = await this.db
+      .prepare(`SELECT ${SUMMARY_COLUMNS} FROM applications WHERE user_id = ? ORDER BY score DESC, added_at DESC, id`)
+      .bind(this.id)
+      .all<ApplicationRow>();
+    return results.map(toSummary);
+  }
+
+  async application(id: string): Promise<ApplicationDetail | null> {
+    const [found, events] = await this.db.batch<Record<string, unknown>>([
+      this.db.prepare(`SELECT ${SUMMARY_COLUMNS}, description FROM applications WHERE user_id = ? AND id = ?`).bind(this.id, id),
+      this.db.prepare("SELECT at, from_state, to_state FROM application_events WHERE user_id = ? AND application_id = ? ORDER BY number").bind(this.id, id),
+    ]);
+    const row = found!.results[0] as unknown as (ApplicationRow & { description: string }) | undefined;
+    if (!row) return null;
+    const moves = events!.results as unknown as { at: number; from_state: ApplicationState; to_state: ApplicationState }[];
+    return {
+      ...toSummary(row),
+      description: row.description,
+      history: [{ at: row.added_at, from: null, to: "review" }, ...moves.map((move) => ({ at: move.at, from: move.from_state, to: move.to_state }))],
+    };
+  }
+
+  /** Copies postings into the review list. An opening that is already in any list, or was rejected, stays as it is. */
+  async addJobs({ jobs }: AddJobs, now: number): Promise<AddResult> {
+    const ids = [...new Set(jobs.map((job) => job.id))];
+    const postings = await this.db
+      .prepare(`SELECT id, company, title FROM jobs WHERE id IN (${ids.map(() => "?").join(", ")}) AND source NOT IN (${SOURCES_NOT_IN_NANA.map(() => "?").join(", ")})`)
+      .bind(...ids, ...SOURCES_NOT_IN_NANA)
+      .all<{ id: string; company: string; title: string }>();
+    const opening = new Map(await Promise.all(postings.results.map(async (row) => [row.id, (await sha256Hex(openingKey(row))).slice(0, 32)] as const)));
+
+    const inserts = jobs.flatMap((job) => {
+      const id = opening.get(job.id);
+      if (!id) return []; // the posting closed since the search, or its source may not be shown here
+      return this.db
+        .prepare(
+          `INSERT INTO applications (user_id, id, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url,
+             experience_min, posted_at, description, added_at, updated_at)
+           SELECT ?1, ?2, ?3, ?4, ?5, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, description, ?6, ?6
+           FROM jobs WHERE id = ?7
+           ON CONFLICT (user_id, id) DO NOTHING`,
+        )
+        .bind(this.id, id, job.score, JSON.stringify(job.matched), JSON.stringify(job.missing), now, job.id);
+    });
+    const results = inserts.length ? await this.db.batch(inserts) : [];
+    const added = results.filter((result) => result.meta.changes > 0).length;
+    return { added, known: results.length - added };
+  }
+
+  /**
+   * Moves an application on, only from the state the screen showed. Two open tabs can therefore not undo each other.
+   * Returns the state it is in now, or null when there is no such application.
+   */
+  async move(id: string, from: ApplicationState, to: ApplicationState, now: number): Promise<{ moved: boolean; state: ApplicationState } | null> {
+    if (canMove(from, to)) {
+      const [, update] = await this.db.batch([
+        // First, while the old state is still there to check against.
+        this.db
+          .prepare(
+            `INSERT INTO application_events (user_id, application_id, number, at, from_state, to_state)
+             SELECT ?1, ?2, (SELECT COUNT(*) + 1 FROM application_events WHERE user_id = ?1 AND application_id = ?2), ?3, ?4, ?5
+             FROM applications WHERE user_id = ?1 AND id = ?2 AND state = ?4`,
+          )
+          .bind(this.id, id, now, from, to),
+        this.db.prepare("UPDATE applications SET state = ?, updated_at = ? WHERE user_id = ? AND id = ? AND state = ?").bind(to, now, this.id, id, from),
+      ]);
+      if (update!.meta.changes > 0) return { moved: true, state: to };
+    }
+    const row = await this.db.prepare("SELECT state FROM applications WHERE user_id = ? AND id = ?").bind(this.id, id).first<{ state: ApplicationState }>();
+    return row ? { moved: false, state: row.state } : null;
+  }
+
+  // ── the account ────────────────────────────────────────────────────────────
 
   /** Everything stored about this person, for them to keep. */
   async export(): Promise<Record<string, unknown>> {
