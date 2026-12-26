@@ -122,7 +122,7 @@ describe('Jobs', () => {
     saveProfile();
     await press('Refresh');
     const search = http.expectOne('/api/search');
-    expect(search.request.body).toMatchObject({ mode: 'auto', where: ['india'], profile: { targetRoles: ['Salesforce Developer'], totalYears: 2 } });
+    expect(search.request.body).toMatchObject({ forNana: true, mode: 'auto', where: ['india'], profile: { targetRoles: ['Salesforce Developer'], totalYears: 2 } });
     search.flush({ matches: [match(1, 88), match(2, 20), match(3, 70, 0.35)] });
     await settle();
     const added = http.expectOne((request) => request.method === 'POST' && request.url === BASE);

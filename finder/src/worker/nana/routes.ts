@@ -6,7 +6,7 @@ import { AddJobsSchema, MoveSchema, STATES } from "../../core/applications";
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
 import { SignInError, verifyGoogleToken, type GoogleAccount } from "./google";
-import { LimitError, Person } from "./person";
+import { Person } from "./person";
 
 /** "__Host-" makes the browser keep the cookie to this exact site, over https only. */
 const COOKIE = "__Host-nana";
@@ -125,7 +125,6 @@ export async function handleNana(request: Request, env: Env, now: number): Promi
   if (!session) return problem(401, "Please sign in.");
   const response = await handler({ person: session.person, request, now, id }).catch((error: unknown) => {
     if (error instanceof BadBody) return problem(400, error.message);
-    if (error instanceof LimitError) return problem(429, error.message);
     throw error;
   });
   if (session.renewed && !response.headers.has("Set-Cookie")) response.headers.append("Set-Cookie", signedInCookie(token!));

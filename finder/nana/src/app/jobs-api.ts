@@ -41,7 +41,7 @@ export class JobsApi {
   async findNew(): Promise<NewJobs> {
     const saved = loadSaved();
     if (!saved) throw new Error('Add your resume on Find jobs first. Nana searches with that profile.');
-    const body = searchBody(profileFromFields(saved.fields, saved.draft), saved.search, SEARCH_LIMIT);
+    const body = { ...searchBody(profileFromFields(saved.fields, saved.draft), saved.search, SEARCH_LIMIT), forNana: true };
     const { matches } = await firstValueFrom(this.http.post<SearchResponse>('/api/search', body));
     const good = matches.filter(isGoodMatch);
     if (!good.length) return { matches: 0, added: 0, known: 0 };

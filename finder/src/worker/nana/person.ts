@@ -4,7 +4,7 @@
  * This is the only file that reads or writes personal tables. A `Person` exists only for a valid session, and every
  * statement here uses its id, so a route cannot ask for someone else's rows even by mistake.
  */
-import { canMove, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../../core/applications";
+import { canMove, SOURCES_NOT_IN_NANA, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../../core/applications";
 import { openingKey } from "../../core/dedupe";
 import { sha256Hex } from "../../core/text";
 import type { GoogleAccount } from "./google";
@@ -19,10 +19,6 @@ export const PERSONAL_TABLES: Readonly<Record<string, string>> = {
     "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, description, added_at, updated_at",
   sessions: "created_at, seen_at, expires_at",
 };
-
-/** Room for everyone in one free database: about 10 KB a job. */
-const MAX_APPLICATIONS = 1000;
-const MAX_NEW_PER_DAY = 150;
 
 interface ApplicationRow {
   id: string;
@@ -65,9 +61,6 @@ const toSummary = (row: ApplicationRow): ApplicationSummary => ({
   addedAt: row.added_at,
   updatedAt: row.updated_at,
 });
-
-/** A limit of this person's account. The message is safe to show. */
-export class LimitError extends Error {}
 
 const randomHex = (bytes: number): string => [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -157,27 +150,16 @@ export class Person {
 
   /** Copies postings into the review list. An opening that is already in any list, or was rejected, stays as it is. */
   async addJobs({ jobs }: AddJobs, now: number): Promise<AddResult> {
-    const count = await this.db
-      .prepare("SELECT COUNT(*) AS total, COUNT(CASE WHEN added_at > ? THEN 1 END) AS today FROM applications WHERE user_id = ?")
-      .bind(now - DAY_MS, this.id)
-      .first<{ total: number; today: number }>();
-    const room = Math.min(MAX_APPLICATIONS - count!.total, MAX_NEW_PER_DAY - count!.today);
-    if (room <= 0) {
-      throw new LimitError(
-        count!.total >= MAX_APPLICATIONS ? `Your lists hold ${MAX_APPLICATIONS} jobs, which is the most for one account.` : `You have added ${MAX_NEW_PER_DAY} jobs in the last 24 hours. Come back tomorrow for more.`,
-      );
-    }
-
     const ids = [...new Set(jobs.map((job) => job.id))];
     const postings = await this.db
-      .prepare(`SELECT id, company, title FROM jobs WHERE id IN (${ids.map(() => "?").join(", ")})`)
-      .bind(...ids)
+      .prepare(`SELECT id, company, title FROM jobs WHERE id IN (${ids.map(() => "?").join(", ")}) AND source NOT IN (${SOURCES_NOT_IN_NANA.map(() => "?").join(", ")})`)
+      .bind(...ids, ...SOURCES_NOT_IN_NANA)
       .all<{ id: string; company: string; title: string }>();
     const opening = new Map(await Promise.all(postings.results.map(async (row) => [row.id, (await sha256Hex(openingKey(row))).slice(0, 32)] as const)));
 
     const inserts = jobs.flatMap((job) => {
       const id = opening.get(job.id);
-      if (!id) return []; // the posting closed between the search and now
+      if (!id) return []; // the posting closed since the search, or its source may not be shown here
       return this.db
         .prepare(
           `INSERT INTO applications (user_id, id, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url,
@@ -188,7 +170,7 @@ export class Person {
         )
         .bind(this.id, id, job.score, JSON.stringify(job.matched), JSON.stringify(job.missing), now, job.id);
     });
-    const results = inserts.length ? await this.db.batch(inserts.slice(0, room)) : [];
+    const results = inserts.length ? await this.db.batch(inserts) : [];
     const added = results.filter((result) => result.meta.changes > 0).length;
     return { added, known: results.length - added };
   }

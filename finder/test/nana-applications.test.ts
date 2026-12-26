@@ -3,11 +3,11 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
-import { canMove, LISTS, STATE_NAMES, STATES, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../src/core/applications";
-import type { JobRecord } from "../src/core/types";
+import { canMove, LISTS, SOURCES_NOT_IN_NANA, STATE_NAMES, STATES, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../src/core/applications";
+import type { JobRecord, SearchResponse } from "../src/core/types";
 import { upsertJobs } from "../src/worker/db";
 import type { Env } from "../src/worker/env";
-import { handleApi } from "../src/worker/index";
+import worker, { handleApi } from "../src/worker/index";
 import { ensureSchema } from "../src/worker/schema";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -92,21 +92,36 @@ describe("adding jobs", () => {
     expect((await list(asha)).map((item) => item.state)).toEqual(["rejected"]);
   });
 
+  it("never holds a job from a source that does not allow a page behind a sign-in, even when asked by hand", async () => {
+    await upsertJobs(env.DB, SOURCES_NOT_IN_NANA.map((source, n) => posting(300 + n, { source })), "not-in-nana", NOW);
+    expect((await add(asha, wanted(300), wanted(301), wanted(1))).data).toEqual({ added: 1, known: 0 });
+    expect((await list(asha)).map((job) => job.source)).toEqual(["greenhouse"]);
+  });
+
+  it("the search for Nana leaves those sources out before it counts, and Find jobs still shows them", async () => {
+    const search = async (forNana: boolean): Promise<string[]> => {
+      const body = { profile: { headline: "Kotlin Developer", targetRoles: ["Kotlin Developer"], skills: [], totalYears: 3, seniority: "mid", homeCountry: "IN" }, mode: "auto", where: ["india"], how: ["hybrid"], limit: 2, forNana };
+      const response = await handleApi(new Request(`${SITE}/api/search`, { method: "POST", body: JSON.stringify(body) }), env, NOW);
+      return ((await response.json()) as SearchResponse).matches.map((match) => match.job.source);
+    };
+    const kotlin = (n: number, source: string, postedAt: number) => posting(n, { source, title: `Kotlin Developer ${n}`, company: `Company ${n}`, postedAt });
+    await upsertJobs(env.DB, [kotlin(400, "adzuna", NOW), kotlin(401, "adzuna", NOW), kotlin(402, "lever", NOW - 20 * DAY), kotlin(403, "lever", NOW - 20 * DAY)], "kotlin", NOW);
+    expect(await search(false)).toContain("adzuna");
+    expect(await search(true)).toEqual(["lever", "lever"]);
+  });
+
   it("skips a posting that has closed since the search", async () => {
     expect((await add(asha, wanted(999), wanted(1))).data).toEqual({ added: 1, known: 0 });
   });
 
-  it("stops at the daily limit with a sentence, and goes on the next day", async () => {
-    for (let round = 0; round < 3; round++) {
-      await env.DB.prepare(
-        `INSERT INTO applications SELECT user_id, id || ${round}, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url,
-         experience_min, posted_at, description, added_at, updated_at FROM applications`,
-      ).run();
-      if (round === 0) await add(asha, ...Array.from({ length: 50 }, (_, n) => wanted(n + 1)));
-    }
-    expect(await list(asha)).toHaveLength(150 + 50);
-    expect(await add(asha, wanted(60))).toMatchObject({ status: 429, data: { error: expect.stringContaining("24 hours") } });
-    expect((await call(asha, "POST", "/applications", { jobs: [wanted(60)] }, NOW + 2 * DAY)).data).toEqual({ added: 1, known: 0 });
+  it("has no limit per person", async () => {
+    await add(asha, ...Array.from({ length: 50 }, (_, n) => wanted(n + 1)));
+    await env.DB.prepare(
+      `INSERT INTO applications SELECT user_id, lower(hex(randomblob(16))), state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url,
+       experience_min, posted_at, description, added_at, updated_at FROM applications, json_each(?)`,
+    ).bind(JSON.stringify(Array.from({ length: 21 }, (_, n) => n))).run();
+    expect((await list(asha)).length).toBeGreaterThan(1000);
+    expect((await add(asha, wanted(60))).data).toEqual({ added: 1, known: 0 });
   });
 
   it.each([{}, { jobs: [] }, { jobs: [{ ...wanted(1), id: "../../me" }] }, { jobs: [{ ...wanted(1), score: 1000 }] }, { jobs: Array.from({ length: 51 }, (_, n) => wanted(n)) }, "x"])("refuses a wrong request %#", async (body) => {
@@ -174,4 +189,12 @@ describe("another person", () => {
   it.each([["GET", "/applications"], ["POST", "/applications"], ["GET", `/applications/${id(1)}`], ["POST", `/applications/${id(1)}/state`]])("needs a sign-in: %s %s", async (method, path) => {
     expect((await call("", method, path, method === "POST" ? {} : undefined)).status).toBe(401);
   });
+});
+
+it("says when it works again after the free plan's daily limit is used up", async () => {
+  const limit = "D1_ERROR: Your account has exceeded D1's free tier daily row write limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.";
+  const full = { ...env, DB: { prepare: () => { throw new Error(limit); } } } as unknown as Env;
+  const response = await worker.fetch!(new Request(`${SITE}/api/jobs/${id(1)}`) as never, full);
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: expect.stringContaining("5:30 AM in India") });
 });

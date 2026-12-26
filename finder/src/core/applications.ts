@@ -42,6 +42,9 @@ export const MoveSchema = z.object({
   to: z.enum(STATE_NAMES),
 });
 
+/** Their terms do not allow showing jobs behind a sign-in (Adzuna) or using them to collect sign-ups (Remotive). Find jobs may show them. */
+export const SOURCES_NOT_IN_NANA: readonly string[] = ["adzuna", "remotive"];
+
 export const MAX_ADDED_AT_ONCE = 50;
 const names = z.array(z.string().trim().min(1).max(60)).max(40);
 /** Jobs to put in someone's list. Only ids and how well they fit: the Worker copies the posting itself. */
