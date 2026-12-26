@@ -14,7 +14,7 @@ The repo also holds **Nana**, the earlier personal assistant that runs on one la
 > [!IMPORTANT]
 > **One website to search, one screen to apply.** Green boxes with solid lines work today. Orange boxes with dashed lines are **planned and not built yet**: Nana moves off the laptop, **Go with AI** opens it, and every job is reviewed, tailored, applied to and emailed from that one screen.
 
-[![High level overview of JOB_Automation](docs/diagrams/overview.png)](docs/diagrams/overview.svg)
+![High level overview of JOB_Automation](docs/diagrams/overview.png)
 
 <details>
 <summary>Mermaid code: High level overview of JOB_Automation</summary>
@@ -76,7 +76,7 @@ flowchart TB
 
 </details>
 
-Tap any diagram in this repo to open a sharp copy that you can zoom. Where Nana will run, which database it will use and how it will fill forms are not decided yet.
+Every diagram in this repo is a picture: tap it to open it large and zoom in. Where Nana will run, which database it will use and how it will fill forms are not decided yet.
 
 **Status (Dec 25, 2026):** Job Finder is live on Cloudflare, and its 233 tests and a deploy dry run pass in CI. The AI options and **Go with AI** are tested in Chromium against stand-in AI servers and stand-in job forms, not yet against a real key, llamafile or LM Studio, or a real employer's form. A real Adzuna key is untested too.
 
@@ -143,7 +143,7 @@ The deploy job ends by asking the live site which version it runs, so a green ch
 
 ## How it is built
 
-[![How Job Finder is built](docs/diagrams/finder-architecture.png)](docs/diagrams/finder-architecture.svg)
+![How Job Finder is built](docs/diagrams/finder-architecture.png)
 
 <details>
 <summary>Mermaid code: How Job Finder is built</summary>
@@ -191,7 +191,7 @@ flowchart TB
 
 ## One search, end to end
 
-[![One search, end to end](docs/diagrams/finder-search.png)](docs/diagrams/finder-search.svg)
+![One search, end to end](docs/diagrams/finder-search.png)
 
 <details>
 <summary>Mermaid code: One search, end to end</summary>
@@ -257,7 +257,7 @@ With an LLM connected, the browser can re-rank the top 30 (the top 10 for a loca
 
 ## Using your own AI
 
-[![Which AI is used](docs/diagrams/finder-ai-choice.png)](docs/diagrams/finder-ai-choice.svg)
+![Which AI is used](docs/diagrams/finder-ai-choice.png)
 
 <details>
 <summary>Mermaid code: Which AI is used</summary>

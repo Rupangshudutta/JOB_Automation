@@ -178,7 +178,7 @@ The second button hands the best matches to [Nana](../Nana/docs/go-with-ai.md) a
 
 `config/sources.json` becomes 109 **units**, 74 without an Adzuna key (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.
 
-[![One scheduled read of a job source](../docs/diagrams/finder-ingest.png)](../docs/diagrams/finder-ingest.svg)
+![One scheduled read of a job source](../docs/diagrams/finder-ingest.png)
 
 <details>
 <summary>Mermaid code: One scheduled read of a job source</summary>

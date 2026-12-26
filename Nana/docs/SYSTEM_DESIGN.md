@@ -142,7 +142,7 @@ What this means day to day: you get **one digest a day** with three parts: "appl
 
 Everything runs **on your laptop**, because the LLM is local and the browser automation should use your own logged-in browser profile.
 
-[![Nana architecture](../../docs/diagrams/nana-architecture.png)](../../docs/diagrams/nana-architecture.svg)
+![Nana architecture](../../docs/diagrams/nana-architecture.png)
 
 <details>
 <summary>Mermaid code: Nana architecture</summary>
@@ -221,7 +221,7 @@ flowchart LR
 
 ## 4. The end-to-end flow
 
-[![A day in Nana](../../docs/diagrams/nana-daily-flow.png)](../../docs/diagrams/nana-daily-flow.svg)
+![A day in Nana](../../docs/diagrams/nana-daily-flow.png)
 
 <details>
 <summary>Mermaid code: A day in Nana</summary>
@@ -310,7 +310,7 @@ RETURNING id, type, payload;
 
 All scouts produce the same normalized `JobPosting` shape, then share one pipeline:
 
-[![From a job source to the review list](../../docs/diagrams/nana-discovery.png)](../../docs/diagrams/nana-discovery.svg)
+![From a job source to the review list](../../docs/diagrams/nana-discovery.png)
 
 <details>
 <summary>Mermaid code: From a job source to the review list</summary>
@@ -545,7 +545,7 @@ Rendering: an HTML template to PDF (Playwright `page.pdf()`), single column, ATS
 
 ### 8.2 The agent loop
 
-[![How a form is filled](../../docs/diagrams/nana-form-filling.png)](../../docs/diagrams/nana-form-filling.svg)
+![How a form is filled](../../docs/diagrams/nana-form-filling.png)
 
 <details>
 <summary>Mermaid code: How a form is filled</summary>
@@ -696,7 +696,7 @@ def find_jd_contacts(jd_text: str) -> list[dict[str, str]]:
 
 ## 11. Data model
 
-[![Nana database tables](../../docs/diagrams/nana-database.png)](../../docs/diagrams/nana-database.svg)
+![Nana database tables](../../docs/diagrams/nana-database.png)
 
 <details>
 <summary>Mermaid code: Nana database tables</summary>
@@ -884,7 +884,7 @@ Why some choices:
 
 ### 11.2 Application state machine
 
-[![States of an application](../../docs/diagrams/nana-application-states.png)](../../docs/diagrams/nana-application-states.svg)
+![States of an application](../../docs/diagrams/nana-application-states.png)
 
 <details>
 <summary>Mermaid code: States of an application</summary>

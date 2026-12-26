@@ -75,7 +75,7 @@ What happened on the first real run (2026-11-06, in the build container):
 
 ## 2. The whole trip of one job
 
-[![How a job reaches the review list](../../docs/diagrams/nana-phase0-flow.png)](../../docs/diagrams/nana-phase0-flow.svg)
+![How a job reaches the review list](../../docs/diagrams/nana-phase0-flow.png)
 
 <details>
 <summary>Mermaid code: How a job reaches the review list</summary>

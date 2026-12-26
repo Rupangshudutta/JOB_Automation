@@ -20,7 +20,7 @@ After a refresh, or on another day, the site picks up your last run and lists yo
 
 ## What happens
 
-[![One Go with AI run](../../docs/diagrams/nana-go-with-ai.png)](../../docs/diagrams/nana-go-with-ai.svg)
+![One Go with AI run](../../docs/diagrams/nana-go-with-ai.png)
 
 <details>
 <summary>Mermaid code: One Go with AI run</summary>
