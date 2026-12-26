@@ -301,3 +301,28 @@ describe("AI settings", () => {
     expect(loadSettings()).toMatchObject({ mode: "cloud", apiKey: "test-key" });
   });
 });
+
+describe("counting tokens", () => {
+  const spent = async (reply: () => Response, options: { provider?: "local" } = {}): Promise<number[]> => {
+    const counted: number[] = [];
+    serve(reply);
+    const base = options.provider === "local" ? settings({ ...defaultPreset("local"), mode: "local", model: "m" }) : settings({ ...defaultPreset("cloud"), apiKey: "test-key" });
+    const provider = new OpenAiCompatibleProvider(base, { onTokens: (tokens) => counted.push(tokens) });
+    await provider.completeJson("s".repeat(270), "u".repeat(30), z.object({ ok: z.boolean() })).catch(() => undefined);
+    return counted;
+  };
+
+  it("uses the provider's own count, also when it comes last in a stream", async () => {
+    expect(await spent(() => stream({ choices: [{ delta: { content: '{"ok": true}' }, finish_reason: "stop" }] }, { choices: [], usage: { total_tokens: 321 } }), { provider: "local" })).toEqual([321]);
+  });
+
+  it("estimates when there is none, thinking and second tries included", async () => {
+    const [first, second] = await spent(() => says("no json", { reasoning_content: "t".repeat(600) }));
+    expect(first).toBeGreaterThan(300); // 300 letters asked + 600 of thinking, at 3 letters a token
+    expect(second).toBeGreaterThan(first!);
+  });
+
+  it("counts nothing for a question the provider refused", async () => {
+    expect(await spent(() => json({ error: { message: "quota" } }, 429))).toEqual([]);
+  });
+});

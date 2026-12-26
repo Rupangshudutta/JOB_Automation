@@ -1,5 +1,7 @@
 # Go with AI
 
+> **Out of date.** The website's **Go with AI** button now opens Nana online and no longer talks to this program. This page describes the older version, which stays here until the last step of [issue #17](https://github.com/Rupangshudutta/JOB_Automation/issues/17) removes it.
+
 One press on the [Job Finder](../../finder/README.md) site: find jobs, refine your resume for each one, fill the application forms and draft an email to a hiring contact. The site shows the state of every job and asks you what Nana does not know. **You press Submit on each form and send each email yourself.**
 
 ## Why you press Submit
