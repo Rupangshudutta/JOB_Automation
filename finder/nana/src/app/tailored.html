@@ -1,0 +1,80 @@
+@let made = resume();
+<section aria-labelledby="tailored-title">
+  <h3 id="tailored-title">Your resume for this job</h3>
+  <p>
+    <strong class="points" [class.good]="good()">{{ made.score }} of 100</strong>
+    <span class="muted"> It was {{ made.before }} before. This is Nana's own score, not the employer's.</span>
+  </p>
+  @if (!good()) {
+    <p>
+      This is not above 95.
+      @if (made.missing.length) {
+        The job also asks for {{ made.missing.join(', ') }}, and nothing you told Nana shows that.
+      }
+      You decide whether to use it.
+    </p>
+  }
+  @if (made.note) {
+    <p class="muted">{{ made.note }}</p>
+  }
+
+  @if (lines().length || summaryChanged()) {
+    <h4>What changed</h4>
+    <ul class="changes">
+      @if (summaryChanged()) {
+        <li>
+          <div class="muted">Summary</div>
+          <del>{{ made.content.sourceSummary }}</del>
+          <ins>{{ made.content.summary }}</ins>
+          @if (canEdit()) {
+            <button type="button" class="ghost" [disabled]="busy()" (click)="useMySummary()">Use my summary</button>
+          }
+        </li>
+      }
+      @for (line of lines(); track line.sourceId) {
+        <li>
+          <del>{{ line.sourceText }}</del>
+          <ins>{{ line.text }}</ins>
+          @if (canEdit()) {
+            <button type="button" class="ghost" [disabled]="busy()" (click)="useMine(line.sourceId)">Use my line</button>
+          }
+        </li>
+      }
+    </ul>
+  } @else {
+    <p>No line of your resume was changed.</p>
+  }
+  @if (dropped().length) {
+    <h4>Left out, because it says little for this job</h4>
+    <ul class="changes">
+      @for (line of dropped(); track line.id) {
+        <li>
+          <p>{{ line.text }}</p>
+          @if (canEdit()) {
+            <button type="button" class="ghost" [disabled]="busy()" (click)="useMine(line.id)">Put it back</button>
+          }
+        </li>
+      }
+    </ul>
+  }
+  @if (old() && job().state === 'resume_ready') {
+    <p>You saved a newer resume after this one was made. Tailor it again to use the new one.</p>
+  }
+
+  @if (error(); as message) {
+    <p class="banner error" role="alert">{{ message }}</p>
+  }
+  <div class="row">
+    @if (pdf(); as file) {
+      <a class="ghost" [href]="file.url" target="_blank" rel="noopener">Open the PDF</a>
+      <a class="ghost" [href]="file.url" [download]="file.name">Download it</a>
+    }
+    @if (job().state === 'resume_ready') {
+      <button type="button" class="ghost approve" [disabled]="busy()" (click)="approve()">Approve this resume</button>
+      <button type="button" class="ghost" [disabled]="busy()" (click)="again()">Tailor it again</button>
+    }
+  </div>
+  @if (job().state === 'ready_to_apply') {
+    <p>You approved this resume. Open the job posting, apply with the PDF, then press <strong>I applied myself</strong>.</p>
+  }
+</section>

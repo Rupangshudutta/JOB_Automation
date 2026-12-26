@@ -45,7 +45,11 @@
 </div>
 
 @if (assistant.doing(); as sentence) {
-  <p class="muted" role="status">{{ sentence }} Keep this tab open.</p>
+  <p class="muted" role="status">
+    {{ sentence }} Keep this tab open. <button type="button" class="link" (click)="assistant.stop()">Stop</button>
+  </p>
+} @else if (assistant.paused()) {
+  <p class="muted">You stopped Nana. <button type="button" class="link" (click)="assistant.goOn()">Go on</button></p>
 }
 @if (assistant.error(); as message) {
   <p class="banner error" role="alert">{{ message }}</p>
@@ -102,6 +106,8 @@
           <div class="actions">
             @if (job.state === 'questions') {
               <button type="button" class="yes" (click)="open(job)">Answer</button>
+            } @else if (job.state === 'resume_ready') {
+              <button type="button" class="yes" (click)="open(job)">Check resume</button>
             }
             @for (action of actions(job); track action.to) {
               <button type="button" [class]="action.kind" [disabled]="busy().has(job.id)" (click)="act(job, action)">{{ action.label }}</button>
@@ -124,6 +130,9 @@
       }
       @if (job.state === 'questions') {
         <app-questions [job]="job" (saved)="answered()" />
+      }
+      @if (job.resume && (job.state === 'resume_ready' || job.state === 'ready_to_apply')) {
+        <app-tailored [job]="job" [resume]="job.resume" (changed)="answered()" />
       }
       <h3>Match score: {{ job.score }}</h3>
       @if (job.matched.length) {
