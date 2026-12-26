@@ -78,7 +78,7 @@ describe('Jobs', () => {
     expect(text('.banner.ok')).toContain('Developer 1 at Globex is now in In progress.');
 
     await press('Show it');
-    http.expectOne(`${BASE}/${id(1)}`).flush({ ...job(1, { state: 'approved' }), description: '', asks: null, history: [] } satisfies ApplicationDetail);
+    http.expectOne(`${BASE}/${id(1)}`).flush({ ...job(1, { state: 'approved' }), description: '', asks: null, resume: null, history: [] } satisfies ApplicationDetail);
     await settle();
     expect(titles()).toEqual(['Developer 1']);
     expect(text('.jobs')).toContain('Approved, waiting for Nana');
@@ -156,7 +156,7 @@ describe('Jobs', () => {
     await start([job(1)]);
     page().querySelector<HTMLButtonElement>('.title')!.click();
     http.expectOne(`${BASE}/${id(1)}`).flush({
-      ...job(1, { applyUrl: 'javascript:alert(1)' }), description: '<img src=x onerror=alert(1)> Apex', asks: null,
+      ...job(1, { applyUrl: 'javascript:alert(1)' }), description: '<img src=x onerror=alert(1)> Apex', asks: null, resume: null,
       history: [{ at: Date.now(), from: null, to: 'review' }],
     } satisfies ApplicationDetail);
     await settle();

@@ -3,7 +3,7 @@
  */
 import { z } from "zod";
 import { AddJobsSchema, MoveSchema, STATES } from "../../core/applications";
-import { ForgetAnswerSchema, SaveAnswersSchema, SaveKeywordsSchema, SaveProfileSchema } from "../../core/profile-data";
+import { ForgetAnswerSchema, SaveAnswersSchema, SaveKeywordsSchema, SaveProfileSchema, StoredResumeSchema } from "../../core/profile-data";
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
 import { SignInError, verifyGoogleToken, type GoogleAccount } from "./google";
@@ -71,7 +71,9 @@ const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
     return json({ error: `Nothing was changed. This job is now in: ${STATES[result.state].label}.`, state: result.state }, 409);
   },
   "PUT /applications/:id/keywords": async ({ person, request, id, now }) =>
-    (await person.saveKeywords(id, await body(request, SaveKeywordsSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
+    (await person.saveData(id, "keywords", await body(request, SaveKeywordsSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
+  "PUT /applications/:id/resume": async ({ person, request, id, now }) =>
+    (await person.saveData(id, "resume", await body(request, StoredResumeSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
   "GET /about": async ({ person }) => json(await person.about()),
   "PUT /profile": async ({ person, request, now }) => {
     await person.saveProfile(await body(request, SaveProfileSchema), now);
