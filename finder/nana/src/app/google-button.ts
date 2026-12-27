@@ -8,39 +8,9 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { loadGoogle } from './google';
 
-const SCRIPT = 'https://accounts.google.com/gsi/client';
-
-/** The part of Google's library that we use. */
-interface GoogleIdentity {
-  initialize(options: { client_id: string; callback: (reply: { credential?: string }) => void }): void;
-  renderButton(parent: HTMLElement, options: Record<string, string>): void;
-}
-const library = (): GoogleIdentity | undefined =>
-  (globalThis as { google?: { accounts?: { id?: GoogleIdentity } } }).google?.accounts?.id;
-
-let loading: Promise<GoogleIdentity> | null = null;
-
-/** Google's own script draws the button and does the sign-in, so a password is only ever typed on Google's page. */
-function loadGoogle(): Promise<GoogleIdentity> {
-  loading ??= new Promise<GoogleIdentity>((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = SCRIPT;
-    script.async = true;
-    script.onload = () => {
-      const google = library();
-      if (google) resolve(google);
-      else reject(new Error('The script has no sign-in.'));
-    };
-    script.onerror = () => reject(new Error('The script did not load.'));
-    document.head.append(script);
-  }).catch((error: unknown) => {
-    loading = null; // so that "Try again" really tries again
-    throw error;
-  });
-  return loading;
-}
-
+/** Google's own button, so a password is only ever typed on Google's page. */
 @Component({
   selector: 'app-google-button',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,13 +40,13 @@ export class GoogleButton {
     this.failed.set(false);
     try {
       const google = await loadGoogle();
-      google.initialize({
+      google.id.initialize({
         client_id: this.clientId(),
         callback: ({ credential }) => {
           if (credential) this.credential.emit(credential);
         },
       });
-      google.renderButton(this.place().nativeElement, { theme: 'outline', size: 'large', text: 'continue_with' });
+      google.id.renderButton(this.place().nativeElement, { theme: 'outline', size: 'large', text: 'continue_with' });
     } catch {
       this.failed.set(true);
     }
