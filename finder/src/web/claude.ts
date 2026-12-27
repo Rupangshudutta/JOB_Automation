@@ -52,6 +52,7 @@ export class ClaudeProvider extends LlmProvider {
     const reply = await this.call((client, signal) =>
       client.messages.create({ model, max_tokens: MAX_TOKENS, output_config: { effort: "low" }, ...(system ? { system } : {}), messages: turns }, { signal }),
     );
+    this.options.onTokens?.(reply.usage.input_tokens + reply.usage.output_tokens);
     if (reply.stop_reason !== "end_turn") throw new LlmError(STOPPED[reply.stop_reason ?? ""] ?? "Claude stopped before it finished its answer. Try again.");
     const text = reply.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("").trim();
     if (!text) throw new LlmError("Claude sent an empty answer. Try again.");

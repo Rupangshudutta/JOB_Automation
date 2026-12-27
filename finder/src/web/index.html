@@ -98,43 +98,11 @@
           <button type="button" id="go-ai" class="primary">Go with AI</button>
           <span class="status" id="search-status" role="status"></span>
         </div>
-        <p class="muted small"><strong>Go with AI</strong> finds jobs, then hands the best ones to Nana on this computer. For each job Nana refines your resume until it scores 98 of 100, asks you what it does not know, fills the application form and writes an email to the hiring contact. You check everything, press Submit and send the email yourself.</p>
-        <details id="auto-limits">
-          <summary>Limits and email lookup for Go with AI</summary>
-          <div class="grid limits">
-            <label>Applications <input type="number" id="auto-jobs" min="1" max="20" step="1" value="5" /></label>
-            <label>AI tokens <input type="number" id="auto-tokens" min="1000" max="5000000" step="1000" value="150000" /></label>
-            <label>Minutes <input type="number" id="auto-minutes" min="5" max="600" step="5" value="60" /></label>
-          </div>
-          <label>Hunter.io key, to find a hiring contact (optional) <input id="auto-hunter" type="password" autocomplete="off" maxlength="200" /></label>
-          <p class="muted small">Without a key Nana uses only an address written in the job posting. With one it also asks <a href="https://hunter.io/api" target="_blank" rel="noopener noreferrer">Hunter.io</a>, which has a free plan, for a published hiring address at the company. Hunter gets the company's name and nothing about you. The key is forgotten when you close this tab.</p>
-          <p class="muted small">Nana stops at whichever limit comes first. It checks the tokens before each question to the AI, so the last answer can go a little over. Your provider's own spending limit is the safest cap on money.</p>
-        </details>
-      </section>
-
-      <section class="card" id="auto-card" aria-labelledby="auto-title" hidden>
-        <div class="row space">
-          <h2 id="auto-title">Go with AI</h2>
-          <button type="button" id="auto-stop" class="ghost" hidden>Stop</button>
-        </div>
-        <p class="status" id="auto-status" role="status"></p>
-        <div class="help" id="nana-help" hidden>
-          <p>Go with AI needs Nana, the free assistant from this project. It runs on your own Windows computer, so it works only when you open this site there, not on a phone.</p>
-          <ol>
-            <li>In the project's folder, open <code>Nana</code> and run <code>start-nana.bat</code>. The first time, follow its <a href="https://github.com/Rupangshudutta/JOB_Automation/tree/main/Nana#readme" target="_blank" rel="noopener noreferrer">setup steps</a>.</li>
-            <li>Wait until its review screen opens, then press Go with AI again.</li>
-            <li>If Nana was already open, it is older than this page: run <code>git pull</code> in the project's folder, then <code>start-nana.bat</code> again.</li>
-            <li>When the browser asks to let this site reach your device or local network, choose Allow.</li>
-          </ol>
-          <p>Find jobs works without it.</p>
-        </div>
-        <p class="muted small" id="auto-applicant"></p>
-        <ol id="auto-jobs-list" class="run"></ol>
-        <a id="auto-nana" class="apply" target="_blank" rel="noopener noreferrer" hidden>Open Nana's own screen</a>
-        <p class="muted small">The resume score is Nana's own measure of how well the resume covers the posting. Every employer's system is different and none publishes its score, so 98 here is not a promise about theirs.</p>
-        <details id="auto-earlier" hidden>
-          <summary id="auto-earlier-title">Earlier applications</summary>
-          <ol id="auto-earlier-list" class="run"></ol>
+        <p class="muted small"><strong>Go with AI</strong> opens Nana with the jobs that fit you best. You approve the ones you like. Nana asks about the skills it can't find in your resume, then rewords your resume for each job and shows you every change. You need an AI in AI settings and a Google sign-in.</p>
+        <details>
+          <summary>Limit for Go with AI</summary>
+          <label>AI tokens Nana may use in one run <input type="number" id="run-tokens" min="10000" max="5000000" step="10000" value="150000" /></label>
+          <p class="muted small">Nana stops when it gets there and asks you before it goes on. The last answer can go a little over. Your provider's own spending limit is the safest cap on money.</p>
         </details>
       </section>
 

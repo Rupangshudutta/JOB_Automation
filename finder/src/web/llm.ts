@@ -7,6 +7,7 @@
  * our server never sees the key, and only this browser can reach their localhost.
  */
 import type { ZodType } from "zod";
+import { tokensIn } from "../agents/ai";
 
 export type LlmMode = "none" | "cloud" | "local";
 
@@ -225,10 +226,13 @@ interface Reply {
   thinking: string;
   /** "length" means the model ran out of room before it finished. */
   finish: string | null;
+  /** As the provider counted them, or null when it does not say. */
+  tokens: number | null;
 }
 
 interface ReplyChunk {
   error?: unknown;
+  usage?: { total_tokens?: number } | null;
   choices?: { message?: Partial<ReplyMessage>; delta?: Partial<ReplyMessage>; finish_reason?: string | null }[];
 }
 interface ReplyMessage {
@@ -243,6 +247,7 @@ function addChunk(reply: Reply, chunk: ReplyChunk): void {
   reply.content += part?.content ?? "";
   reply.thinking += part?.reasoning_content ?? part?.reasoning ?? "";
   if (choice?.finish_reason) reply.finish = choice.finish_reason;
+  reply.tokens = chunk.usage?.total_tokens ?? reply.tokens;
 }
 
 const wordCount = (text: string): number => text.split(/\s+/).filter(Boolean).length;
@@ -286,6 +291,8 @@ export interface ClientOptions {
   signal?: AbortSignal;
   /** Called while a slow model works, with a short text such as "thinking, 120 words so far". */
   onProgress?: (text: string) => void;
+  /** Called after each answer with the tokens it took: the provider's own count, or an estimate when it gives none. */
+  onTokens?: (tokens: number) => void;
 }
 
 /** How long a model may stay silent, and how long one answer may take in all. */
@@ -512,6 +519,8 @@ export class OpenAiCompatibleProvider extends LlmProvider {
       ...(this.gemini ? { reasoning_effort: "low" } : {}),
     };
     const watch = new Watch(this.local ? LOCAL_PATIENCE : CLOUD_PATIENCE);
+    const reply: Reply = { content: "", thinking: "", finish: null, tokens: null };
+    let answering = false;
     try {
       let response = await this.ask({ ...basic, ...extras }, watch);
       if (!response.ok) {
@@ -525,12 +534,16 @@ export class OpenAiCompatibleProvider extends LlmProvider {
         if (response.status === 503 && !this.local) throw new LlmError(`The provider is too busy to answer right now.${await this.anotherModel()}`);
         if (!response.ok) throw explain(response.status, text, this.local);
       }
-      return this.answer(await this.readReply(response, watch));
+      answering = true;
+      await this.readReply(response, watch, reply);
+      return this.answer(reply);
     } catch (error) {
       const failure = await this.connectionError(error as Error, watch);
       throw watch.gaveUp && !this.local ? new LlmError(`${failure.message}${await this.anotherModel()}`) : failure;
     } finally {
       watch.stop();
+      // An answer that broke off, or was stopped, was used up too.
+      if (answering) this.options.onTokens?.(reply.tokens ?? tokensIn(messages.map((message) => message.content).join("\n") + reply.thinking + reply.content));
     }
   }
 
@@ -545,8 +558,7 @@ export class OpenAiCompatibleProvider extends LlmProvider {
     }
   }
 
-  private async readReply(response: Response, watch: Watch): Promise<Reply> {
-    const reply: Reply = { content: "", thinking: "", finish: null };
+  private async readReply(response: Response, watch: Watch, reply: Reply): Promise<void> {
     try {
       if (response.body && response.headers.get("Content-Type")?.includes("text/event-stream")) {
         await readStream(response.body, reply, this.local, () => {
@@ -564,7 +576,6 @@ export class OpenAiCompatibleProvider extends LlmProvider {
       if (error instanceof SyntaxError) throw new LlmError("The model's reply could not be read. Check the base URL.");
       throw error;
     }
-    return reply;
   }
 
   private answer(reply: Reply): string {
