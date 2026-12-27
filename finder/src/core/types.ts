@@ -50,6 +50,8 @@ export const SearchRequestSchema = z.object({
   includeUnclear: z.boolean().default(false),
   postedWithinDays: z.number().int().min(1).max(90).optional(),
   limit: z.number().int().min(1).max(50).default(30),
+  /** Leaves out the sources whose terms do not allow a page behind a sign-in. */
+  forNana: z.boolean().default(false),
 });
 export type SearchRequest = z.infer<typeof SearchRequestSchema>;
 

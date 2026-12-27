@@ -122,3 +122,8 @@ button:disabled {
   background: var(--danger-bg);
   color: var(--danger);
 }
+
+.banner.ok {
+  background: var(--strong-bg);
+  color: var(--strong);
+}

@@ -9,7 +9,7 @@ import { describePlace } from "./classify";
 import { skillBySlug, skillWeight, slugForSkillName } from "./skills";
 import { titleTokens } from "./text";
 import type { CandidateProfile, JobMatch, JobRecord, ScoreBreakdown, Seniority } from "./types";
-import { workFit } from "./work";
+import { OTHER_WORK, workFit } from "./work";
 
 export const WEIGHTS = { skills: 0.5, title: 0.25, seniority: 0.15, recency: 0.1 } as const;
 const DAY_MS = 86_400_000;
@@ -141,3 +141,9 @@ export function rankJobs(jobs: readonly JobRecord[], profile: CandidateProfile, 
     .map((job) => scoreJob(job, profile, have, roles, now))
     .sort((a, b) => b.score - a.score || (b.job.postedAt ?? 0) - (a.job.postedAt ?? 0));
 }
+
+/** Below this the job shares almost nothing with the profile: not a good match, however few results there are. */
+export const MIN_MATCH = 35;
+
+/** Worth handing to Nana. Jobs in another line of work are left out too. */
+export const isGoodMatch = (match: Pick<JobMatch, "score" | "breakdown">): boolean => match.score >= MIN_MATCH && match.breakdown.work > OTHER_WORK;

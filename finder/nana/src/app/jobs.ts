@@ -1,0 +1,203 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  LISTS,
+  STATES,
+  type ApplicationDetail,
+  type ApplicationState,
+  type ApplicationSummary,
+  type ListId,
+} from '../../../src/core/applications';
+import { describeError } from './describe-error';
+import { safeUrl, scoreBand, timeAgo } from './format';
+import { JobsApi } from './jobs-api';
+
+interface Action {
+  to: ApplicationState;
+  label: string;
+  kind: 'yes' | 'no' | 'plain';
+}
+
+/** What a person can do by hand. Everything else that moves a job is Nana's own work. */
+const ACTIONS: Readonly<Record<ListId, readonly Action[]>> = {
+  review: [
+    { to: 'approved', label: 'Approve', kind: 'yes' },
+    { to: 'rejected', label: 'Reject', kind: 'no' },
+  ],
+  progress: [
+    { to: 'applied', label: 'I applied myself', kind: 'plain' },
+    { to: 'rejected', label: 'Reject', kind: 'no' },
+  ],
+  applied: [
+    { to: 'interview', label: 'Got an interview', kind: 'yes' },
+    { to: 'closed', label: 'Close it', kind: 'plain' },
+    { to: 'applied', label: 'Back to applied', kind: 'plain' },
+  ],
+  rejected: [{ to: 'review', label: 'Back to review', kind: 'plain' }],
+};
+
+const HOUR = 3_600_000;
+const POSTED = [
+  { hours: 0, label: 'Any time' },
+  { hours: 24, label: 'Last 24 hours' },
+  { hours: 168, label: 'Last 7 days' },
+  { hours: 720, label: 'Last 30 days' },
+] as const;
+
+@Component({
+  selector: 'app-jobs',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './jobs.html',
+  styleUrl: './jobs.css',
+})
+export class Jobs {
+  private readonly api = inject(JobsApi);
+
+  protected readonly lists = LISTS;
+  protected readonly posted = POSTED;
+  protected readonly scoreBand = scoreBand;
+  protected readonly timeAgo = timeAgo;
+  protected readonly safeUrl = safeUrl;
+
+  protected readonly all = signal<ApplicationSummary[]>([]);
+  protected readonly list = signal<ListId>('review');
+  protected readonly minScore = signal(0);
+  protected readonly postedHours = signal(0);
+  protected readonly loading = signal(true);
+  protected readonly searching = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly notice = signal<{ text: string; job?: ApplicationSummary } | null>(null);
+  protected readonly selected = signal<ApplicationDetail | null>(null);
+  protected readonly selectedId = signal<string | null>(null);
+  protected readonly busy = signal<ReadonlySet<string>>(new Set());
+
+  protected readonly counts = computed(() => {
+    const counts: Record<ListId, number> = { review: 0, progress: 0, applied: 0, rejected: 0 };
+    for (const job of this.all()) counts[STATES[job.state].list] += 1;
+    return counts;
+  });
+  private readonly inList = computed(() => this.all().filter((job) => STATES[job.state].list === this.list()));
+  protected readonly shown = computed(() => {
+    const since = this.postedHours() ? Date.now() - this.postedHours() * HOUR : 0;
+    return this.inList().filter((job) => job.score >= this.minScore() && (!since || (job.postedAt ?? 0) >= since));
+  });
+  /** Said out loud, so that a filter never looks like a job that is gone. */
+  protected readonly hidden = computed(() => this.inList().length - this.shown().length);
+
+  constructor() {
+    void this.load().then(() => {
+      // A first visit with a saved profile: look for jobs right away instead of showing an empty page.
+      if (!this.error() && !this.all().length && this.api.hasProfile()) return this.refresh();
+      return undefined;
+    });
+  }
+
+  protected actions(job: ApplicationSummary): readonly Action[] {
+    const next: readonly string[] = STATES[job.state].next;
+    return ACTIONS[STATES[job.state].list].filter((action) => next.includes(action.to));
+  }
+
+  protected stateLabel(state: ApplicationState): string {
+    return STATES[state].label;
+  }
+
+  protected show(list: ListId): void {
+    this.list.set(list);
+    this.notice.set(null);
+    this.close();
+  }
+
+  protected clearFilters(): void {
+    this.minScore.set(0);
+    this.postedHours.set(0);
+  }
+
+  protected async load(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      this.all.set(await this.api.list());
+    } catch (error) {
+      this.error.set(describeError(error));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  /** Looks for new openings, then shows everything again. */
+  protected async refresh(): Promise<void> {
+    if (this.searching()) return;
+    this.searching.set(true);
+    this.error.set(null);
+    this.notice.set(null);
+    try {
+      const { added, matches } = await this.api.findNew();
+      this.all.set(await this.api.list());
+      this.notice.set({ text: this.summary(added, matches) });
+    } catch (error) {
+      this.error.set(describeError(error));
+    } finally {
+      this.searching.set(false);
+    }
+  }
+
+  private summary(added: number, matches: number): string {
+    if (added) return `${added} new ${added === 1 ? 'job' : 'jobs'} in To review.`;
+    return matches
+      ? 'Nothing new right now. Every good match is already in your lists.'
+      : 'No job fits your profile well right now. Add roles or skills on Find jobs, or tick more boxes there.';
+  }
+
+  protected async open(job: ApplicationSummary): Promise<void> {
+    this.selectedId.set(job.id);
+    try {
+      const detail = await this.api.get(job.id);
+      if (this.selectedId() === job.id) this.selected.set(detail); // a slow answer must not replace a newer choice
+    } catch (error) {
+      this.error.set(describeError(error));
+    }
+  }
+
+  protected close(): void {
+    this.selectedId.set(null);
+    this.selected.set(null);
+  }
+
+  /** Goes to the list a job has moved to, and opens it there. */
+  protected follow(job: ApplicationSummary): void {
+    this.show(STATES[job.state].list);
+    this.clearFilters();
+    void this.open(job);
+  }
+
+  protected async act(job: ApplicationSummary, action: Action): Promise<void> {
+    if (this.busy().has(job.id)) return; // a second click while the first request is running
+    this.setBusy(job.id, true);
+    this.error.set(null);
+    this.notice.set(null);
+    try {
+      const { state } = await this.api.move(job.id, job.state, action.to);
+      const moved = { ...job, state };
+      this.all.update((jobs) => jobs.map((item) => (item.id === job.id ? { ...item, state } : item)));
+      const list = LISTS.find((item) => item.id === STATES[state].list)!;
+      this.notice.set({ text: `${job.title} at ${job.company} is now in ${list.label}.`, job: moved });
+      if (list.id !== this.list()) this.close();
+      else if (this.selectedId() === job.id) await this.open(moved);
+    } catch (error) {
+      this.error.set(describeError(error));
+      // Another tab or device moved it first: show how things really stand.
+      if (error instanceof HttpErrorResponse && error.status === 409) this.all.set(await this.api.list());
+    } finally {
+      this.setBusy(job.id, false);
+    }
+  }
+
+  private setBusy(id: string, busy: boolean): void {
+    this.busy.update((ids) => {
+      const next = new Set(ids);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+}

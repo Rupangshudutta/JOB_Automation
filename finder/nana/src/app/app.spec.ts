@@ -32,11 +32,15 @@ describe('App', () => {
     await settle();
     if (!all.open) return;
     const request = http.expectOne('/api/nana/me');
-    if (me) request.flush(me);
-    else request.flush({ error: 'Please sign in.' }, { status: 401, statusText: 'Unauthorized' });
+    if (me) {
+      request.flush(me);
+      await settle();
+      http.expectOne('/api/nana/applications').flush({ applications: [] });
+    } else request.flush({ error: 'Please sign in.' }, { status: 401, statusText: 'Unauthorized' });
     await settle();
   }
 
+  beforeEach(() => localStorage.clear());
   afterEach(() => http.verify());
 
   it('says that Nana is not open yet, and points to Find jobs', async () => {
@@ -52,6 +56,8 @@ describe('App', () => {
     const request = http.expectOne('/api/nana/session');
     expect(request.request.body).toEqual({ testName: 'Tester' });
     request.flush(ASHA);
+    await settle();
+    http.expectOne('/api/nana/applications').flush({ applications: [] });
     await settle();
     expect(text()).toContain('Asha Rao');
     expect(text()).not.toContain('Sign in to use Nana');

@@ -1,0 +1,135 @@
+<div class="bar">
+  <div class="tabs" role="tablist" aria-label="Job lists">
+    @for (item of lists; track item.id) {
+      <button type="button" role="tab" [attr.aria-selected]="list() === item.id" [class.active]="list() === item.id" (click)="show(item.id)">
+        {{ item.label }} <span class="count">{{ counts()[item.id] }}</span>
+      </button>
+    }
+  </div>
+  <div class="filters">
+    <label>
+      Min score
+      <select #min [value]="minScore()" (change)="minScore.set(+min.value)">
+        <option value="0">Any</option>
+        <option value="50">50+</option>
+        <option value="70">70+</option>
+        <option value="85">85+</option>
+      </select>
+    </label>
+    <label>
+      Posted
+      <select #when [value]="postedHours()" (change)="postedHours.set(+when.value)">
+        @for (option of posted; track option.hours) {
+          <option [value]="option.hours">{{ option.label }}</option>
+        }
+      </select>
+    </label>
+    <button type="button" class="ghost" title="Looks for new openings that fit your profile" [disabled]="searching() || loading()" (click)="refresh()">
+      {{ searching() ? 'Looking for jobs…' : 'Refresh' }}
+    </button>
+  </div>
+</div>
+
+<div class="banners">
+  @if (error(); as message) {
+    <p class="banner error" role="alert">{{ message }}</p>
+  }
+  @if (notice(); as message) {
+    <p class="banner ok" role="status">
+      {{ message.text }}
+      @if (message.job; as job) {
+        <button type="button" class="link" (click)="follow(job)">Show it</button>
+      }
+    </p>
+  }
+</div>
+
+@if (hidden()) {
+  <p class="muted">
+    {{ hidden() }} more in this list {{ hidden() === 1 ? 'is' : 'are' }} hidden by your filters.
+    <button type="button" class="link" (click)="clearFilters()">Show all</button>
+  </p>
+}
+
+<div class="layout" [class.has-detail]="selected() !== null">
+  <section aria-label="Jobs">
+    @if (loading()) {
+      <p class="muted" role="status">Loading your jobs…</p>
+    } @else if (!shown().length && !hidden() && !searching()) {
+      <p class="empty">
+        @switch (list()) {
+          @case ('review') {
+            Nothing to review. Press Refresh to look for new openings. Your profile and what you look for are on <a href="/">Find jobs</a>.
+          }
+          @case ('progress') {
+            Jobs you approve are here until you have applied.
+          }
+          @case ('applied') {
+            Jobs you applied to are here.
+          }
+          @case ('rejected') {
+            Jobs you reject are here, and Refresh never brings them back.
+          }
+        }
+      </p>
+    }
+    <ul class="jobs">
+      @for (job of shown(); track job.id) {
+        <li [class.selected]="job.id === selectedId()">
+          <span class="score" [class]="scoreBand(job.score)"><span class="visually-hidden">Match score </span>{{ job.score }}</span>
+          <div>
+            <button type="button" class="title" (click)="open(job)">{{ job.title }}</button>
+            <div class="meta">{{ job.company }} · {{ job.location ?? 'Location not stated' }} · {{ timeAgo(job.postedAt) }}</div>
+            <div class="chips">
+              @if (job.state !== 'review' && job.state !== 'rejected') {
+                <span class="chip state">{{ stateLabel(job.state) }}</span>
+              }
+              @if (job.workMode !== 'unknown') {
+                <span class="chip">{{ job.workMode }}</span>
+              }
+              @if (job.experienceMin !== null) {
+                <span class="chip">{{ job.experienceMin }}+ years</span>
+              }
+            </div>
+          </div>
+          <div class="actions">
+            @for (action of actions(job); track action.to) {
+              <button type="button" [class]="action.kind" [disabled]="busy().has(job.id)" (click)="act(job, action)">{{ action.label }}</button>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  </section>
+
+  @if (selected(); as job) {
+    <aside class="detail" aria-label="Job details">
+      <div class="detail-head">
+        <h2>{{ job.title }}</h2>
+        <button type="button" class="ghost" (click)="close()">Close</button>
+      </div>
+      <p class="meta">{{ job.company }} · {{ job.location ?? 'Location not stated' }}</p>
+      @if (safeUrl(job.applyUrl); as href) {
+        <p><a [href]="href" target="_blank" rel="noopener noreferrer">Open the job posting in a new tab</a></p>
+      }
+      <h3>Match score: {{ job.score }}</h3>
+      @if (job.matched.length) {
+        <p>You have: {{ job.matched.join(', ') }}</p>
+      }
+      @if (job.missing.length) {
+        <p>Not in your profile: {{ job.missing.join(', ') }}</p>
+      }
+      <h3>What happened</h3>
+      <ol class="history">
+        @for (step of job.history; track $index) {
+          <li>{{ step.from === null ? 'Found by Nana' : stateLabel(step.to) }} <span class="muted">{{ timeAgo(step.at) }}</span></li>
+        }
+      </ol>
+      <h3>Description</h3>
+      <p class="description">{{ job.description || 'The posting gave no description.' }}</p>
+      @if (safeUrl(job.credit.url); as href) {
+        <p class="meta">Listing from <a [href]="href" target="_blank" rel="noopener">{{ job.credit.label }}</a></p>
+      }
+    </aside>
+  }
+</div>
