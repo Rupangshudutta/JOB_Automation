@@ -51,6 +51,7 @@
     // The off switch: any other value closes Nana, and Find jobs carries on.
     "NANA": "on",
     // The site's Google sign-in client id. Public by design. While it is empty, Nana says it is not open yet.
-    "GOOGLE_CLIENT_ID": ""
+    // Google accepts it only from this site and localhost, so your own copy needs its own.
+    "GOOGLE_CLIENT_ID": "691787230956-jadhoc8rban9n0leperojpjlmc5qmiov.apps.googleusercontent.com"
   }
 }
