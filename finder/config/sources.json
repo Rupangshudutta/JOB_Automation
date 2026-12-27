@@ -7,7 +7,10 @@
     "searches": [
       { "query": "developer", "country": "IN", "everyMinutes": 360, "pages": 2 },
       { "query": "engineer", "country": "IN", "everyMinutes": 360, "pages": 2 },
-      { "query": "salesforce", "everyMinutes": 720, "pages": 1 }
+      { "query": "salesforce", "everyMinutes": 720, "pages": 1 },
+      { "query": "salesforce cpq", "everyMinutes": 720, "pages": 1 },
+      { "query": "lightning web components", "everyMinutes": 720, "pages": 1 },
+      { "query": "apex developer", "everyMinutes": 720, "pages": 1 }
     ]
   },
   "adzuna": {

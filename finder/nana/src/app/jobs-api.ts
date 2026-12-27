@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import type { AddJobs, AddResult, ApplicationDetail, ApplicationState, ApplicationSummary } from '../../../src/core/applications';
 import type { StoredKeywords, StoredResume } from '../../../src/core/profile-data';
 import { isGoodMatch } from '../../../src/core/score';
-import type { SearchResponse } from '../../../src/core/types';
+import type { SearchResponse, SourceCheck } from '../../../src/core/types';
 import { loadSaved, profileFromFields, searchBody } from '../../../src/web/saved';
 
 const BASE = '/api/nana/applications';
@@ -44,6 +44,11 @@ export class JobsApi {
   /** True when Find jobs has a resume or profile saved in this browser. */
   hasProfile(): boolean {
     return loadSaved() !== null;
+  }
+
+  /** Has the server ask the one job source that waited longest. */
+  checkSource(): Promise<SourceCheck> {
+    return firstValueFrom(this.http.post<SourceCheck>('/api/nana/sources/check', {}));
   }
 
   /** Searches with the profile and choices from Find jobs, and puts the good matches in the review list. */

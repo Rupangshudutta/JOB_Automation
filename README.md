@@ -126,7 +126,7 @@ Open `http://127.0.0.1:8787` for the site and `http://127.0.0.1:8787/guide.html`
 curl -X POST -H "Authorization: Bearer local-only" http://127.0.0.1:8787/api/admin/ingest
 ```
 
-Each call reads the next entry that is due, and 74 entries need no key. A few calls are enough to try the site. `http://127.0.0.1:8787/api/sources` shows how each one went. To add Adzuna, put `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` in `.dev.vars` and restart.
+Each call reads the next entry that is due, and 77 entries need no key. A few calls are enough to try the site. `http://127.0.0.1:8787/api/sources` shows how each one went. To add Adzuna, put `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` in `.dev.vars` and restart.
 
 ## Deploy to Cloudflare
 
@@ -299,10 +299,10 @@ Other local servers in short: Ollama needs `OLLAMA_ORIGINS` set to the site's ex
 | [Remote OK](https://www.remoteok.com/legal) | Remote | Link back | Yes |
 | [Arbeitnow](https://www.arbeitnow.com/api/job-board-api) | Mostly Europe, office and remote | Free API without a key; link back | Yes |
 | [Jobicy](https://jobicy.com/jobs-rss-feed) | Remote | Keep Jobicy as the source with its own job link, ask at most hourly | Yes |
-| [We Work Remotely](https://weworkremotely.com/api-terms-and-guidelines), [Remotive](https://github.com/remotive-com/remote-jobs-api) | Remote | Terms forbid a public job search site | No (Nana only) |
+| [We Work Remotely](https://weworkremotely.com/api-terms-and-guidelines), [Remotive](https://github.com/remotive-com/remote-jobs-api) | Remote | Terms forbid a public job search site | No |
 | LinkedIn, Naukri, Indeed | Everything | Terms forbid scraping | Never scraped; results offer a LinkedIn search link the visitor opens |
 
-Which feeds, searches and companies are read is set in [`finder/config/sources.json`](finder/config/sources.json). Each shipped entry is one small unit of work: 109 in all, or 74 without an Adzuna key. One runs every 5 minutes, so a new site needs about 6 hours to read them all once. The company addresses came from web searches; one that is wrong shows as `gone` on `/api/sources` and harms nothing else.
+Which feeds, searches and companies are read is set in [`finder/config/sources.json`](finder/config/sources.json). Each shipped entry is one small unit of work: 112 in all, or 77 without an Adzuna key. One runs every 5 minutes, so a new site needs about 6 hours to read them all once. In Nana, **Refresh** asks the ten that waited longest at once, each at most once an hour. The company addresses came from web searches; one that is wrong shows as `gone` on `/api/sources` and harms nothing else.
 
 Terms were checked on Dec 23 to 25, 2026 and change over time; recheck before launch.
 

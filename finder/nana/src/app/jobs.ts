@@ -43,6 +43,8 @@ const ACTIONS: Readonly<Record<ListId, readonly Action[]>> = {
   rejected: [{ to: 'review', label: 'Back to review', kind: 'plain' }],
 };
 
+/** Sources one Refresh asks. There are far more, so the next Refresh goes on with the others. */
+const SOURCES_PER_REFRESH = 10;
 const HOUR = 3_600_000;
 const POSTED = [
   { hours: 0, label: 'Any time' },
@@ -76,7 +78,8 @@ export class Jobs {
   protected readonly minScore = signal(0);
   protected readonly postedHours = signal(0);
   protected readonly loading = signal(true);
-  protected readonly searching = signal(false);
+  /** What the search for new openings is doing, or null. */
+  protected readonly searching = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly notice = signal<{ text: string; job?: ApplicationSummary } | null>(null);
   protected readonly selected = signal<ApplicationDetail | null>(null);
@@ -110,7 +113,7 @@ export class Jobs {
     if (asked) history.replaceState(null, '', location.pathname);
     void this.load().then(async () => {
       // Also on a first visit with a saved profile, instead of showing an empty page.
-      if (!this.error() && (asked || (!this.all().length && this.api.hasProfile()))) await this.refresh();
+      if (!this.error() && (asked || (!this.all().length && this.api.hasProfile()))) await this.findJobs();
       await this.assistant.run();
     });
   }
@@ -151,21 +154,50 @@ export class Jobs {
     }
   }
 
-  /** Looks for new openings, then shows everything again. */
-  protected async refresh(): Promise<void> {
+  /** Asks the job sources for new openings first, then searches. */
+  protected refresh(): Promise<void> {
+    return this.findJobs(true);
+  }
+
+  /** Finds the jobs that fit, and shows everything again. */
+  private async findJobs(askSources = false): Promise<void> {
     if (this.searching()) return;
-    this.searching.set(true);
+    this.searching.set('Searching for jobs that fit you.');
     this.error.set(null);
     this.notice.set(null);
     try {
+      const asked = askSources && this.api.hasProfile() ? await this.askSources() : '';
+      this.searching.set('Searching for jobs that fit you.');
       const { added, matches } = await this.api.findNew();
       await this.board.load();
-      this.notice.set({ text: this.summary(added, matches) });
+      this.notice.set({ text: `${this.summary(added, matches)}${asked}` });
     } catch (error) {
       this.error.set(describeError(error));
     } finally {
-      this.searching.set(false);
+      this.searching.set(null);
     }
+  }
+
+  /** Returns a sentence for the person. A source that does not answer never stops the search in what is there. */
+  private async askSources(): Promise<string> {
+    let done = 0;
+    let silent = 0;
+    let names = '';
+    try {
+      while (done < SOURCES_PER_REFRESH) {
+        this.searching.set(`Asking the job sources for new openings: ${done} of ${SOURCES_PER_REFRESH} done${names}.`);
+        const { source, answered, full } = await this.api.checkSource();
+        if (full) return ' No more openings can be added today, because the free database is full until 5:30 AM India time.';
+        if (!source) break;
+        done += 1;
+        if (!answered) silent += 1;
+        names = `, last ${source}`;
+      }
+    } catch {
+      return ` The job sources could not all be asked just now (${done - silent} answered).`;
+    }
+    if (!done) return ' Every job source was asked less than an hour ago.';
+    return ` Nana asked ${done} job ${done === 1 ? 'source' : 'sources'}${silent ? `, and ${silent} did not answer` : ''}.`;
   }
 
   private summary(added: number, matches: number): string {

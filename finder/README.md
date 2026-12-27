@@ -176,7 +176,7 @@ The second button opens [Nana](nana/) at `/nana/?find` on this same site. `src/w
 
 ## How ingest works
 
-`config/sources.json` becomes 109 **units**, 74 without an Adzuna key (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.
+`config/sources.json` becomes 112 **units**, 77 without an Adzuna key (one feed, one search, or one company board each). A cron trigger every 5 minutes runs the single most overdue unit whose secrets are set.
 
 ![One scheduled read of a job source](../docs/diagrams/finder-ingest.png)
 
@@ -300,7 +300,7 @@ Facts from Cloudflare's docs, checked Dec 24, 2026:
 | CPU per request or cron run | 10 ms | One small unit per tick, descriptions cut to 6,000 characters, at most 300 candidates scored per search |
 | Outside requests per run | 50 | A unit makes at most 3 |
 | Cron triggers per account | 5 | Uses 1 |
-| D1 rows written per day | 100,000 | Writes only changed jobs; stops ingest at `DAILY_WRITE_BUDGET` (80,000) |
+| D1 rows written per day | 100,000 | Writes only changed jobs; stops ingest at `DAILY_WRITE_BUDGET` (60,000), so that enough stays for what people do in Nana |
 | D1 rows read per day | 5,000,000 | Searches read through indexes and FTS |
 
 On the free plan, a large feed page can occasionally run past 10 ms of CPU; Cloudflare allows some overrun but stops a Worker that does it often. If `/api/sources` shows repeated errors, the Workers Paid plan ($5 a month minimum) raises CPU to 30 seconds per run.

@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { STATE_NAMES, type ApplicationDetail, type ApplicationSummary } from '../../../src/core/applications';
+import type { SourceCheck } from '../../../src/core/types';
 import { save } from '../../../src/web/saved';
 import { Jobs } from './jobs';
 
@@ -40,6 +41,11 @@ describe('Jobs', () => {
     fixture.detectChanges();
     http.expectOne(BASE).flush({ applications: jobs });
     http.expectOne('/api/nana/about').flush({ profile: null, answers: [] });
+    await settle();
+  }
+  /** The server's answer about one job source. */
+  async function asked(answer: SourceCheck): Promise<void> {
+    http.expectOne('/api/nana/sources/check').flush(answer);
     await settle();
   }
   function saveProfile(): void {
@@ -134,6 +140,9 @@ describe('Jobs', () => {
     await start([job(9)]);
     saveProfile();
     await press('Refresh');
+    await asked({ source: 'Himalayas', answered: true, added: 4, full: false });
+    expect(text()).toContain('1 of 10 done, last Himalayas');
+    await asked({ source: null, answered: false, added: 0, full: false });
     const search = http.expectOne('/api/search');
     expect(search.request.body).toMatchObject({ forNana: true, mode: 'auto', where: ['india'], profile: { targetRoles: ['Salesforce Developer'], totalYears: 2 } });
     search.flush({ matches: [match(1, 88), match(2, 20), match(3, 70, 0.35)] });
@@ -144,8 +153,30 @@ describe('Jobs', () => {
     await settle();
     http.expectOne(BASE).flush({ applications: [job(9), job(1)] });
     await settle();
-    expect(text('.banner.ok')).toContain('1 new job in To review.');
+    expect(text('.banner.ok')).toContain('1 new job in To review. Nana asked 1 job source.');
     expect(titles()).toHaveLength(2);
+  });
+
+  it('Refresh asks ten sources at most, and still searches when the sources cannot be asked', async () => {
+    await start([job(9)]);
+    saveProfile();
+    await press('Refresh');
+    for (let n = 0; n < 10; n++) await asked({ source: `Company ${n}`, answered: n > 1, added: 0, full: false });
+    http.expectOne('/api/search').flush({ matches: [] });
+    await settle();
+    http.expectOne(BASE).flush({ applications: [job(9)] });
+    await settle();
+    expect(text('.banner.ok')).toContain('Nana asked 10 job sources, and 2 did not answer.');
+
+    await press('Refresh');
+    http.expectOne('/api/nana/sources/check').flush({ error: 'x' }, { status: 500, statusText: 'x' });
+    await settle();
+    http.expectOne('/api/search').flush({ matches: [] });
+    await settle();
+    http.expectOne(BASE).flush({ applications: [job(9)] });
+    await settle();
+    expect(text('.banner.ok')).toContain('could not all be asked just now (0 answered)');
+    expect(page().querySelector('.banner.error')).toBeNull();
   });
 
   it('Refresh without a profile says what to do first', async () => {
