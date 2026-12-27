@@ -1,3 +1,10 @@
+.ask {
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 16px 16px;
+  margin: 12px 0 16px;
+}
+
 form {
   margin-bottom: 16px;
 }

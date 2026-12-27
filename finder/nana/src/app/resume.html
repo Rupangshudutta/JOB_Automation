@@ -1,5 +1,5 @@
 @if (store.loaded()) {
-  <section class="card" aria-labelledby="resume-title">
+  <section id="resume" class="card" tabindex="-1" aria-labelledby="resume-title">
     @if (error(); as message) {
       <p class="banner error" role="alert">{{ message }}</p>
     }
@@ -48,7 +48,7 @@
           <app-facts [facts]="facts(read)" />
         </details>
         <div class="row">
-          <button type="submit" class="ghost" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save to my account' }}</button>
+          <button type="submit" class="yes" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save to my account' }}</button>
           <button type="button" class="ghost" [disabled]="saving()" (click)="readAgain()">Read it again</button>
         </div>
       </form>
@@ -108,7 +108,7 @@
           <label class="wide">City and country <input #place maxlength="100" [value]="contact().location ?? ''" (input)="setContact('location', place.value)" /></label>
         </div>
         <div class="row">
-          <button type="submit" class="ghost" [disabled]="!canStart()">Read my resume</button>
+          <button type="submit" class="yes" [disabled]="!canStart()">Read my resume</button>
           @if (again()) {
             <button type="button" class="ghost" (click)="again.set(false)">Not now</button>
           }

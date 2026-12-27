@@ -246,6 +246,102 @@ describe('The resume and the questions', () => {
     expect(text()).toContain('You approved this resume.');
   }, 30_000);
 
+  it('says why an approved job waits, and goes on by itself once the resume is saved', async () => {
+    saveResume();
+    await start([{ ...job, state: 'review' }]);
+    await press('Developer'); // open it, then approve it: the panel stays, and says what comes next
+    await giveDetail({ state: 'review' });
+    await press('Approve');
+    await expectMove('review', 'approved');
+    await giveDetail({});
+    expect(page.querySelector('.next')!.textContent).toContain("Nana hasn't read your resume yet");
+    expect(text()).toContain('Go to my resume');
+    expect(page.querySelector('.banner.ok')!.textContent).toContain("Nana hasn't read your resume yet");
+    await press('In progress');
+    expect(page.querySelector('.jobs .chip')!.textContent).toBe('Waiting for your resume');
+
+    await press('Read my resume');
+    await press('Save to my account');
+    http.expectOne('/api/nana/profile').flush({ saved: true });
+    await settle();
+    expect(page.querySelector('.jobs .chip')!.textContent).toBe('Nana is working on it');
+    await giveDetail({});
+    http.expectOne(`/api/nana/applications/${id}/keywords`).flush({ saved: true });
+    await settle();
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'questions');
+    expect(page.querySelector('.banner.ask')!.textContent).toContain('Nana has questions for you about Developer at Globex.');
+    await press('Answer them');
+    await giveDetail({ state: 'questions', asks, read: true });
+    expect(text()).toContain('Nana has a question for you');
+    expect(page.querySelector('.banner.ask')).toBeNull(); // they are looking at it
+  });
+
+  it('waits for an AI, and goes on when there is one after coming back from Find jobs', async () => {
+    saveResume();
+    const later = ai;
+    ai = null;
+    await start([{ ...job, asks, read: true }], known([yes]));
+    await press('In progress');
+    expect(page.querySelector('.jobs .chip')!.textContent).toBe('Waiting for an AI');
+    ai = later;
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'tailoring');
+    http.expectOne(`/api/nana/applications/${id}/resume`).flush({ saved: true });
+    await settle();
+    await expectMove('tailoring', 'resume_ready');
+  });
+
+  it('keeps the reason of a failure with the job, and tries again when asked', async () => {
+    saveResume();
+    ai!.fail = 'The provider is busy.';
+    await start([{ ...job, asks, read: true }], known([yes]));
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'tailoring');
+    await expectMove('tailoring', 'approved');
+    await press('In progress');
+    await press('Developer');
+    await giveDetail({ asks, read: true });
+    expect(page.querySelector('.next')!.textContent).toContain('Nana could not finish this step. The provider is busy.');
+    ai!.fail = '';
+    await press('Try again');
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'tailoring');
+    await giveDetail({ state: 'tailoring', asks, read: true, history: [{ at: 1, from: null, to: 'review' }] });
+    expect(text()).toContain('Nana had no questions for this job.');
+    http.expectOne(`/api/nana/applications/${id}/resume`).flush({ saved: true });
+    await settle();
+    await expectMove('tailoring', 'resume_ready');
+    await giveDetail({ state: 'resume_ready', asks, read: true });
+  });
+
+  it('says that another tab is at work, and goes on after it', async () => {
+    saveResume();
+    let release = (): void => undefined;
+    const locks = {
+      request: async (_name: string, ...rest: unknown[]) => {
+        const work = rest.at(-1) as (lock: object | null) => Promise<unknown>;
+        if (rest.length > 1) return work(null); // "if available": it is not
+        await new Promise<void>((resolve) => (release = resolve));
+        return work({});
+      },
+    };
+    const used = vi.spyOn(navigator, 'locks', 'get').mockReturnValue(locks as unknown as LockManager);
+    await start([{ ...job, asks, read: true }], known([yes]));
+    used.mockRestore();
+    await press('In progress');
+    expect(page.querySelector('.jobs .chip')!.textContent).toBe('Waiting for another tab');
+    release();
+    await settle();
+    http.expectOne('/api/nana/applications').flush({ applications: [{ ...job, state: 'resume_ready' }] }); // the other tab did it
+    http.expectOne('/api/nana/about').flush(known([yes]));
+    await settle();
+    expect(page.querySelector('.jobs .chip')!.textContent).toBe('Resume ready to check');
+    expect(ai!.asked).toEqual([]);
+  });
+
   it('stops when the person says so, and goes on only when they say so', async () => {
     saveResume();
     await start([{ ...job, asks, read: true }], known([yes]));

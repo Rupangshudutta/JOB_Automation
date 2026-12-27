@@ -1,4 +1,4 @@
-<div class="bar">
+<div class="bar" #bar>
   <div class="tabs" role="tablist" aria-label="Job lists">
     @for (item of lists; track item.id) {
       <button type="button" role="tab" [attr.aria-selected]="list() === item.id" [class.active]="list() === item.id" (click)="show(item.id)">
@@ -36,10 +36,16 @@
   }
   @if (notice(); as message) {
     <p class="banner ok" role="status">
-      {{ message.text }}
+      {{ message.text }} {{ needed() }}
       @if (message.job; as job) {
         <button type="button" class="link" (click)="follow(job)">Show it</button>
       }
+    </p>
+  }
+  @if (asking()[0]; as job) {
+    <p class="banner ask" role="status">
+      Nana has questions for you about {{ asking().length === 1 ? job.title + ' at ' + job.company : asking().length + ' jobs' }}.
+      <button type="button" class="link" (click)="follow(job)">Answer them</button>
     </p>
   }
 </div>
@@ -52,7 +58,7 @@
     {{ sentence }} Keep this tab open. <button type="button" class="link" (click)="assistant.stop()">Stop</button>
   </p>
 } @else if (spending.reached()) {
-  <form class="limit" role="status" (submit)="$event.preventDefault(); goOn(limit.valueAsNumber)">
+  <form id="limit" class="limit" role="status" tabindex="-1" (submit)="$event.preventDefault(); goOn(limit.valueAsNumber)">
     <p>Nana stopped at your limit of {{ spending.limit().toLocaleString('en') }} AI tokens for this run. Nothing is lost.</p>
     <label>Tokens it may use from here <input #limit type="number" required min="10000" max="5000000" step="10000" [value]="spending.limit()" /></label>
     <button type="submit" class="ghost">Go on</button>
@@ -105,7 +111,7 @@
             <div class="meta">{{ job.company }} · {{ job.location ?? 'Location not stated' }} · {{ timeAgo(job.postedAt) }}</div>
             <div class="chips">
               @if (job.state !== 'review' && job.state !== 'rejected') {
-                <span class="chip state">{{ stateLabel(job.state) }}</span>
+                <span class="chip state">{{ chip(job) }}</span>
               }
               @if (job.workMode !== 'unknown') {
                 <span class="chip">{{ job.workMode }}</span>
@@ -133,7 +139,7 @@
   </section>
 
   @if (selected(); as job) {
-    <aside class="detail" aria-label="Job details">
+    <aside class="detail" aria-label="Job details" #panel>
       <div class="detail-head">
         <h2>{{ job.title }}</h2>
         <button type="button" class="ghost" (click)="close()">Close</button>
@@ -141,6 +147,32 @@
       <p class="meta">{{ job.company }} · {{ job.location ?? 'Location not stated' }}</p>
       @if (safeUrl(job.applyUrl); as href) {
         <p><a [href]="href" target="_blank" rel="noopener noreferrer">Open the job posting in a new tab</a></p>
+      }
+      @if (assistant.waitsFor(job); as wait) {
+        <div class="next" role="status">
+          <h3>{{ wait.short }}</h3>
+          <p>{{ wait.text }}</p>
+          @switch (wait.help) {
+            @case ('resume') {
+              <button type="button" class="yes" (click)="help(job, 'resume')">Go to my resume</button>
+            }
+            @case ('find-jobs') {
+              <a class="yes" href="/">Open Find jobs</a>
+            }
+            @case ('limit') {
+              <button type="button" class="yes" (click)="help(job, 'limit')">Choose a new limit</button>
+            }
+            @case ('go-on') {
+              <button type="button" class="yes" (click)="help(job, 'go-on')">Go on</button>
+            }
+            @case ('retry') {
+              <button type="button" class="yes" (click)="help(job, 'retry')">Try again</button>
+            }
+          }
+        </div>
+      }
+      @if (noQuestions(job); as sentence) {
+        <p class="muted">{{ sentence }}</p>
       }
       @if (job.state === 'questions') {
         <app-questions [job]="job" (saved)="answered()" />

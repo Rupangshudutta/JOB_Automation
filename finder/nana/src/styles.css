@@ -148,3 +148,8 @@ button:disabled {
   color: inherit;
   text-decoration: underline;
 }
+
+.banner.ask {
+  background: var(--surface);
+  border: 2px solid var(--accent);
+}

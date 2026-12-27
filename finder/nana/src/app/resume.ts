@@ -1,15 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { bulletSources, describeProblem, parseContact, redact, toFactStore, type Contact, type FactStore } from '../../../src/agents/facts';
 import type { SavedAnswer } from '../../../src/agents/form';
 import { addBullet, readResume, setValue, tidy, type ReadResume } from '../../../src/agents/read-resume';
 import { sha256Hex } from '../../../src/core/text';
-import { loadSaved } from '../../../src/web/saved';
 import { AiSource } from './ai-source';
 import { Assistant } from './assistant';
 import { describeError } from './describe-error';
 import { FactsView } from './facts-view';
 import { timeAgo } from './format';
 import { ProfileStore } from './profile-store';
+import { Setup } from './setup';
 
 /** One line the person has to settle. */
 interface Open {
@@ -26,18 +26,20 @@ interface Open {
   imports: [FactsView],
   templateUrl: './resume.html',
   styleUrl: './form.css',
+  host: { '(window:focus)': 'lookAgain()' },
 })
 export class Resume {
   private readonly ai = inject(AiSource);
   private readonly assistant = inject(Assistant);
+  private readonly setup = inject(Setup);
   protected readonly store = inject(ProfileStore);
   protected readonly timeAgo = timeAgo;
 
   /** The resume's text as Find jobs keeps it in this browser. */
-  protected readonly text = signal(loadSaved()?.resume.text ?? '');
+  protected readonly text = this.setup.text;
   private readonly source = signal('');
   protected readonly contact = signal<Contact>({ name: '', location: null, phone: null, email: null, links: [] });
-  protected readonly hasAi = signal(false);
+  protected readonly hasAi = this.setup.hasAi;
 
   protected readonly again = signal(false);
   protected readonly progress = signal<string | null>(null);
@@ -55,14 +57,18 @@ export class Resume {
   protected readonly canStart = computed(() => Boolean(this.contact().name.trim() && this.contact().email?.includes('@')));
 
   constructor() {
-    try {
-      this.hasAi.set(this.ai.get() !== null);
-    } catch {
-      this.hasAi.set(false); // an address that cannot be used counts as not set up
-    }
-    if (!this.text()) return;
-    this.contact.set(parseContact(this.text()));
-    void sha256Hex(this.text()).then((hash) => this.source.set(hash));
+    this.setup.refresh();
+    effect(() => {
+      const text = this.text();
+      if (!text) return untracked(() => this.source.set(''));
+      untracked(() => this.contact.set(parseContact(text)));
+      void sha256Hex(text).then((hash) => text === this.text() && this.source.set(hash));
+    });
+  }
+
+  /** Back from another tab, where Find jobs may have a resume or an AI now. What Nana is reading stays as it is. */
+  protected lookAgain(): void {
+    if (this.progress() === null && !this.result() && this.setup.refresh()) void this.assistant.run();
   }
 
   protected setContact(field: 'name' | 'email' | 'phone' | 'location', value: string): void {
