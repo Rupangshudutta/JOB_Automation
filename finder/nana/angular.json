@@ -28,6 +28,9 @@
             "tsConfig": "tsconfig.app.json",
             "styles": [
               "src/styles.css"
+            ],
+            "allowedCommonJsDependencies": [
+              "standardwebhooks"
             ]
           },
           "configurations": {

@@ -3,6 +3,7 @@
  */
 import { z } from "zod";
 import { AddJobsSchema, MoveSchema, STATES } from "../../core/applications";
+import { ForgetAnswerSchema, SaveAnswersSchema, SaveKeywordsSchema, SaveProfileSchema } from "../../core/profile-data";
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
 import { SignInError, verifyGoogleToken, type GoogleAccount } from "./google";
@@ -68,6 +69,21 @@ const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
     if (!result) return problem(404, NO_APPLICATION);
     if (result.moved) return json({ state: result.state });
     return json({ error: `Nothing was changed. This job is now in: ${STATES[result.state].label}.`, state: result.state }, 409);
+  },
+  "PUT /applications/:id/keywords": async ({ person, request, id, now }) =>
+    (await person.saveKeywords(id, await body(request, SaveKeywordsSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
+  "GET /about": async ({ person }) => json(await person.about()),
+  "PUT /profile": async ({ person, request, now }) => {
+    await person.saveProfile(await body(request, SaveProfileSchema), now);
+    return json({ saved: true });
+  },
+  "PUT /answers": async ({ person, request, now }) => {
+    await person.saveAnswers((await body(request, SaveAnswersSchema)).answers, now);
+    return json({ saved: true });
+  },
+  "POST /answers/forget": async ({ person, request }) => {
+    await person.forgetAnswer((await body(request, ForgetAnswerSchema)).key);
+    return json({ forgotten: true });
   },
   "GET /me": async ({ person }) => json(who(person)),
   "DELETE /me": async ({ person }) => {
