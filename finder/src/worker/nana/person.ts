@@ -6,7 +6,7 @@
  */
 import { canMove, SOURCES_NOT_IN_NANA, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../../core/applications";
 import { openingKey } from "../../core/dedupe";
-import type { AboutMe, SaveProfile, StoredKeywords } from "../../core/profile-data";
+import type { AboutMe, SaveProfile, StoredKeywords, StoredResume } from "../../core/profile-data";
 import { sha256Hex } from "../../core/text";
 import type { SkillAnswer } from "../../agents/questions";
 import type { GoogleAccount } from "./google";
@@ -46,10 +46,14 @@ interface ApplicationRow {
   updated_at: number;
   read: number;
 }
-const KEYWORDS = "keywords";
+/** What Nana works out for one application. */
+export interface ApplicationData {
+  keywords: StoredKeywords;
+  resume: StoredResume;
+}
 const SUMMARY_COLUMNS =
   "id, state, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url, experience_min, posted_at, added_at, updated_at, " +
-  `EXISTS (SELECT 1 FROM application_data d WHERE d.user_id = applications.user_id AND d.application_id = applications.id AND d.kind = '${KEYWORDS}') AS read`;
+  `EXISTS (SELECT 1 FROM application_data d WHERE d.user_id = applications.user_id AND d.application_id = applications.id AND d.kind = 'keywords') AS read`;
 const toSummary = (row: ApplicationRow): ApplicationSummary => ({
   id: row.id,
   state: row.state,
@@ -143,18 +147,23 @@ export class Person {
   }
 
   async application(id: string): Promise<ApplicationDetail | null> {
-    const [found, events, asks] = await this.db.batch<Record<string, unknown>>([
+    const [found, events, data] = await this.db.batch<Record<string, unknown>>([
       this.db.prepare(`SELECT ${SUMMARY_COLUMNS}, description FROM applications WHERE user_id = ? AND id = ?`).bind(this.id, id),
       this.db.prepare("SELECT at, from_state, to_state FROM application_events WHERE user_id = ? AND application_id = ? ORDER BY number").bind(this.id, id),
-      this.db.prepare("SELECT data FROM application_data WHERE user_id = ? AND application_id = ? AND kind = ?").bind(this.id, id, KEYWORDS),
+      this.db.prepare("SELECT kind, data FROM application_data WHERE user_id = ? AND application_id = ?").bind(this.id, id),
     ]);
     const row = found!.results[0] as unknown as (ApplicationRow & { description: string }) | undefined;
     if (!row) return null;
+    const dataOf = <Kind extends keyof ApplicationData>(kind: Kind): ApplicationData[Kind] | null => {
+      const stored = data!.results.find((item) => item.kind === kind);
+      return stored ? (JSON.parse(stored.data as string) as ApplicationData[Kind]) : null;
+    };
     const moves = events!.results as unknown as { at: number; from_state: ApplicationState; to_state: ApplicationState }[];
     return {
       ...toSummary(row),
       description: row.description,
-      asks: asks!.results[0] ? (JSON.parse(asks!.results[0].data as string) as StoredKeywords) : null,
+      asks: dataOf("keywords"),
+      resume: dataOf("resume"),
       history: [{ at: row.added_at, from: null, to: "review" }, ...moves.map((move) => ({ at: move.at, from: move.from_state, to: move.to_state }))],
     };
   }
@@ -250,15 +259,15 @@ export class Person {
     await this.db.prepare("DELETE FROM skill_answers WHERE user_id = ? AND key = ?").bind(this.id, key).run();
   }
 
-  /** What one of this person's jobs asks for. False when the job is not theirs. */
-  async saveKeywords(id: string, asks: StoredKeywords, now: number): Promise<boolean> {
+  /** Keeps something for one of this person's jobs. False when the job is not theirs. */
+  async saveData<Kind extends keyof ApplicationData>(id: string, kind: Kind, data: ApplicationData[Kind], now: number): Promise<boolean> {
     const { meta } = await this.db
       .prepare(
         `INSERT INTO application_data (user_id, application_id, kind, data, updated_at)
          SELECT user_id, id, ?3, ?4, ?5 FROM applications WHERE user_id = ?1 AND id = ?2
          ON CONFLICT (user_id, application_id, kind) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
       )
-      .bind(this.id, id, KEYWORDS, JSON.stringify(asks), now)
+      .bind(this.id, id, kind, JSON.stringify(data), now)
       .run();
     return meta.changes > 0;
   }
