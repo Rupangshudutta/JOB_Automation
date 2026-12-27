@@ -120,6 +120,8 @@
               <button type="button" class="yes" (click)="open(job)">Answer</button>
             } @else if (job.state === 'resume_ready') {
               <button type="button" class="yes" (click)="open(job)">Check resume</button>
+            } @else if (canApply(job.state)) {
+              <button type="button" class="yes" (click)="open(job)">{{ job.state === 'needs_answers' ? 'Answer' : job.state === 'ready_to_submit' ? 'Check the form' : 'Apply' }}</button>
             }
             @for (action of actions(job); track action.to) {
               <button type="button" [class]="action.kind" [disabled]="busy().has(job.id)" (click)="act(job, action)">{{ action.label }}</button>
@@ -143,8 +145,11 @@
       @if (job.state === 'questions') {
         <app-questions [job]="job" (saved)="answered()" />
       }
-      @if (job.resume && (job.state === 'resume_ready' || job.state === 'ready_to_apply')) {
+      @if (job.resume && (job.state === 'resume_ready' || canApply(job.state))) {
         <app-tailored [job]="job" [resume]="job.resume" (changed)="answered()" />
+      }
+      @if (canApply(job.state)) {
+        <app-apply [job]="job" />
       }
       <h3>Match score: {{ job.score }}</h3>
       @if (job.matched.length) {

@@ -50,7 +50,7 @@ afterAll(async () => proxy?.dispose());
 
 describe("the resume", () => {
   it("is empty at first, then comes back as it was saved, and a newer one takes its place", async () => {
-    expect(await about(asha)).toEqual({ profile: null, answers: [] });
+    expect(await about(asha)).toEqual({ profile: null, answers: [], formAnswers: [] });
     expect((await call(asha, "PUT", "/profile", { facts: ASHA, source: SOURCE })).status).toBe(200);
     expect((await about(asha)).profile).toEqual({ facts: ASHA, source: SOURCE, updatedAt: NOW });
     await call(asha, "PUT", "/profile", { facts: MEERA, source: "b".repeat(64) }, NOW + 1);
@@ -99,12 +99,35 @@ it("a tailored resume is stored whole with its job, and a wrong one is refused",
   expect((await call(asha, "GET", `/applications/${job.id}`)).data.resume).toEqual(resume);
 });
 
+it("answers on forms are kept once per question and employer, and what the form looked like stays with the job", async () => {
+  const pay = { key: "expectedsalary", company: "", question: "Expected salary?", answer: "12 LPA" };
+  const why = { key: "whyus", company: "acme", question: "Why us?", answer: "Your CPQ work." };
+  expect((await call(asha, "PUT", "/form-answers", { answers: [pay, why] })).status).toBe(200);
+  await call(asha, "PUT", "/form-answers", { answers: [{ ...pay, answer: "14 LPA" }, { ...pay, company: "acme", answer: "15 LPA" }] }, NOW + 5);
+  expect((await about(asha)).formAnswers).toHaveLength(3);
+  expect((await about(asha)).formAnswers).toContainEqual({ ...pay, answer: "14 LPA", updatedAt: NOW + 5 });
+  expect((await about(meera)).formAnswers).toEqual([]);
+  await call(meera, "POST", "/form-answers/forget", pay);
+  await call(asha, "POST", "/form-answers/forget", { key: pay.key, company: "acme" });
+  expect((await about(asha)).formAnswers.map((item: { answer: string }) => item.answer)).toEqual(["14 LPA", "Your CPQ work."]);
+  expect((await call(asha, "PUT", "/form-answers", { answers: [{ ...pay, answer: "" }] })).status).toBe(400);
+  expect(JSON.stringify((await call(asha, "GET", "/me/data")).data)).toContain("Your CPQ work.");
+
+  await call(asha, "POST", "/applications", { jobs: [{ id: JOB, score: 80, matched: [], missing: [] }] });
+  const [job] = (await call(asha, "GET", "/applications")).data.applications;
+  const form = { url: "https://jobs.lever.co/a/b/apply", fields: [{ label: "Email", kind: "text", required: true, options: [], action: "fill", value: "a@b.c", suggestion: null, reason: "your resume", confirmed: false, ok: true, detail: "" }] };
+  expect((await call(meera, "PUT", `/applications/${job.id}/form`, form)).status).toBe(404);
+  expect((await call(asha, "PUT", `/applications/${job.id}/form`, { ...form, fields: [{ label: "x" }] })).status).toBe(400);
+  expect((await call(asha, "PUT", `/applications/${job.id}/form`, form)).status).toBe(200);
+  expect((await call(asha, "GET", `/applications/${job.id}`)).data.form).toEqual(form);
+});
+
 it("another person never sees it, and deleting the account takes all of it", async () => {
   await call(asha, "PUT", "/profile", { facts: ASHA, source: SOURCE });
   await call(asha, "PUT", "/answers", { answers: [kafka] });
   await call(meera, "PUT", "/answers", { answers: [{ ...kafka, has: false, detail: null }] });
   await call(meera, "POST", "/answers/forget", { key: "kafka" });
-  expect(await about(meera)).toEqual({ profile: null, answers: [] });
+  expect(await about(meera)).toEqual({ profile: null, answers: [], formAnswers: [] });
   expect((await about(asha)).answers).toEqual([kafka]);
 
   const download = JSON.stringify((await call(asha, "GET", "/me/data")).data);
@@ -113,6 +136,6 @@ it("another person never sees it, and deleting the account takes all of it", asy
   expect(await env.DB.prepare("SELECT (SELECT COUNT(*) FROM profiles) + (SELECT COUNT(*) FROM skill_answers) AS left").first()).toEqual({ left: 0 });
 });
 
-it.each([["GET", "/about"], ["PUT", "/profile"], ["PUT", "/answers"], ["POST", "/answers/forget"], ["PUT", `/applications/${JOB}/keywords`], ["PUT", `/applications/${JOB}/resume`]])("needs a sign-in: %s %s", async (method, path) => {
+it.each([["GET", "/about"], ["PUT", "/profile"], ["PUT", "/answers"], ["POST", "/answers/forget"], ["PUT", `/applications/${JOB}/keywords`], ["PUT", `/applications/${JOB}/resume`], ["PUT", `/applications/${JOB}/form`], ["PUT", "/form-answers"], ["POST", "/form-answers/forget"]])("needs a sign-in: %s %s", async (method, path) => {
   expect((await call("", method, path, method === "GET" ? undefined : {})).status).toBe(401);
 });

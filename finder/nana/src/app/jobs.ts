@@ -9,6 +9,7 @@ import {
   type ApplicationSummary,
   type ListId,
 } from '../../../src/core/applications';
+import { Apply } from './apply';
 import { Assistant } from './assistant';
 import { Board } from './board';
 import { describeError } from './describe-error';
@@ -56,7 +57,7 @@ const POSTED = [
 @Component({
   selector: 'app-jobs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Questions, Tailored],
+  imports: [Apply, Questions, Tailored],
   templateUrl: './jobs.html',
   styleUrl: './jobs.css',
 })
@@ -121,6 +122,11 @@ export class Jobs {
   protected actions(job: ApplicationSummary): readonly Action[] {
     const next: readonly string[] = STATES[job.state].next;
     return ACTIONS[STATES[job.state].list].filter((action) => next.includes(action.to));
+  }
+
+  /** The states in which the employer's form is what counts. */
+  protected canApply(state: ApplicationState): boolean {
+    return state === 'ready_to_apply' || state === 'filling' || state === 'needs_answers' || state === 'ready_to_submit';
   }
 
   protected stateLabel(state: ApplicationState): string {

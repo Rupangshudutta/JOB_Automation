@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { bulletSources, describeProblem, parseContact, redact, toFactStore, type Contact, type FactStore } from '../../../src/agents/facts';
+import type { SavedAnswer } from '../../../src/agents/form';
 import { addBullet, readResume, setValue, tidy, type ReadResume } from '../../../src/agents/read-resume';
 import { sha256Hex } from '../../../src/core/text';
 import { loadSaved } from '../../../src/web/saved';
@@ -137,9 +138,16 @@ export class Resume {
     await this.assistant.run();
   }
 
-  protected async forget(key: string): Promise<void> {
+  protected forget(key: string): Promise<void> {
+    return this.change(() => this.store.forget(key));
+  }
+  protected forgetFormAnswer(item: SavedAnswer): Promise<void> {
+    return this.change(() => this.store.forgetFormAnswer(item));
+  }
+
+  private async change(step: () => Promise<void>): Promise<void> {
     try {
-      await this.store.forget(key);
+      await step();
     } catch (error) {
       this.error.set(describeError(error));
     }

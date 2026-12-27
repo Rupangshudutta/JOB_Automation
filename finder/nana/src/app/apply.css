@@ -1,0 +1,41 @@
+dl {
+  margin: 8px 0;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+h4 {
+  margin: 12px 0 4px;
+}
+
+fieldset > input,
+textarea,
+fieldset > select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+fieldset > select {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+h3 {
+  margin-top: 20px;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
