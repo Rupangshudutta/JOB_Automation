@@ -3,6 +3,7 @@
  * concatenation of user input, so search text cannot inject SQL.
  */
 import type { JobRecord, RemoteScope, SourceStatus, WorkMode } from "../core/types";
+import { dropFalseApex } from "../core/skills";
 import { contentHash } from "../sources/normalize";
 
 const DAY_MS = 86_400_000;
@@ -46,7 +47,8 @@ export function rowToJob(row: JobRow): JobRecord {
     remoteScope: row.remote_scope,
     inIndia: row.in_india === 1,
     international: row.international === 1,
-    skills: row.skills.split(" ").filter(Boolean),
+    // Jobs stored before Dec 28, 2026 may hold a false "apex". Their source corrects them when it lists them again.
+    skills: dropFalseApex(row.skills.split(" ").filter(Boolean), `${row.title}\n${row.description}`),
     experienceMin: row.experience_min,
     postedAt: row.posted_at,
     description: row.description,

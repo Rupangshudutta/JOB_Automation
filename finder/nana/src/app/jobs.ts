@@ -206,8 +206,21 @@ export class Jobs {
       await Promise.all([this.board.load(), this.store.load()]);
     } catch (error) {
       this.error.set(describeError(error));
+      return;
     } finally {
       this.loading.set(false);
+    }
+    await this.correctScores();
+  }
+
+  /** Jobs that were found before the Apex fix. A failure is not worth a message: the next visit tries again. */
+  private async correctScores(): Promise<void> {
+    try {
+      let corrected = false;
+      for (const job of this.all()) if (await this.api.correctFit(job)) corrected = true;
+      if (corrected) await this.board.load(); // the best match goes first again
+    } catch {
+      // see above
     }
   }
 

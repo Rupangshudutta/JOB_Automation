@@ -206,6 +206,22 @@ describe('Jobs', () => {
     expect(text('.banner.ok')).toContain('No job fits your profile well right now');
   });
 
+  it('corrects a job that was found for an Apex that is not Salesforce', async () => {
+    saveProfile();
+    const wrong = job(1, { title: 'Site Reliability Engineer II', score: 79, matched: ['Apex', 'CI/CD'], missing: [], experienceMin: null });
+    await start([wrong, job(2, { score: 70 })]);
+    http.expectOne(`${BASE}/${id(1)}`).flush({ ...wrong, description: 'CI/CD, and events like the APEX Expo.' });
+    await settle();
+    const saved = http.expectOne(`${BASE}/${id(1)}/fit`);
+    expect(saved.request.body).toMatchObject({ matched: [], missing: ['CI/CD'] });
+    expect(saved.request.body.score).toBeLessThan(40);
+    saved.flush({ saved: true });
+    await settle();
+    http.expectOne(BASE).flush({ applications: [job(2, { score: 70 }), { ...wrong, ...saved.request.body }] });
+    await settle();
+    expect(titles()).toEqual(['Developer 2', 'Site Reliability Engineer II']);
+  });
+
   it("shows a posting as plain text, with its history, and never links an unsafe address", async () => {
     await start([job(1)]);
     page().querySelector<HTMLButtonElement>('.title')!.click();

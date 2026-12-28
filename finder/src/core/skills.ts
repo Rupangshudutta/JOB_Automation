@@ -37,7 +37,8 @@ export const SKILLS: readonly SkillDef[] = [
   S("bash", "Shell scripting", ["bash", "shell scripting", "powershell"], 0.5),
   // Salesforce
   S("salesforce", "Salesforce", ["salesforce", "sfdc", "force\\.com"], 2),
-  S("apex", "Apex", ["apex(?! legends)"], 2),
+  // In a job, only next to Salesforce: see dropFalseApex.
+  S("apex", "Apex", ["(?<!oracle )apex(?! (?:legends|expo|systems))"], 2),
   S("lwc", "Lightning Web Components", ["lwc", "lightning web components?"], 2),
   S("aura", "Aura Components", ["aura components?", "lightning aura"], 1),
   S("soql", "SOQL", ["soql", "sosl"], 2),
@@ -165,10 +166,24 @@ export function slugForSkillName(name: string): string | null {
   return null;
 }
 
-/** All dictionary skills found in a text, as slugs, in dictionary order. */
+/** Skills that only Salesforce has. "CPQ", "Sales Cloud" and "Service Cloud" are left out, because Oracle sells those too. */
+const SALESFORCE_ONLY: ReadonlySet<string> = new Set(["salesforce", "lwc", "aura", "soql", "visualforce", "revenuecloud", "sfdx"]);
+const APEX_CODE = /\bapex (?:developers?|programmers?|engineers?|class(?:es)?|triggers?|code|coding|development|programming)\b/i;
+
+/**
+ * "Apex" is also a trade fair, a company and an Oracle product. In a job it counts as the Salesforce language only
+ * when the job names Salesforce too, or says "Apex triggers" and the like. A resume is not held to this: there the
+ * person says it of themselves.
+ */
+export function dropFalseApex(slugs: readonly string[], text: string): string[] {
+  const real = slugs.some((slug) => SALESFORCE_ONLY.has(slug)) || (APEX_CODE.test(text) && !/\boracle\b/i.test(text));
+  return real ? [...slugs] : slugs.filter((slug) => slug !== "apex");
+}
+
+/** All dictionary skills that a job names, as slugs, in dictionary order. */
 export function findSkills(text: string): string[] {
   if (!text) return [];
-  return COMPILED.filter((skill) => skill.regex.test(text)).map((skill) => skill.slug);
+  return dropFalseApex(COMPILED.filter((skill) => skill.regex.test(text)).map((skill) => skill.slug), text);
 }
 
 /** Like findSkills, plus the first line each skill was found on (shown to the user as evidence). */

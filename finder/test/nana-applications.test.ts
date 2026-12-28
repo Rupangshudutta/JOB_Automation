@@ -110,6 +110,25 @@ describe("adding jobs", () => {
     expect(await search(true)).toEqual(["lever", "lever"]);
   });
 
+  it("corrects how well a job fits, only for its owner, and leaves its state alone", async () => {
+    await add(asha, wanted(1, 79), wanted(2, 70));
+    const [job] = await list(asha);
+    await move(asha, job!.id, "review", "approved");
+    const fit = { score: 59, matched: ["CI/CD"], missing: [] };
+    expect((await call(meera, "PUT", `/applications/${job!.id}/fit`, fit)).status).toBe(404);
+    expect((await call(asha, "PUT", `/applications/${job!.id}/fit`, { ...fit, score: 101 })).status).toBe(400);
+    expect((await call(asha, "PUT", `/applications/${job!.id}/fit`, fit)).status).toBe(200);
+    expect((await list(asha)).map(({ score, matched, state }) => [score, matched, state])).toEqual([[70, ["Apex"], "review"], [59, ["CI/CD"], "approved"]]);
+  });
+
+  it("the search does not trust a false Apex that was stored earlier", async () => {
+    const body = { profile: { headline: null, targetRoles: ["Cobol Developer"], skills: [{ name: "Apex" }], totalYears: 3, seniority: "mid", homeCountry: "IN" }, mode: "auto", where: ["india"], how: ["hybrid"], limit: 50 };
+    await upsertJobs(env.DB, [posting(500, { title: "Cobol Developer", description: "We go to the APEX Expo.", skills: ["apex", "linux"] }), posting(501, { title: "Cobol Developer II", company: "Initech", skills: ["apex", "soql"] })], "cobol", NOW);
+    const response = await handleApi(new Request(`${SITE}/api/search`, { method: "POST", body: JSON.stringify(body) }), env, NOW);
+    const found = new Map(((await response.json()) as SearchResponse).matches.map((match) => [match.job.title, match.matchedSkills]));
+    expect([found.get("Cobol Developer"), found.get("Cobol Developer II")]).toEqual([[], ["Apex"]]);
+  });
+
   it("skips a posting that has closed since the search", async () => {
     expect((await add(asha, wanted(999), wanted(1))).data).toEqual({ added: 1, known: 0 });
   });

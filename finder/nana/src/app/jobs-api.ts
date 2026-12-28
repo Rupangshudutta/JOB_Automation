@@ -2,9 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Contact } from '../../../src/agents/contact';
-import type { AddJobs, AddResult, ApplicationDetail, ApplicationState, ApplicationSummary } from '../../../src/core/applications';
+import type { AddJobs, AddResult, ApplicationDetail, ApplicationState, ApplicationSummary, SavedFit } from '../../../src/core/applications';
 import type { StoredEmail, StoredForm, StoredKeywords, StoredResume } from '../../../src/core/profile-data';
-import { isGoodMatch } from '../../../src/core/score';
+import { isGoodMatch, withoutFalseApex } from '../../../src/core/score';
 import type { SearchResponse, SourceCheck } from '../../../src/core/types';
 import { loadSaved, profileFromFields, searchBody } from '../../../src/web/saved';
 
@@ -48,6 +48,21 @@ export class JobsApi {
 
   saveEmail(id: string, email: StoredEmail): Promise<unknown> {
     return firstValueFrom(this.http.put(`${BASE}/${id}/email`, email));
+  }
+
+  /** Corrects a job that was matched on a word that only looks like Salesforce's Apex. Null when it is right as it is. */
+  async correctFit(job: ApplicationSummary): Promise<SavedFit | null> {
+    const saved = loadSaved();
+    if (!saved) return null;
+    const { mode, text } = saved.search;
+    const profile = profileFromFields(saved.fields, saved.draft);
+    const check = (description: string) => withoutFalseApex({ ...job, description }, profile, mode === 'auto' ? undefined : text, Date.now());
+    // Its skills and title settle it for nearly every job. Only one that is still in doubt has its posting looked at.
+    const fit = check('') && check((await this.get(job.id)).description);
+    if (!fit) return null;
+    const values: SavedFit = { score: fit.score, matched: fit.matchedSkills, missing: fit.missingSkills };
+    await firstValueFrom(this.http.put(`${BASE}/${job.id}/fit`, values));
+    return values;
   }
 
   /** Asks Hunter.io for a hiring contact, through our server. */
