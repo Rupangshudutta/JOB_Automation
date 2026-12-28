@@ -4,7 +4,7 @@
   gap: 12px;
   justify-content: space-between;
   align-items: flex-end;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
   padding-bottom: 8px;
 }
@@ -17,8 +17,8 @@
 }
 
 select {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--card);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 12px;
   min-height: 40px;
@@ -49,8 +49,8 @@ select {
 }
 
 .tabs button.active {
-  color: var(--text);
-  border-bottom-color: var(--accent);
+  color: var(--ink);
+  border-bottom-color: var(--brand);
   font-weight: 600;
 }
 
@@ -103,14 +103,14 @@ select {
   grid-template-columns: 52px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--card);
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px;
 }
 
 .jobs li.selected {
-  border-color: var(--accent);
+  border-color: var(--brand);
 }
 
 .score {
@@ -123,18 +123,18 @@ select {
 }
 
 .score.strong {
-  background: var(--strong-bg);
-  color: var(--strong);
+  background: var(--good-bg);
+  color: var(--good);
 }
 
 .score.ok {
-  background: var(--ok-bg);
-  color: var(--ok);
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 
 .score.weak {
-  background: var(--weak-bg);
-  color: var(--weak);
+  background: var(--soft);
+  color: var(--muted);
 }
 
 .title {
@@ -145,14 +145,14 @@ select {
   font-size: 16px;
   text-align: left;
   cursor: pointer;
-  color: var(--text);
+  color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: var(--border);
+  text-decoration-color: var(--line);
   text-underline-offset: 3px;
 }
 
 .title:hover {
-  text-decoration-color: var(--accent);
+  text-decoration-color: var(--brand);
 }
 
 .meta {
@@ -166,8 +166,8 @@ select {
   font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--weak-bg);
-  color: var(--weak);
+  background: var(--soft);
+  color: var(--muted);
 }
 
 .actions {
@@ -179,8 +179,8 @@ select {
   min-height: 40px;
   padding: 8px 14px;
   border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--line);
+  background: var(--card);
   cursor: pointer;
   font-weight: 600;
 }
@@ -194,14 +194,14 @@ select {
   padding: 32px 16px;
   text-align: center;
   color: var(--muted);
-  background: var(--surface);
-  border: 1px dashed var(--border);
+  background: var(--card);
+  border: 1px dashed var(--line);
   border-radius: 10px;
 }
 
 .detail {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--card);
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 20px 24px;
   align-self: start;
@@ -239,8 +239,8 @@ select {
   font-size: 12px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--weak-bg);
-  color: var(--weak);
+  background: var(--soft);
+  color: var(--muted);
 }
 
 .chips {
@@ -248,18 +248,18 @@ select {
 }
 
 .chip.state {
-  background: var(--ok-bg);
-  color: var(--ok);
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 
 .actions .yes {
-  color: var(--strong);
-  border-color: var(--strong);
+  color: var(--good);
+  border-color: var(--good);
 }
 
 .actions .no {
-  color: var(--danger);
-  border-color: var(--danger);
+  color: var(--bad);
+  border-color: var(--bad);
 }
 
 .history {
@@ -284,7 +284,7 @@ select {
 }
 
 .next {
-  border: 2px solid var(--accent);
+  border: 2px solid var(--brand);
   border-radius: 10px;
   padding: 12px 16px 16px;
   margin: 12px 0;
@@ -307,7 +307,7 @@ select {
   flex-wrap: wrap;
   align-items: end;
   gap: 8px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 14px;
   margin: 12px 0;

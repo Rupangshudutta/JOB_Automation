@@ -414,6 +414,9 @@ function aiLabel(): string {
 
 function showAiState(): void {
   $("ai-label").textContent = aiLabel();
+  const button = $("open-ai");
+  button.classList.toggle("ai-on", provider() !== null);
+  button.classList.toggle("ai-off", provider() === null);
   $("ai-profile").hidden = !provider() || !resumeText;
   $("ai-rank").hidden = !provider() || lastMatches.length === 0;
 }
@@ -652,4 +655,9 @@ wireGoWithAi({
   open: (address) => location.assign(address),
 });
 restore();
+// The other pages open the AI settings with "?ai". Taken out of the address, so that a reload does not open them again.
+if (new URLSearchParams(location.search).has("ai")) {
+  history.replaceState(null, "", location.pathname);
+  $("open-ai").click();
+}
 void setupTurnstile();

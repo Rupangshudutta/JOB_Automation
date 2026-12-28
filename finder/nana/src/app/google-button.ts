@@ -14,6 +14,16 @@ import { loadGoogle } from './google';
 @Component({
   selector: 'app-google-button',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Google draws its button in a light frame. On a dark page the browser would put a white box behind it.
+  styles: `
+    :host {
+      display: block;
+      margin-bottom: 12px;
+    }
+    div {
+      color-scheme: light;
+    }
+  `,
   template: `
     <div #place></div>
     @if (failed()) {

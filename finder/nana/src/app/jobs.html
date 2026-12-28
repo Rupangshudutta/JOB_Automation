@@ -123,11 +123,11 @@
           </div>
           <div class="actions">
             @if (job.state === 'questions') {
-              <button type="button" class="yes" (click)="open(job)">Answer</button>
+              <button type="button" class="primary" (click)="open(job)">Answer</button>
             } @else if (job.state === 'resume_ready') {
-              <button type="button" class="yes" (click)="open(job)">Check resume</button>
+              <button type="button" class="primary" (click)="open(job)">Check resume</button>
             } @else if (canApply(job.state)) {
-              <button type="button" class="yes" (click)="open(job)">{{ job.state === 'needs_answers' ? 'Answer' : job.state === 'ready_to_submit' ? 'Check the form' : 'Apply' }}</button>
+              <button type="button" class="primary" (click)="open(job)">{{ job.state === 'needs_answers' ? 'Answer' : job.state === 'ready_to_submit' ? 'Check the form' : 'Apply' }}</button>
             }
             @for (action of actions(job); track action.to) {
               <button type="button" [class]="action.kind" [disabled]="busy().has(job.id)" (click)="act(job, action)">{{ action.label }}</button>
@@ -154,19 +154,19 @@
           <p>{{ wait.text }}</p>
           @switch (wait.help) {
             @case ('resume') {
-              <button type="button" class="yes" (click)="help(job, 'resume')">Go to my resume</button>
+              <button type="button" class="primary" (click)="help(job, 'resume')">Go to my resume</button>
             }
             @case ('find-jobs') {
-              <a class="yes" href="/">Open Find jobs</a>
+              <a class="primary" href="/">Open Find jobs</a>
             }
             @case ('limit') {
-              <button type="button" class="yes" (click)="help(job, 'limit')">Choose a new limit</button>
+              <button type="button" class="primary" (click)="help(job, 'limit')">Choose a new limit</button>
             }
             @case ('go-on') {
-              <button type="button" class="yes" (click)="help(job, 'go-on')">Go on</button>
+              <button type="button" class="primary" (click)="help(job, 'go-on')">Go on</button>
             }
             @case ('retry') {
-              <button type="button" class="yes" (click)="help(job, 'retry')">Try again</button>
+              <button type="button" class="primary" (click)="help(job, 'retry')">Try again</button>
             }
           }
         </div>

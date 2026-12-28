@@ -26,7 +26,7 @@
     @if (error(); as message) {
       <p class="banner error" role="alert">{{ message }}</p>
     }
-    <button type="submit" class="yes" [disabled]="!ready() || busy()">{{ busy() ? 'Saving…' : 'Save my answers' }}</button>
+    <button type="submit" class="primary" [disabled]="!ready() || busy()">{{ busy() ? 'Saving…' : 'Save my answers' }}</button>
   </form>
 } @else {
   <div class="ask">
@@ -35,6 +35,6 @@
     @if (error(); as message) {
       <p class="banner error" role="alert">{{ message }}</p>
     }
-    <button type="button" class="yes" [disabled]="busy()" (click)="save()">Go on with this job</button>
+    <button type="button" class="primary" [disabled]="busy()" (click)="save()">Go on with this job</button>
   </div>
 }

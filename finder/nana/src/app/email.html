@@ -38,13 +38,13 @@
       <p class="muted">The resume above goes along as a PDF. Nana never sends an email: you do.</p>
       <div class="row">
         @if (gmail.available()) {
-          <button type="button" class="yes" [disabled]="doing() !== null" (click)="form.reportValidity() && toGmail()">Make a Gmail draft</button>
+          <button type="button" class="primary" [disabled]="doing() !== null" (click)="form.reportValidity() && toGmail()">Make a Gmail draft</button>
         }
-        <button type="submit" [class]="gmail.available() ? 'ghost' : 'yes'" [disabled]="doing() !== null">Download as an email file</button>
+        <button type="submit" [class]="gmail.available() ? 'ghost' : 'primary'" [disabled]="doing() !== null">Download as an email file</button>
         <button type="button" class="ghost" [disabled]="doing() !== null" (click)="form.reportValidity() && write()">Write it again</button>
       </div>
     } @else {
-      <button type="submit" class="yes" [disabled]="doing() !== null">{{ email.to ? 'Write it anyway' : 'Write the email' }}</button>
+      <button type="submit" class="primary" [disabled]="doing() !== null">{{ email.to ? 'Write it anyway' : 'Write the email' }}</button>
     }
   </form>
   @if (email.handedOver; as done) {

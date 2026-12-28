@@ -3,6 +3,7 @@ import { Account } from './account';
 import { GoogleButton } from './google-button';
 import { Jobs } from './jobs';
 import { Resume } from './resume';
+import { Setup } from './setup';
 
 @Component({
   selector: 'app-root',
@@ -13,6 +14,7 @@ import { Resume } from './resume';
 })
 export class App {
   protected readonly account = inject(Account);
+  protected readonly setup = inject(Setup);
   protected readonly showAccount = signal(false);
   protected readonly confirmDelete = signal(false);
 
