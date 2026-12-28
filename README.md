@@ -227,7 +227,7 @@ A job shows when it fits a ticked Where box **and** a ticked How box. Ticking no
 
 | Part | How it is measured |
 |---|---|
-| Skills | Share of the job's skill weight you have (core skills weigh 2, generic ones like SQL 0.5). Covering a short list fully beats covering a long one by half. A job that names only one skill counts 60%, because one match says little. |
+| Skills | Share of the job's skill weight you have (core skills weigh 2, generic ones like SQL 0.5). Covering a short list fully beats covering a long one by half. A job that names only one skill counts 60%, because one match says little. "Apex" counts only in a job that is about Salesforce, because it is also a trade fair, a company and an Oracle product. |
 | Title | Word overlap between the job title and your wanted roles, after synonyms (Sr. SFDC Dev = Salesforce Developer). The word that names your field counts double the words every tech job shares, like developer. |
 | Seniority | 1 when the job asks for at most your years, 0.6 within two more, 0.3 above that, 0.7 when it does not say. Capped at 0.3 for a senior title when you are junior, and at 0.4 for a junior title when you are senior. Senior jobs rank lower but are never hidden. |
 | Recency | 1 within 3 days, 0.8 within 7, 0.5 within 30, 0.2 older, 0.4 when undated. |

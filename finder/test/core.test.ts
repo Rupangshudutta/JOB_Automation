@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { extractProfile, yearsFromDateRanges } from "../src/core/profile";
 import { matchesScope } from "../src/core/scope";
 import { dropRepeats } from "../src/core/dedupe";
-import { rankJobs, skillCoverage, titleSimilarity, seniorityFit } from "../src/core/score";
+import { rankJobs, skillCoverage, titleSimilarity, seniorityFit, withoutFalseApex } from "../src/core/score";
 import { NEAR_WORK, OTHER_WORK, SAME_WORK, workFit } from "../src/core/work";
-import { findSkills, slugForSkillName } from "../src/core/skills";
+import { findSkills, findSkillsWithEvidence, slugForSkillName } from "../src/core/skills";
 import { canonicalUrl, htmlToText, parseExperienceMin, titleTokens } from "../src/core/text";
 import type { CandidateProfile, JobRecord } from "../src/core/types";
 
@@ -19,6 +19,20 @@ describe("skills", () => {
   });
   it("does not match inside longer words", () => {
     expect(findSkills("excellent communication, iOSification")).toEqual([]);
+  });
+  it("counts Apex in a job only when the job is about Salesforce", () => {
+    const akamai = "Site Reliability Engineer II\nLinux, CI/CD and Terraform. Internal events like the APEX Expo and tools such as LinkedIn Learning.";
+    expect(findSkills(akamai)).toEqual(["terraform", "cicd", "linux"]);
+    expect(findSkills("Engineer at the apex of our CI/CD work")).toEqual(["cicd"]);
+    expect(findSkills("Oracle APEX Developer\nPL/SQL and Oracle Forms")).not.toContain("apex");
+    expect(findSkills("Salesforce Developer\nApex and LWC, and a trip to the APEX Expo")).toEqual(["salesforce", "apex", "lwc"]);
+    expect(findSkills("Developer\nApex, SOQL")).toEqual(["apex", "soql"]);
+    expect(findSkills("Senior Apex Developer")).toEqual(["apex"]);
+    expect(findSkills("You write Apex triggers")).toEqual(["apex"]);
+  });
+  it("counts Apex that people list themselves", () => {
+    expect(slugForSkillName("Apex")).toBe("apex");
+    expect(findSkillsWithEvidence("Languages: Apex, Java").map((skill) => skill.slug)).toEqual(["java", "apex"]);
   });
   it("maps written names to slugs", () => {
     expect(slugForSkillName("Lightning Web Components")).toBe("lwc");
@@ -98,6 +112,17 @@ describe("scoring", () => {
     expect(skillCoverage(["apex", "lwc"], have)).toBe(1);
     expect(skillCoverage(["apex", "lwc", "java", "aws", "kafka", "spark"], have)).toBeLessThan(0.5);
     expect(skillCoverage([], have)).toBe(0);
+  });
+  it("scores a listed job again when its Apex was not Salesforce's", () => {
+    const who = { ...profile, targetRoles: ["Software Developer"], skills: [...profile.skills, { name: "CI/CD", evidence: "" }] };
+    const listed = { title: "Site Reliability Engineer II", description: "CI/CD. Events like the APEX Expo.", experienceMin: null, postedAt: NOW, matched: ["Apex", "CI/CD"], missing: [] };
+    const before = rankJobs([job({ ...listed, skills: ["apex", "cicd"] })], who, undefined, NOW)[0]!;
+    const after = withoutFalseApex(listed, who, undefined, NOW)!;
+    expect(after.matchedSkills).toEqual(["CI/CD"]);
+    expect(before.score - after.score).toBe(20); // one skill in place of two
+    expect(withoutFalseApex({ ...listed, missing: ["SOQL"] }, who, undefined, NOW)).toBeNull();
+    expect(withoutFalseApex({ ...listed, description: "You write Apex classes." }, who, undefined, NOW)).toBeNull();
+    expect(withoutFalseApex({ ...listed, matched: ["CI/CD"] }, who, undefined, NOW)).toBeNull();
   });
   it("matches titles through synonyms", () => {
     expect(titleSimilarity("Sr. SFDC Dev", ["Salesforce Developer"])).toBe(1);

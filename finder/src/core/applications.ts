@@ -52,6 +52,9 @@ const names = z.array(z.string().trim().min(1).max(60)).max(40);
 export const AddJobsSchema = z.object({
   jobs: z.array(z.object({ id: z.string().regex(/^[a-f0-9]{32}$/), score: z.number().int().min(0).max(100), matched: names, missing: names })).min(1).max(MAX_ADDED_AT_ONCE),
 });
+/** A corrected score for a job that is in a list already. */
+export const FitSchema = AddJobsSchema.shape.jobs.element.omit({ id: true });
+export type SavedFit = z.infer<typeof FitSchema>;
 export type AddJobs = z.infer<typeof AddJobsSchema>;
 export interface AddResult {
   added: number;

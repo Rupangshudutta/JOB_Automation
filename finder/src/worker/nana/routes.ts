@@ -2,7 +2,7 @@
  * Nana's API, under /api/nana/. Everything except `config` and signing in needs a signed-in person.
  */
 import { z } from "zod";
-import { AddJobsSchema, MoveSchema, STATES } from "../../core/applications";
+import { AddJobsSchema, FitSchema, MoveSchema, STATES } from "../../core/applications";
 import { ForgetAnswerSchema, ForgetFormAnswerSchema, SaveAnswersSchema, SaveFormAnswersSchema, SaveKeywordsSchema, SaveProfileSchema, StoredEmailSchema, StoredFormSchema, StoredResumeSchema } from "../../core/profile-data";
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
@@ -73,6 +73,7 @@ const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
     if (result.moved) return json({ state: result.state });
     return json({ error: `Nothing was changed. This job is now in: ${STATES[result.state].label}.`, state: result.state }, 409);
   },
+  "PUT /applications/:id/fit": async ({ person, request, id }) => ((await person.saveFit(id, await body(request, FitSchema))) ? json({ saved: true }) : problem(404, NO_APPLICATION)),
   "PUT /applications/:id/keywords": async ({ person, request, id, now }) =>
     (await person.saveData(id, "keywords", await body(request, SaveKeywordsSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
   "PUT /applications/:id/resume": async ({ person, request, id, now }) =>

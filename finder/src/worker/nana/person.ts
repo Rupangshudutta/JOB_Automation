@@ -4,7 +4,7 @@
  * This is the only file that reads or writes personal tables. A `Person` exists only for a valid session, and every
  * statement here uses its id, so a route cannot ask for someone else's rows even by mistake.
  */
-import { canMove, SOURCES_NOT_IN_NANA, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary } from "../../core/applications";
+import { canMove, SOURCES_NOT_IN_NANA, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary, type SavedFit } from "../../core/applications";
 import { openingKey } from "../../core/dedupe";
 import type { AboutMe, SaveProfile, StoredEmail, StoredForm, StoredKeywords, StoredResume, WrittenEmail } from "../../core/profile-data";
 import { sha256Hex } from "../../core/text";
@@ -203,6 +203,15 @@ export class Person {
     const results = inserts.length ? await this.db.batch(inserts) : [];
     const added = results.filter((result) => result.meta.changes > 0).length;
     return { added, known: results.length - added };
+  }
+
+  /** Replaces how well a job fits. False when the job is not theirs. */
+  async saveFit(id: string, { score, matched, missing }: SavedFit): Promise<boolean> {
+    const { meta } = await this.db
+      .prepare("UPDATE applications SET score = ?, matched = ?, missing = ? WHERE user_id = ? AND id = ?")
+      .bind(score, JSON.stringify(matched), JSON.stringify(missing), this.id, id)
+      .run();
+    return meta.changes > 0;
   }
 
   /**

@@ -6,7 +6,7 @@
  *   score = 100 x (0.50 skills + 0.25 title + 0.15 seniority + 0.10 recency) x line of work (core/work.ts)
  */
 import { describePlace } from "./classify";
-import { skillBySlug, skillWeight, slugForSkillName } from "./skills";
+import { dropFalseApex, skillBySlug, skillWeight, slugForSkillName } from "./skills";
 import { titleTokens } from "./text";
 import type { CandidateProfile, JobMatch, JobRecord, ScoreBreakdown, Seniority } from "./types";
 import { OTHER_WORK, workFit } from "./work";
@@ -98,13 +98,10 @@ export function excerpt(description: string, max = 280): string {
   return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`;
 }
 
-export function scoreJob(
-  job: JobRecord,
-  profile: CandidateProfile,
-  have: ReadonlySet<string>,
-  roles: readonly string[],
-  now: number,
-): JobMatch {
+type ScoredFacts = Pick<JobRecord, "title" | "skills" | "experienceMin" | "postedAt">;
+export type Fit = Pick<JobMatch, "score" | "breakdown" | "matchedSkills" | "missingSkills">;
+
+function fitOf(job: ScoredFacts, profile: CandidateProfile, have: ReadonlySet<string>, roles: readonly string[], now: number): Fit {
   const title = titleSimilarity(job.title, roles);
   const breakdown: ScoreBreakdown = {
     skills: skillCoverage(job.skills, have),
@@ -122,15 +119,32 @@ export function scoreJob(
         WEIGHTS.recency * breakdown.recency),
   );
   const name = (slug: string) => skillBySlug(slug)?.name ?? slug;
-  const { description, ...rest } = job;
   return {
-    job: { ...rest, excerpt: excerpt(description) },
     score,
     breakdown,
     matchedSkills: job.skills.filter((slug) => have.has(slug)).map(name),
     missingSkills: job.skills.filter((slug) => !have.has(slug)).map(name),
-    scopeReason: describePlace(job),
   };
+}
+
+export function scoreJob(job: JobRecord, profile: CandidateProfile, have: ReadonlySet<string>, roles: readonly string[], now: number): JobMatch {
+  const { description, ...rest } = job;
+  return { job: { ...rest, excerpt: excerpt(description) }, ...fitOf(job, profile, have, roles, now), scopeReason: describePlace(job) };
+}
+
+/**
+ * Scores a job in someone's list again without a false "Apex". Null when there is nothing to correct.
+ * A list keeps the score that a job had when it was found, so it does not learn of a better skills dictionary by itself.
+ */
+export function withoutFalseApex(
+  job: Pick<JobRecord, "title" | "description" | "experienceMin" | "postedAt"> & { matched: readonly string[]; missing: readonly string[] },
+  profile: CandidateProfile,
+  text: string | undefined,
+  now: number,
+): Fit | null {
+  const before = [...job.matched, ...job.missing].flatMap((name) => slugForSkillName(name) ?? []);
+  const skills = dropFalseApex(before, `${job.title}\n${job.description}`);
+  return skills.length === before.length ? null : fitOf({ ...job, skills }, profile, profileSkillSlugs(profile), wantedRoles(profile, text), now);
 }
 
 /** Scores every job and sorts best first (newest first on ties). Senior jobs stay in, ranked by how well the level fits. */
