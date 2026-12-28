@@ -17,132 +17,176 @@
       </div>
     </header>
 
-    <main class="wrap">
-      <div class="intro">
-        <h1>Find jobs that match your resume</h1>
-        <p class="muted">This page reads your resume in your browser and never uploads it.</p>
+    <main class="page">
+      <!-- Before there is a resume. -->
+      <section id="start">
+        <div class="start">
+          <div>
+            <h1>Find jobs that match your resume</h1>
+            <p class="lede muted">Add your resume and see jobs in India, remote and abroad, each with a score and the reason for it. No account needed.</p>
+          </div>
+          <div id="start-resume">
+            <div id="add-resume">
+              <label class="drop" id="drop">
+                <input type="file" id="file" accept=".pdf,.docx,.txt,application/pdf,text/plain" />
+                <strong>Drop your resume here</strong>
+                <span class="muted">PDF, DOCX or TXT. It is read on your device and never uploaded.</span>
+                <span class="primary">Choose a file</span>
+              </label>
+              <details>
+                <summary>Or paste the text</summary>
+                <textarea id="paste" rows="6" aria-label="Your resume's text" placeholder="Paste your resume text"></textarea>
+                <button type="button" id="use-paste" class="ghost">Use this text</button>
+              </details>
+            </div>
+            <p class="status" id="resume-status" role="status"></p>
+          </div>
+        </div>
+        <ul class="how">
+          <li><strong>Check your profile</strong> <span class="muted">Role, years and skills, drafted from your resume.</span></li>
+          <li><strong>See jobs that fit</strong> <span class="muted">Every score shows what matched and what is missing.</span></li>
+          <li><strong>Go with AI</strong> <span class="muted">Nana tailors your resume and prepares each application.</span></li>
+        </ul>
+      </section>
+
+      <!-- With a resume: what to look for on the left, the jobs on the right. -->
+      <div id="find" class="find" hidden>
+        <h1 class="visually-hidden">Find jobs</h1>
+        <div class="side" id="side">
+          <!-- On a phone, this one line stands for the parts below once there are results. -->
+          <section class="folded-line">
+            <strong id="search-line"></strong>
+            <button type="button" id="unfold" class="ghost small">Change</button>
+          </section>
+
+          <section aria-labelledby="resume-title" id="resume-card">
+            <h2 id="resume-title">Your resume</h2>
+            <details id="replace">
+              <summary>Use another resume</summary>
+            </details>
+            <div id="saved-row" hidden>
+              <span class="muted small">Your resume's text, profile and search choices are kept in this browser only.</span>
+              <button type="button" id="clear-saved" class="link small">Clear saved data</button>
+            </div>
+          </section>
+
+          <section aria-labelledby="profile-title" id="profile-card" hidden>
+            <div class="between">
+              <h2 id="profile-title">Your profile</h2>
+              <button type="button" id="edit-profile" class="ghost small" aria-expanded="false" aria-controls="profile-fields">Edit</button>
+            </div>
+            <div id="profile-short">
+              <p id="profile-line"></p>
+              <ul class="tags" id="profile-skills" aria-label="Your skills"></ul>
+            </div>
+            <div id="profile-fields" hidden>
+              <p class="muted small">This is what we search with. Fix anything that looks wrong; Find jobs sends only this profile, never your resume.</p>
+              <label>Headline <input id="p-headline" maxlength="120" placeholder="Salesforce Developer" /></label>
+              <label>Years of experience <input id="p-years" type="number" min="0" max="50" step="0.5" /></label>
+              <label>Roles you want (comma separated) <input id="p-roles" maxlength="400" placeholder="Salesforce Developer, Apex Developer" /></label>
+              <label>Skills (comma separated) <textarea id="p-skills" rows="4"></textarea></label>
+            </div>
+            <button type="button" id="ai-profile" class="ghost small" hidden>Improve with AI</button>
+            <p class="status" id="profile-status" role="status"></p>
+          </section>
+
+          <section aria-label="What to look for" id="search-card" hidden>
+            <fieldset>
+              <legend>Search by</legend>
+              <label class="pick"><input type="radio" name="mode" value="auto" checked /> My profile</label>
+              <label class="pick"><input type="radio" name="mode" value="role" /> Role name</label>
+              <label class="pick"><input type="radio" name="mode" value="headline" /> Headline</label>
+              <input id="s-text" maxlength="120" aria-label="What to search for" placeholder="For example: Salesforce CPQ Developer" hidden />
+            </fieldset>
+            <fieldset>
+              <legend>Where</legend>
+              <label class="pick"><input type="checkbox" name="where" value="india" checked /> India</label>
+              <label class="pick"><input type="checkbox" name="where" value="international" /> International</label>
+            </fieldset>
+            <fieldset>
+              <legend>How</legend>
+              <label class="pick"><input type="checkbox" name="how" value="remote" checked /> Remote / WFH</label>
+              <label class="pick"><input type="checkbox" name="how" value="hybrid" /> Hybrid</label>
+              <label class="pick"><input type="checkbox" name="how" value="office" /> Office</label>
+            </fieldset>
+            <details>
+              <summary id="more-line">Posted any time, unclear places left out</summary>
+              <label>Posted within
+                <select id="s-days">
+                  <option value="">any time</option>
+                  <option value="3">3 days</option>
+                  <option value="7">7 days</option>
+                  <option value="30">30 days</option>
+                </select>
+              </label>
+              <label class="inline"><input type="checkbox" id="s-unclear" /> Include jobs with unclear location</label>
+              <p class="muted small">Ticking nothing in a group means any. A job shows when it fits a ticked Where box and a ticked How box.</p>
+            </details>
+          </section>
+
+          <section class="go" aria-label="Start">
+            <div id="turnstile"></div>
+            <button type="button" id="search" class="primary">Find jobs</button>
+            <button type="button" id="go-ai" class="ghost">Go with AI in Nana</button>
+            <p class="status" id="search-status" role="status"></p>
+          </section>
+          <section aria-label="About Go with AI">
+            <details>
+              <summary>What Go with AI does, and its limit</summary>
+              <p class="muted small">It opens Nana with the jobs that fit you best. You approve the ones you like. Nana asks about the skills it can't find in your resume, then rewords your resume for each job and shows you every change. You need an AI in AI settings and a Google sign-in.</p>
+              <label>AI tokens Nana may use in one run <input type="number" id="run-tokens" min="10000" max="5000000" step="10000" value="150000" /></label>
+              <p class="muted small">Nana stops when it gets there and asks you before it goes on. The last answer can go a little over. Your provider's own spending limit is the safest cap on money.</p>
+            </details>
+          </section>
+        </div>
+
+        <div>
+          <p class="empty" id="no-results">Check your profile, then press <strong>Find jobs</strong>. Your matches show here.</p>
+          <section id="results-card" hidden aria-labelledby="results-title">
+            <div class="between">
+              <h2 id="results-title" tabindex="-1">Matches</h2>
+              <button type="button" id="ai-rank" class="ghost" hidden>Re-rank with AI</button>
+            </div>
+            <p class="status" id="rank-status" role="status"></p>
+            <ol id="results" class="results"></ol>
+            <p class="muted small" id="elsewhere"></p>
+            <details class="sources">
+              <summary>Job sources and their status</summary>
+              <ul id="sources"></ul>
+            </details>
+          </section>
+        </div>
       </div>
-
-      <section class="card" aria-labelledby="step1">
-        <h2 id="step1"><span class="step">1</span> Your resume</h2>
-        <label class="drop" id="drop">
-          <input type="file" id="file" accept=".pdf,.docx,.txt,application/pdf,text/plain" />
-          <span><strong>Choose a PDF, DOCX or TXT</strong> or drop it here.</span>
-          <span class="muted">Read on your device. The file is not uploaded.</span>
-        </label>
-        <details>
-          <summary>Or paste the text instead</summary>
-          <textarea id="paste" rows="6" placeholder="Paste your resume text"></textarea>
-          <button type="button" id="use-paste">Use this text</button>
-        </details>
-        <p class="status" id="resume-status" role="status"></p>
-        <div class="row" id="saved-row" hidden>
-          <span class="muted small">Your resume's text, profile and search choices are saved in this browser, so they are here when you come back.</span>
-          <button type="button" id="clear-saved" class="ghost">Clear saved data</button>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="step2" id="profile-card" hidden>
-        <h2 id="step2"><span class="step">2</span> Check your profile</h2>
-        <p class="muted">This is what we search with. Fix anything that looks wrong; Find jobs sends only this profile, never your resume.</p>
-        <div class="grid">
-          <label>Headline <input id="p-headline" maxlength="120" placeholder="Salesforce Developer" /></label>
-          <label>Years of experience <input id="p-years" type="number" min="0" max="50" step="0.5" /></label>
-          <label class="span2">Roles you want (comma separated) <input id="p-roles" maxlength="400" placeholder="Salesforce Developer, Apex Developer" /></label>
-          <label class="span2">Skills (comma separated) <textarea id="p-skills" rows="3"></textarea></label>
-        </div>
-        <div class="row">
-          <button type="button" id="ai-profile" class="ghost" hidden>Improve with AI</button>
-          <span class="status" id="profile-status" role="status"></span>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="step3" id="search-card" hidden>
-        <h2 id="step3"><span class="step">3</span> What to look for</h2>
-        <fieldset class="modes">
-          <legend>Search by</legend>
-          <label><input type="radio" name="mode" value="auto" checked /> My profile (find relevant jobs)</label>
-          <label><input type="radio" name="mode" value="role" /> A job role name</label>
-          <label><input type="radio" name="mode" value="headline" /> A technical headline</label>
-          <input id="s-text" maxlength="120" placeholder="For example: Salesforce CPQ Developer" hidden />
-        </fieldset>
-        <div class="boxes">
-          <fieldset>
-            <legend>Where</legend>
-            <label><input type="checkbox" name="where" value="india" checked /> India</label>
-            <label><input type="checkbox" name="where" value="international" /> International</label>
-          </fieldset>
-          <fieldset>
-            <legend>How</legend>
-            <label><input type="checkbox" name="how" value="remote" checked /> Remote / WFH</label>
-            <label><input type="checkbox" name="how" value="hybrid" /> Hybrid</label>
-            <label><input type="checkbox" name="how" value="office" /> Office</label>
-          </fieldset>
-          <fieldset>
-            <legend>More</legend>
-            <label><input type="checkbox" id="s-unclear" /> Include jobs with unclear location</label>
-            <label>Posted within
-              <select id="s-days">
-                <option value="">any time</option>
-                <option value="3">3 days</option>
-                <option value="7">7 days</option>
-                <option value="30">30 days</option>
-              </select>
-            </label>
-          </fieldset>
-        </div>
-        <p class="muted small">Ticking nothing in a group means any. A job shows when it fits a ticked Where box and a ticked How box.</p>
-        <div id="turnstile"></div>
-        <div class="row">
-          <button type="button" id="search" class="primary">Find jobs</button>
-          <button type="button" id="go-ai" class="primary">Go with AI</button>
-          <span class="status" id="search-status" role="status"></span>
-        </div>
-        <p class="muted small"><strong>Go with AI</strong> opens Nana with the jobs that fit you best. You approve the ones you like. Nana asks about the skills it can't find in your resume, then rewords your resume for each job and shows you every change. You need an AI in AI settings and a Google sign-in.</p>
-        <details>
-          <summary>Limit for Go with AI</summary>
-          <label>AI tokens Nana may use in one run <input type="number" id="run-tokens" min="10000" max="5000000" step="10000" value="150000" /></label>
-          <p class="muted small">Nana stops when it gets there and asks you before it goes on. The last answer can go a little over. Your provider's own spending limit is the safest cap on money.</p>
-        </details>
-      </section>
-
-      <section id="results-card" hidden aria-labelledby="results-title">
-        <div class="row space">
-          <h2 id="results-title">Matches</h2>
-          <button type="button" id="ai-rank" class="ghost" hidden>Re-rank with AI</button>
-        </div>
-        <p class="status" id="rank-status" role="status"></p>
-        <ol id="results" class="results"></ol>
-        <p class="muted small" id="elsewhere"></p>
-        <details class="sources">
-          <summary>Job sources and their status</summary>
-          <ul id="sources"></ul>
-        </details>
-      </section>
     </main>
 
-    <dialog id="ai-dialog" aria-labelledby="ai-title">
+    <dialog id="ai-dialog" class="drawer" aria-labelledby="ai-title">
       <form method="dialog" id="ai-form">
-        <h2 id="ai-title">AI settings</h2>
-        <p class="muted">Optional. Without AI the site still works with its own matching. With AI, your browser talks to the model directly: our server never sees your key, your resume or your model.</p>
+        <div class="drawer-head">
+          <h2 id="ai-title">AI settings</h2>
+          <button type="button" id="ai-close" class="ghost">Close</button>
+        </div>
+        <p class="muted">Optional for Find jobs, needed for Nana. Your browser talks to the model directly: our server never sees your key, your resume or your model.</p>
         <fieldset>
           <legend>Use</legend>
-          <label><input type="radio" name="ai-mode" value="none" /> No AI</label>
-          <label><input type="radio" name="ai-mode" value="cloud" /> My API key (Google Gemini, OpenAI, Claude and others)</label>
-          <label><input type="radio" name="ai-mode" value="local" /> A model on this computer (llamafile, llama.cpp, LM Studio, Ollama)</label>
+          <label class="option"><input type="radio" name="ai-mode" value="none" /> <span><strong>No AI</strong> <span class="muted small">Find jobs works with its own matching.</span></span></label>
+          <label class="option"><input type="radio" name="ai-mode" value="cloud" /> <span><strong>My API key</strong> <span class="muted small">Google Gemini, OpenAI, Claude and others.</span></span></label>
+          <label class="option"><input type="radio" name="ai-mode" value="local" /> <span><strong>A model on this computer</strong> <span class="muted small">llamafile, llama.cpp, LM Studio, Ollama.</span></span></label>
         </fieldset>
         <label>Provider <select id="ai-preset"></select></label>
         <div id="ai-fields">
           <p id="ai-local-note" class="help" hidden><strong>Your model must run on the same device as this browser.</strong> A phone cannot reach the model on your computer this way: open this site on that computer, or use an API key on the phone.</p>
-          <label>Base URL <input id="ai-base" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:8080/v1" /></label>
           <label id="ai-key-row"><span id="ai-key-label">API key</span> <input id="ai-key" type="password" autocomplete="off" /></label>
           <p id="ai-gemini-help" class="muted small" hidden>The key is all you need. Get one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The project name and number are not used here. With a free key, Google may use what you send to improve its products, and people may read it.</p>
           <p id="ai-claude-help" class="muted small" hidden>Get a key in the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a>. A Claude.ai plan does not include one. <code>claude-opus-5-6</code> is the strongest choice here, and Anthropic keeps what it is sent for 30 days. <code>claude-haiku-5-5</code> costs far less. Set a spending limit in the Console.</p>
           <p id="ai-cloud-note" class="muted small" hidden><strong>Improve with AI</strong> sends your resume's text to this provider, with email addresses and phone numbers taken out. <strong>Go with AI</strong> also takes out your name and links.</p>
-          <label>Model <input id="ai-model" spellcheck="false" autocomplete="off" placeholder="Leave empty to use the model your server has loaded" /></label>
-          <p id="ai-filled-note" class="muted small">The base URL and model are filled in for you. Change them only if yours are different.</p>
           <label id="ai-models-row" hidden>Or pick from the models on offer <select id="ai-models"></select></label>
           <label class="inline"><input type="checkbox" id="ai-remember" /> Remember the API key on this device (otherwise it is forgotten when you close this tab)</label>
+          <details id="ai-more">
+            <summary>Base URL and model</summary>
+            <label>Base URL <input id="ai-base" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:8080/v1" /></label>
+            <label>Model <input id="ai-model" spellcheck="false" autocomplete="off" placeholder="Leave empty to use the model your server has loaded" /></label>
+            <p id="ai-filled-note" class="muted small">The base URL and model are filled in for you. Change them only if yours are different.</p>
+          </details>
           <div id="ai-local-help" class="help" hidden>
             <ol data-help="llamacpp">
               <li>Start the server and wait until its window says it is listening:<br /><code>llamafile.exe --server --model your-model.gguf --port 8080 -c 8192 -np 1</code></li>
@@ -163,16 +207,16 @@
         <p class="status" id="ai-status" role="status"></p>
         <ul id="ai-checks" class="checks"></ul>
         <div class="row">
-          <button type="button" id="ai-test" class="ghost">Test connection</button>
           <button value="save" class="primary">Save</button>
-          <button value="cancel" formnovalidate class="ghost">Cancel</button>
+          <button type="button" id="ai-test" class="ghost">Test connection</button>
+          <button value="cancel" formnovalidate class="quiet">Cancel</button>
         </div>
       </form>
     </dialog>
 
-    <footer class="wrap muted small">
+    <footer class="page muted small">
       Jobs come from public company job boards and job sites, each credited on its result. Apply opens the original posting.
-      <a href="https://github.com/Rupangshudutta/JOB_Automation">Source code</a>
+      <a href="https://github.com/Rupangshudutta/JOB_Automation">Source code</a> · <a href="./privacy.html">Privacy</a>
     </footer>
   </body>
 </html>

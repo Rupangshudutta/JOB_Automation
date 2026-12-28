@@ -25,14 +25,6 @@ export function safeUrl(url: string | null | undefined): string | null {
   }
 }
 
-export type ScoreBand = 'strong' | 'ok' | 'weak';
-
-/** Same cut-offs as the scoring guide: 70 and up is strong, 40 to 69 worth a look, below 40 weak. */
-export function scoreBand(score: number): ScoreBand {
-  if (score >= 70) return 'strong';
-  return score >= 40 ? 'ok' : 'weak';
-}
-
 /** The new line in parts. The fresh ones are the words that the old line does not have, or has somewhere else. */
 export function newWords(before: string, after: string): { text: string; fresh: boolean }[] {
   const old = before.split(/\s+/).filter(Boolean);
