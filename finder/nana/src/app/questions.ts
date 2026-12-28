@@ -51,12 +51,11 @@ export class Questions {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.store.answer(
-        this.questions().flatMap(({ key, skill, likely }) => {
-          const draft = this.draft(key, likely);
-          return draft ? [{ key, skill, has: draft.has, detail: (draft.has && draft.detail.trim()) || null }] : [];
-        }),
-      );
+      const answers = this.questions().flatMap(({ key, skill, likely }) => {
+        const draft = this.draft(key, likely);
+        return draft ? [{ key, skill, has: draft.has, detail: (draft.has && draft.detail.trim()) || null }] : [];
+      });
+      if (answers.length) await this.store.answer(answers);
       await this.assistant.recheck();
       this.saved.emit();
     } catch (error) {

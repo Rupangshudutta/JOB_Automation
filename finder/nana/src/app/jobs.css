@@ -67,7 +67,27 @@ select {
 }
 
 .layout.has-detail {
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 1.9fr);
+}
+
+/* Beside an open job the list is narrow, whatever the screen is, so it goes by its own width. */
+.layout > section {
+  container-type: inline-size;
+}
+
+@container (max-width: 560px) {
+  .jobs li {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+  }
+
+  .actions button {
+    flex: 1;
+    justify-content: center;
+  }
 }
 
 .jobs {
@@ -183,7 +203,7 @@ select {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 16px;
+  padding: 20px 24px;
   align-self: start;
   position: sticky;
   top: 16px;
@@ -261,18 +281,25 @@ select {
     max-height: none;
     border-radius: 0;
   }
+}
 
-  .jobs li {
-    grid-template-columns: 52px minmax(0, 1fr);
-  }
+.next {
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 16px 16px;
+  margin: 12px 0;
+}
 
-  .actions {
-    grid-column: 1 / -1;
-  }
+.next h3 {
+  margin-top: 0;
+}
 
-  .actions button {
-    flex: 1;
-  }
+.next p {
+  margin: 0 0 12px;
+}
+
+.next p:last-child {
+  margin-bottom: 0;
 }
 
 .limit {

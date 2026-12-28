@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, signal, viewChild } from '@angular/core';
 import type { JobKeyword } from '../../../src/agents/job';
 import {
   LISTS,
@@ -10,7 +10,7 @@ import {
   type ListId,
 } from '../../../src/core/applications';
 import { Apply } from './apply';
-import { Assistant } from './assistant';
+import { Assistant, type Wait } from './assistant';
 import { Board } from './board';
 import { describeError } from './describe-error';
 import { Email } from './email';
@@ -48,6 +48,8 @@ const ACTIONS: Readonly<Record<ListId, readonly Action[]>> = {
 /** Sources one Refresh asks. There are far more, so the next Refresh goes on with the others. */
 const SOURCES_PER_REFRESH = 10;
 const HOUR = 3_600_000;
+/** Up to this width the panel covers the page (jobs.css has the same number). */
+const NARROW = 860;
 const POSTED = [
   { hours: 0, label: 'Any time' },
   { hours: 24, label: 'Last 24 hours' },
@@ -87,6 +89,18 @@ export class Jobs {
   protected readonly selected = signal<ApplicationDetail | null>(null);
   protected readonly selectedId = signal<string | null>(null);
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
+  private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+
+  /** What the job in the notice needs from the person now. It goes away once they did it. */
+  protected readonly needed = computed(() => {
+    const job = this.all().find(({ id }) => id === this.notice()?.job?.id);
+    const wait = job && this.assistant.waitsFor(job);
+    return wait?.help ? wait.text : null;
+  });
+
+  /** Jobs with questions for the person, apart from the one they are looking at. */
+  protected readonly asking = computed(() => this.all().filter((job) => job.state === 'questions' && job.id !== this.selectedId()));
 
   protected readonly counts = computed(() => {
     const counts: Record<ListId, number> = { review: 0, progress: 0, applied: 0, rejected: 0 };
@@ -107,6 +121,13 @@ export class Jobs {
       const shown = this.selected();
       const job = this.all().find((item) => item.id === shown?.id);
       if (shown && job && (job.state !== shown.state || job.emailChecked !== shown.emailChecked)) void this.open(job);
+    });
+    // A new step, like Nana's questions, starts at the top of the panel, so that it is never above what is on the screen.
+    const step = computed(() => `${this.selected()?.id} ${this.selected()?.state}`);
+    afterRenderEffect(() => {
+      step();
+      const panel = this.panel()?.nativeElement;
+      if (panel) panel.scrollTop = 0;
     });
     this.board.clear();
     this.store.clear();
@@ -137,6 +158,30 @@ export class Jobs {
 
   protected stateLabel(state: ApplicationState): string {
     return STATES[state].label;
+  }
+
+  /** What stands beside a job in the list: for an approved job, what it waits for. */
+  protected chip(job: ApplicationSummary): string {
+    return this.assistant.waitsFor(job)?.short ?? this.stateLabel(job.state);
+  }
+
+  /** Nana went straight to tailoring. Said out loud, because the person expects questions. */
+  protected noQuestions(job: ApplicationDetail): string | null {
+    if (!job.asks || (job.state !== 'tailoring' && job.state !== 'resume_ready') || job.history.some((step) => step.to === 'questions')) return null;
+    return job.asks.keywords.length
+      ? 'Nana had no questions for this job. Your resume and your earlier answers already told it what it needs.'
+      : 'Nana had no questions for this job, because the posting names no skills.';
+  }
+
+  /** Takes the person to the step that a job waits for. */
+  protected help(job: ApplicationSummary, kind: Wait['help']): void {
+    if (kind === 'go-on') void this.assistant.goOn();
+    if (kind === 'retry') void this.assistant.retry(job);
+    if (kind !== 'resume' && kind !== 'limit') return;
+    if (window.innerWidth <= NARROW) this.close(); // there the panel covers the page
+    const place = document.querySelector<HTMLElement>(kind === 'resume' ? '#resume' : '#limit');
+    place?.scrollIntoView();
+    place?.focus({ preventScroll: true });
   }
 
   protected keywordList(keywords: readonly JobKeyword[]): string {
@@ -221,8 +266,12 @@ export class Jobs {
 
   protected async open(job: ApplicationSummary): Promise<void> {
     this.selectedId.set(job.id);
+    const known = (): ApplicationSummary | undefined => this.all().find((item) => item.id === job.id);
+    const before = known();
     try {
       const detail = await this.api.get(job.id);
+      // Another tab moved it: the list learns that here. If this page changed it meanwhile, the list is the newer one.
+      if (before && before === known()) this.board.change(job.id, { state: detail.state, emailChecked: detail.emailChecked });
       if (this.selectedId() === job.id) this.selected.set(detail); // a slow answer must not replace a newer choice
     } catch (error) {
       this.error.set(describeError(error));
@@ -238,6 +287,7 @@ export class Jobs {
   protected follow(job: ApplicationSummary): void {
     this.show(STATES[job.state].list);
     this.clearFilters();
+    this.bar().nativeElement.scrollIntoView();
     void this.open(job);
   }
 
@@ -251,7 +301,8 @@ export class Jobs {
       const moved = { ...job, state };
       const list = LISTS.find((item) => item.id === STATES[state].list)!;
       this.notice.set({ text: `${job.title} at ${job.company} is now in ${list.label}.`, job: moved });
-      if (list.id !== this.list()) this.close();
+      // An approved job stays open, so that the person sees what Nana does with it, and its questions.
+      if (list.id !== this.list() && action.to !== 'approved') this.close();
       void this.assistant.run();
     } catch (error) {
       this.error.set(describeError(error));

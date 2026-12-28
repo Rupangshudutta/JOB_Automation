@@ -81,13 +81,14 @@ describe('Jobs', () => {
     request.flush({ state: 'approved' });
     await settle();
     expect(titles()).toEqual(['Developer 2']);
-    expect(text('.banner.ok')).toContain('Developer 1 at Globex is now in In progress.');
+    expect(text('.banner.ok')).toContain('Developer 1 at Globex is now in In progress. Nana has no resume to work with yet.');
 
     await press('Show it');
     http.expectOne(`${BASE}/${id(1)}`).flush({ ...job(1, { state: 'approved' }), description: '', asks: null, resume: null, form: null, email: null, history: [] } satisfies ApplicationDetail);
     await settle();
     expect(titles()).toEqual(['Developer 1']);
-    expect(text('.jobs')).toContain('Approved, waiting for Nana');
+    expect(text('.jobs')).toContain('Waiting for your resume');
+    expect(text('.next')).toContain('Choose it on Find jobs, then come back here.');
   });
 
   it('looks for jobs at once when Go with AI opened it, and only that once', async () => {
@@ -119,6 +120,16 @@ describe('Jobs', () => {
     http.expectOne(BASE).flush({ applications: [job(1, { state: 'applied' })] });
     await settle();
     expect(text('.banner.error')).toContain('now in: Applied');
+    expect(titles()).toEqual([]);
+    await press('Applied', '.tabs');
+    expect(titles()).toEqual(['Developer 1']);
+  });
+
+  it('learns from an opened job that another tab moved it', async () => {
+    await start([job(1)]);
+    page().querySelector<HTMLButtonElement>('.title')!.click();
+    http.expectOne(`${BASE}/${id(1)}`).flush({ ...job(1, { state: 'applied' }), description: '', asks: null, resume: null, form: null, email: null, history: [] } satisfies ApplicationDetail);
+    await settle(); // and verify() fails if it is asked again and again
     expect(titles()).toEqual([]);
     await press('Applied', '.tabs');
     expect(titles()).toEqual(['Developer 1']);
