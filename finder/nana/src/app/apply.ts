@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { isSensitive, profileValues } from '../../../src/agents/form';
-import { FORM_SITES } from '../../../src/agents/form-text';
+import { byHandSite, FORM_SITES } from '../../../src/agents/form-text';
 import type { ApplicationDetail } from '../../../src/core/applications';
 import type { StoredField } from '../../../src/core/profile-data';
 import { Applying } from './applying';
@@ -32,7 +32,10 @@ export class Apply {
     const form = this.applying.formOf(this.job());
     return form && FORM_SITES[form.site];
   });
+  /** A site that forbids tools on its pages, like LinkedIn. */
+  protected readonly byHandOnly = computed(() => (this.site() ? null : byHandSite(this.job().applyUrl)));
   protected readonly installed = this.extension.version;
+  protected readonly old = this.extension.old;
   protected readonly doing = computed(() => this.applying.doing()[this.job().id] ?? null);
   protected readonly error = computed(() => this.applying.errors()[this.job().id] ?? null);
 
@@ -60,8 +63,11 @@ export class Apply {
 
   constructor() {
     effect(() => {
-      this.job();
-      untracked(() => void (this.extension.version() === undefined && this.extension.isThere()));
+      const job = this.job();
+      untracked(() => {
+        this.applying.look(job);
+        if (this.extension.version() === undefined) void this.extension.isThere();
+      });
     });
   }
 

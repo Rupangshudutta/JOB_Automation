@@ -25,6 +25,8 @@ export const FormFieldSchema = z.object({
   kind: z.enum(FIELD_KINDS),
   required: z.boolean(),
   options: z.array(z.string().max(300)).max(400),
+  /** Something is in it already, from the site or from the person. Nana does not write over that. */
+  has: z.boolean().optional(),
 });
 export type FormField = z.infer<typeof FormFieldSchema>;
 
@@ -55,6 +57,8 @@ export const companyKey = (company: string): string => plain(company).slice(0, 8
 
 const SENSITIVE =
   /salary|\bctc\b|compensation|\bpay\b|expected|notice|visa|sponsor|work (?:permit|authori[sz])|authori[sz]ed to work|relocat|disab|gender|\brace\b|ethnic|hispanic|latin|veteran|sexual|transgender|pronoun|religio|caste|marital|date of birth|\bage\b|criminal|convict|background check/i;
+/** Numbers that open an account or prove who someone is. They are typed on the form itself, and never go through Nana. */
+const SECRET = /aadhaa?r|\bpan (?:card|number|no)\b|passport (?:number|no)|social security|\bssn\b|national id|tax(?:payer)? id|driv(?:er'?s?|ing) licen[cs]e (?:number|no)|bank account|account number|\biban\b|\bifsc\b|card number|\bcvv\b|password|one.?time (?:code|password)|\botp\b/i;
 const GOES_STALE = /current (?:ctc|salary|compensation)|notice period|serving (?:your )?notice|currently employed|start date|available to start|availability|last working day|earliest/i;
 const ABOUT_THE_COMPANY = /\bwhy\b.*\b(?:us|join|company|work (?:here|at|for)|interest|role|position|apply)|cover letter/i;
 const DAY_MS = 86_400_000;
@@ -70,9 +74,9 @@ export const isForCompany = (label: string, company: string): boolean =>
 const PROFILE_RULES = {
   first_name: /^(?:legal )?(?:first|given) name$/i,
   last_name: /^(?:legal )?(?:last|family|sur) ?name$/i,
-  full_name: /^(?:your |full |legal |candidate )*name$/i,
-  email: /^(?:your )?e-?mail(?: address)?$/i,
-  phone: /^(?:your )?(?:phone|mobile|telephone|contact)(?: number| no\.?)?$/i,
+  full_name: /^(?:your |full |legal |candidate |applicant )*name$|^first (?:and|&) last name$|^name \(first and last\)$/i,
+  email: /^(?:your )?e-?mail(?: address| id)?$/i,
+  phone: /^(?:your )?(?:mobile |cell |contact )?(?:phone|mobile|telephone|contact)(?: number| no\.?)?$/i,
   linkedin: /linkedin/i,
   github: /github/i,
   website: /^(?:personal )?(?:website|portfolio|blog)(?: url| link)?$|^other website$/i,
@@ -175,6 +179,7 @@ export function decide(field: FormField, known: Known): Decision {
 
   if (field.kind === "file") return RESUME_FILE.test(field.label) ? fill(RESUME_VALUE, "the resume you approved") : unknown("Nana has no file for this.", "leave");
   if (field.kind === "checkbox") return { action: "leave", value: null, reason: "A tick box, usually to agree to something. Tick it yourself if you agree.", suggestion: null };
+  if (SECRET.test(cleanLabel(field.label))) return { action: "leave", value: null, reason: "An ID, bank or sign-in detail. Type it on the form yourself, only if you trust the site.", suggestion: null };
 
   const key = questionKey(field.label);
   const confirmed = known.confirmed.get(key);

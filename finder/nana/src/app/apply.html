@@ -37,24 +37,42 @@
 } @else {
   @if (job().state === 'ready_to_submit') {
     <p>The form is filled in the other tab. Check it, tick what you agree to, and press Submit there. Then press <strong>I applied myself</strong> here.</p>
+    @if (!site()) {
+      <p class="muted">If the form has another page, go there and press Nana's button again.</p>
+    }
     <div class="row">
       <button type="button" class="primary" (click)="show()">Show the form</button>
-      <button type="button" class="ghost" (click)="start()">Fill it again</button>
+      <button type="button" class="ghost" (click)="start()">{{ site() ? 'Fill it again' : 'Open the posting again' }}</button>
     </div>
-  } @else if (site() && installed()) {
-    <p>Nana opens the form on {{ site() }} in a new tab and fills it in with your approved resume. You check it and submit it yourself.</p>
-    <button type="button" class="primary" (click)="start()">Fill the form</button>
-  } @else if (site() && installed() === null) {
-    <p>Nana can fill this form with its extension, in Chrome or Edge on a computer. You install it once:</p>
+  } @else if (byHandOnly(); as name) {
+    <p>{{ name }} doesn't allow tools on its pages, and can restrict your account. Apply there by hand with the details below. If its Apply button leads to the employer's own site, press Nana's button on the form there.</p>
+  } @else if (installed() === null || (!site() && old())) {
+    <p>
+      @if (old()) {
+        Nana's extension has a new version, which also fills forms on other sites. Remove the old one, and load the new one:
+      } @else {
+        Nana can fill this form with its extension, in Chrome or Edge on a computer. You install it once:
+      }
+    </p>
     <ol>
       <li><a href="/nana-extension.zip" download>Download the extension</a> and unzip it.</li>
       <li>Open <code>chrome://extensions</code> (in Edge <code>edge://extensions</code>) and turn on <strong>Developer mode</strong>.</li>
       <li>Press <strong>Load unpacked</strong> and choose the <code>nana-extension</code> folder.</li>
+      <li>Press the puzzle icon beside the address bar, and pin <strong>Nana form filler</strong>.</li>
       <li>Come back here and reload this page.</li>
     </ol>
-    <p class="muted">It works only on this page and on Greenhouse, Lever and Ashby forms, and never presses Submit.</p>
-  } @else if (!site()) {
-    <p>Nana can't fill this employer's form. Open the posting and apply with the details below.</p>
+    <p class="muted">It never presses Submit. Outside of Greenhouse, Lever and Ashby, it sees a page only when you press its button there.</p>
+  } @else if (site() && installed()) {
+    <p>Nana opens the form on {{ site() }} in a new tab and fills it in with your approved resume. You check it and submit it yourself.</p>
+    <button type="button" class="primary" (click)="start()">Fill the form</button>
+  } @else if (installed()) {
+    <p>This form is on a site Nana can't open for you, so you lead the way:</p>
+    <ol>
+      <li>Open the posting. Sign in or sign up yourself if it asks.</li>
+      <li>Press its Apply button, until you see the form.</li>
+      <li>Press <strong>Nana form filler</strong> in your browser's toolbar.</li>
+    </ol>
+    <button type="button" class="primary" (click)="start()">Open the posting</button>
   }
 
   @if (byHand().length) {
@@ -79,7 +97,7 @@
   @if (empty().length) {
     <p class="muted">Left empty, because the form doesn't require them: {{ emptyLabels() }}</p>
   }
-  <details [open]="!site()">
+  <details [open]="!site() && !(installed() && !old() && !byHandOnly())">
     <summary>Apply by hand</summary>
     @if (safeUrl(job().applyUrl); as href) {
       <p><a [href]="href" target="_blank" rel="noopener noreferrer">Open the job posting</a>, attach the PDF of your resume below, and press <strong>I applied myself</strong> when you are done.</p>
