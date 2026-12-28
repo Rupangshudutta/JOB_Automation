@@ -81,3 +81,34 @@ a { color: var(--brand); }
 .primary:hover { filter: brightness(1.08); }
 .danger { border-color: var(--bad); color: var(--bad); }
 button:disabled { opacity: 0.55; cursor: default; }
+
+.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; }
+
+/* ── choices that look like buttons. The radio or the box itself stays, for the keyboard and for screen readers. ── */
+.pick { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 9px; font-weight: 600; cursor: pointer; }
+.pick input { position: absolute; inset: 0; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.pick:has(:checked) { background: var(--tint); border-color: var(--brand); color: var(--brand); }
+.pick:has(:focus-visible) { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* ── a match score, and words about a job ── */
+.score { display: grid; place-items: center; height: 36px; border-radius: 9px; font-weight: 700; }
+.score.strong { background: var(--good-bg); color: var(--good); }
+.score.ok { background: var(--warn-bg); color: var(--warn); }
+.score.weak { background: var(--soft); color: var(--muted); }
+.tag { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--soft); color: var(--muted); font-size: 13px; font-weight: 600; }
+.tag.good { background: var(--good-bg); color: var(--good); }
+.tag.ask { background: var(--warn-bg); color: var(--warn); }
+
+/* ── a drawer ── */
+/* What is opened from the header: it comes in from the right, over the page. */
+.drawer { width: min(620px, 100%); height: 100%; max-width: none; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; background: var(--card); color: var(--ink); }
+.drawer::backdrop { background: rgb(0 0 0 / 45%); }
+.drawer > * { min-height: 100%; padding: 0 26px 26px; }
+.drawer-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 0 12px; background: var(--card); }
+.drawer h2 { margin: 0; font-size: 21px; }
+.drawer h3 { margin: 24px 0 8px; font-size: 17px; }
+body:has(.drawer[open]) { overflow: hidden; }
+
+@media (max-width: 760px) {
+  .drawer > * { padding-inline: 16px; }
+}

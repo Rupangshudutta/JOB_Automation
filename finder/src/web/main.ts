@@ -1,6 +1,6 @@
 /**
- * The page's behaviour. Plain TypeScript, no framework: four steps (resume,
- * profile, search, results) plus the AI settings dialog.
+ * The page's behaviour. Plain TypeScript, no framework. Without a resume it asks for one. With a resume
+ * the profile and the search are on the left and the results on the right. Also the AI settings drawer.
  *
  * Safety rule for this file: text from resumes, job sources or an LLM is only
  * ever set with textContent (never innerHTML), and links are allowed only when
@@ -8,6 +8,7 @@
  */
 import { extractProfile } from "../core/profile";
 import type { CandidateProfile, JobMatch, LlmFit, SearchResponse, SourceStatus } from "../core/types";
+import { scoreBand } from "../core/score";
 import { NEAR_WORK, SAME_WORK } from "../core/work";
 import { profileWithLlm, rerankWithLlm } from "./ai";
 import { extractText } from "./extract";
@@ -111,12 +112,21 @@ async function useResume(text: string, source: string): Promise<void> {
   resumeName = source;
   profile = extractProfile(text);
   showProfile(profile);
-  setStatus("resume-status", `Read ${text.length.toLocaleString()} characters from ${source}. Check your profile below.`);
+  setStatus("resume-status", `Read ${text.length.toLocaleString()} characters. Check your profile below.`);
   showSteps();
+  editProfile(true);
   remember();
 }
 
 function showSteps(): void {
+  if (!$("start").hidden) {
+    $("start").hidden = true;
+    $("find").hidden = false;
+    // The same drop box, now for another resume.
+    $("replace").append($("add-resume"));
+    $("replace").before($("resume-status"));
+  }
+  $<HTMLDetailsElement>("replace").open = false;
   $("profile-card").hidden = false;
   $("search-card").hidden = false;
   $("ai-profile").hidden = !provider();
@@ -162,9 +172,36 @@ function showProfile(value: CandidateProfile): void {
   $<HTMLTextAreaElement>("p-skills").value = value.skills.map((skill) => skill.name).join(", ");
 }
 
+/** The fields, or the short view of them. */
+function editProfile(open: boolean): void {
+  $("profile-fields").hidden = !open;
+  $("profile-short").hidden = open;
+  $("edit-profile").textContent = open ? "Done" : "Edit";
+  $("edit-profile").setAttribute("aria-expanded", String(open));
+}
+
+/** Everything on the left that repeats in a few words what is typed or ticked. */
+function describe(): void {
+  const { headline, targetRoles, totalYears, skills } = readProfile();
+  const { mode, text, where, how, unclear, days } = searchChoices();
+  $("resume-title").textContent = resumeName ? resumeName.charAt(0).toUpperCase() + resumeName.slice(1) : "Your resume";
+  $("profile-line").textContent = [headline ?? targetRoles[0] ?? "No role yet", totalYears !== null && `${totalYears} ${totalYears === 1 ? "year" : "years"}`].filter(Boolean).join(", ");
+  const shown = skills.slice(0, SKILLS_SHOWN).map((skill) => h("li", { class: "tag" }, skill.name));
+  if (skills.length > SKILLS_SHOWN) shown.push(h("li", { class: "tag" }, `${skills.length - SKILLS_SHOWN} more`));
+  $("profile-skills").replaceChildren(...shown);
+  $("more-line").textContent = `Posted ${days ? `in the last ${days} days` : "any time"}, unclear places ${unclear ? "too" : "left out"}`;
+  $("search-line").textContent = [
+    mode === "auto" ? "My profile" : text.trim(),
+    where.map((item) => ({ india: "India", international: "International" })[item]).join(", ") || "Anywhere",
+    how.map((item) => ({ remote: "Remote / WFH", hybrid: "Hybrid", office: "Office" })[item]).join(", "),
+  ].filter(Boolean).join(" · ");
+}
+const SKILLS_SHOWN = 10;
+
 const readProfile = (): CandidateProfile => profileFromFields(typedFields(), profile);
 
 function wireProfile(): void {
+  $("edit-profile").addEventListener("click", () => editProfile($("profile-fields").hidden));
   wireAiJob("ai-profile", "profile-status", "AI could not read the resume.", async (llm, say) => {
     say("Your model is reading the resume…");
     const { profile: fromLlm, readChars } = await profileWithLlm(llm, resumeText);
@@ -203,6 +240,7 @@ const searchChoices = (): SavedState["search"] => ({
 /** Saves the resume text, the profile form as typed and the search choices in this browser. False when it refuses. */
 function remember(): boolean {
   if (!profile) return false;
+  describe();
   const saved = save({
     version: 1,
     resume: { name: resumeName, text: resumeText },
@@ -232,7 +270,8 @@ function restore(): void {
   $<HTMLSelectElement>("s-days").value = saved.search.days;
   showSearchText();
   showSteps();
-  setStatus("resume-status", `Using ${saved.resume.name} from your last visit. Choose another file to replace it.`);
+  describe();
+  setStatus("resume-status", "From your last visit.");
   $("saved-row").hidden = false;
 }
 
@@ -266,6 +305,7 @@ function showSearchText(): void {
 function wireSearch(): void {
   for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="mode"]')) radio.addEventListener("change", showSearchText);
   $("search").addEventListener("click", () => void runSearch());
+  $("unfold").addEventListener("click", () => $("side").classList.remove("folded"));
 }
 
 async function runSearch(): Promise<void> {
@@ -292,7 +332,11 @@ async function runSearch(): Promise<void> {
     renderSources(data.sources);
     renderElsewhere(choices.mode === "auto" ? (profile.targetRoles[0] ?? profile.headline ?? "") : choices.text.trim());
     setStatus("search-status", data.matches.length ? `${data.matches.length} matches from ${data.candidates} candidates.${data.repeats ? ` ${data.repeats} repeated listings were left out.` : ""}` : "No matches yet. Try ticking more boxes or 'Include unclear'.");
+    $("results-title").textContent = data.matches.length ? `${data.matches.length} ${data.matches.length === 1 ? "job fits" : "jobs fit"} you` : "No matches yet";
     $("results-card").hidden = false;
+    $("no-results").hidden = true;
+    describe();
+    showOnPhone(data.matches.length > 0);
     $("ai-rank").hidden = !provider() || data.matches.length === 0;
   } catch (error) {
     return cannotSearch((error as Error).message);
@@ -302,15 +346,22 @@ async function runSearch(): Promise<void> {
   }
 }
 
+/** On a phone the choices fold to one line, so that the results are on the screen (styles.css has the same width). */
+function showOnPhone(found: boolean): void {
+  $("side").classList.toggle("folded", found);
+  if (!found || !matchMedia("(max-width: 860px)").matches) return;
+  $("side").scrollIntoView();
+  $("results-title").focus({ preventScroll: true });
+}
+
 function cannotSearch(reason: string): void {
   setStatus("search-status", reason, true);
 }
 
 // ── results ──────────────────────────────────────────────────────────────────
 
-function chipList(names: string[], kind: "have" | "miss"): HTMLElement | null {
-  if (names.length === 0) return null;
-  return h("ul", { class: "chips", "aria-label": kind === "have" ? "Skills you have" : "Skills you may lack" }, ...names.slice(0, 12).map((name) => h("li", { class: `chip ${kind}` }, name)));
+function skillTags(names: string[], have: boolean): HTMLElement[] {
+  return names.slice(0, 12).map((name) => h("li", { class: have ? "tag good" : "tag" }, have ? name : `No ${name}`));
 }
 
 /** Why a job with matching skills still scores low. */
@@ -331,30 +382,35 @@ function renderResults(): void {
     const posted = match.job.postedAt ? new Date(match.job.postedAt).toLocaleDateString() : "date not stated";
     const reasons = fit?.reasons.length ? h("ul", { class: "why" }, ...fit.reasons.map((reason) => h("li", {}, reason))) : null;
     const breakdown = `Skills ${Math.round(match.breakdown.skills * 100)}%, title ${Math.round(match.breakdown.title * 100)}%, seniority ${Math.round(match.breakdown.seniority * 100)}%, recency ${Math.round(match.breakdown.recency * 100)}%${workNote(match.breakdown.work)}`;
-    // Set width through the CSSOM, not a style attribute, so the strict Content Security Policy allows it.
-    const fill = h("span");
-    fill.style.width = `${Math.max(2, Math.min(100, score))}%`;
-    const bar = h("div", { class: "bar", role: "img", "aria-label": `Match ${score} out of 100` }, fill);
+    const excerpt = match.job.excerpt.trim();
     list.append(
       h(
         "li",
         { class: "job" },
-        h("div", { class: "job-head" }, h("div", {}, h("h3", {}, match.job.title), h("p", { class: "meta" }, `${match.job.company} · ${match.scopeReason} · ${posted}`)), h("div", { class: "score", title: fit ? "AI score" : breakdown }, String(score))),
-        bar,
-        h("p", { class: "muted small" }, fit ? "Scored by your AI model." : breakdown),
-        reasons,
-        match.alsoIn?.length ? h("p", { class: "muted small" }, `Also listed in: ${match.alsoIn.join(", ")}`) : null,
-        chipList(match.matchedSkills, "have"),
-        chipList(fit?.missing.length ? fit.missing : match.missingSkills, "miss"),
-        h("p", { class: "small" }, match.job.excerpt),
+        h("div", { class: `score ${scoreBand(score)}`, title: fit ? "AI score" : breakdown }, h("span", { class: "visually-hidden" }, "Match score "), String(score)),
         h(
           "div",
-          { class: "actions" },
-          apply ? h("a", { class: "apply", href: apply, target: "_blank", rel: "noopener noreferrer nofollow" }, "Apply on the original site") : null,
-          credit
-            ? h("a", { class: `credit${match.job.source === "adzuna" ? " adzuna" : ""}`, href: credit, target: "_blank", rel: "noopener noreferrer nofollow" }, match.job.sourceCredit.label)
-            : null,
+          {},
+          h("h3", {}, match.job.title),
+          h(
+            "p",
+            { class: "muted small" },
+            `${match.job.company} · ${match.scopeReason} · ${posted}`,
+            credit ? " · from " : null,
+            credit ? h("a", { class: `credit${match.job.source === "adzuna" ? " adzuna" : ""}`, href: credit, target: "_blank", rel: "noopener noreferrer nofollow" }, match.job.sourceCredit.label) : null,
+          ),
+          h("ul", { class: "tags", "aria-label": "Your skills in this job" }, ...skillTags(match.matchedSkills, true), ...skillTags(fit?.missing.length ? fit.missing : match.missingSkills, false)),
+          reasons,
+          h(
+            "details",
+            {},
+            h("summary", {}, fit ? "Scored by your AI model. See the posting" : "Why this score, and the posting"),
+            h("p", { class: "small" }, breakdown),
+            match.alsoIn?.length ? h("p", { class: "small" }, `Also listed in: ${match.alsoIn.join(", ")}`) : null,
+            excerpt ? h("p", { class: "small" }, excerpt) : null,
+          ),
         ),
+        apply ? h("a", { class: "apply ghost", href: apply, target: "_blank", rel: "noopener noreferrer nofollow" }, "Apply on their site") : null,
       ),
     );
   }
@@ -460,6 +516,7 @@ function wireAiDialog(): void {
   /** Every provider is always in the list. The rest of the form shows what the picked one needs. */
   const refresh = () => {
     const current = mode();
+    if (!picked && current !== "none") $<HTMLDetailsElement>("ai-more").open = true; // "Other": the address is needed
     preset.value = current === "none" ? "none" : (picked?.id ?? "");
     $("ai-fields").hidden = current === "none";
     $("ai-filled-note").hidden = !picked?.model;
@@ -529,6 +586,7 @@ function wireAiDialog(): void {
     try {
       normalizeBaseUrl(draft.baseUrl);
     } catch (error) {
+      $<HTMLDetailsElement>("ai-more").open = true;
       return (error as Error).message;
     }
     if (keyDropped && !draft.apiKey) {
@@ -553,6 +611,7 @@ function wireAiDialog(): void {
   base.addEventListener("change", addressTyped);
   offered.addEventListener("change", () => (model.value = offered.value));
   $("open-ai").addEventListener("click", () => {
+    $<HTMLDetailsElement>("ai-more").open = false;
     fill(settings);
     forgetTest();
     dialog.showModal();
@@ -591,6 +650,8 @@ function wireAiDialog(): void {
     event.preventDefault();
     setStatus("ai-status", wrong, true);
   });
+  $("ai-close").addEventListener("click", () => dialog.close("cancel"));
+  dialog.addEventListener("click", (event) => event.target === dialog && dialog.close("cancel")); // beside the drawer
   dialog.addEventListener("close", () => {
     testing?.abort();
     if (dialog.returnValue !== "save") return;

@@ -133,29 +133,6 @@ select {
   background: var(--tint);
 }
 
-.score {
-  display: grid;
-  place-items: center;
-  height: 36px;
-  border-radius: 9px;
-  font-weight: 700;
-}
-
-.score.strong {
-  background: var(--good-bg);
-  color: var(--good);
-}
-
-.score.ok {
-  background: var(--warn-bg);
-  color: var(--warn);
-}
-
-.score.weak {
-  background: var(--soft);
-  color: var(--muted);
-}
-
 .title {
   background: none;
   border: 0;

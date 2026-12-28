@@ -12,6 +12,9 @@ import type { CandidateProfile, JobMatch, JobRecord, ScoreBreakdown, Seniority }
 import { OTHER_WORK, workFit } from "./work";
 
 export const WEIGHTS = { skills: 0.5, title: 0.25, seniority: 0.15, recency: 0.1 } as const;
+/** How a score looks on the page (look.css): 70 and up is strong, 40 to 69 worth a look, below 40 weak. */
+export const scoreBand = (score: number): "strong" | "ok" | "weak" => (score >= 70 ? "strong" : score >= 40 ? "ok" : "weak");
+
 const DAY_MS = 86_400_000;
 const SENIOR_TITLE = /\b(senior|sr\.?|lead|principal|staff|head|director|architect|manager)\b/i;
 const JUNIOR_TITLE = /\b(junior|jr\.?|intern|internship|graduate|trainee|entry[\s-]level|fresher|associate)\b/i;

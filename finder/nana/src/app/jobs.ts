@@ -10,12 +10,13 @@ import {
   type ApplicationSummary,
   type ListId,
 } from '../../../src/core/applications';
+import { scoreBand } from '../../../src/core/score';
 import { Apply } from './apply';
 import { Assistant, type Wait } from './assistant';
 import { Board } from './board';
 import { describeError } from './describe-error';
 import { Email } from './email';
-import { safeUrl, scoreBand, timeAgo } from './format';
+import { safeUrl, timeAgo } from './format';
 import { JobsApi } from './jobs-api';
 import { ProfileStore } from './profile-store';
 import { Spending } from './spending';

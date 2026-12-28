@@ -53,6 +53,8 @@ describe("page", () => {
     $("use-paste").click();
     await flush();
     expect($("profile-card").hidden).toBe(false);
+    expect([$("start").hidden, $("find").hidden, $("profile-fields").hidden]).toEqual([true, false, false]); // the profile is open, to be checked
+    expect($("replace").contains($("file"))).toBe(true); // the same drop box, now for another resume
     expect($<HTMLInputElement>("p-headline").value).toBe("Salesforce Developer");
     expect($<HTMLInputElement>("p-years").value).toBe("3");
     expect($<HTMLTextAreaElement>("p-skills").value).toContain("Apex");
@@ -67,6 +69,16 @@ describe("page", () => {
     expect(search.body).toMatchObject({ mode: "auto", where: ["india"], how: ["remote", "hybrid"], includeUnclear: false });
     expect(JSON.stringify(search.body)).not.toContain("Kolkata"); // the resume text itself is never sent
     expect((search.body as { profile: { skills: { name: string }[] } }).profile.skills.map((skill) => skill.name)).toEqual(["Apex", "LWC"]);
+  });
+
+  it("says in a few words what is searched, and folds the choices on a phone once there are results", () => {
+    expect($("search-line").textContent).toBe("My profile · India · Remote / WFH, Hybrid");
+    expect($("profile-line").textContent).toBe("Salesforce Developer, 3 years");
+    expect([...$("profile-skills").children].map((item) => item.textContent)).toEqual(["Apex", "LWC"]);
+    expect($("results-title").textContent).toBe("1 job fits you");
+    expect($("side").className).toContain("folded");
+    $("unfold").click();
+    expect($("side").className).not.toContain("folded");
   });
 
   it("renders results as text and refuses unsafe links", () => {
