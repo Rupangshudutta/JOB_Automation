@@ -20,12 +20,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "docs/diagrams");
 const MANIFEST = join(OUT, "drawn.json");
 const CLI = "@mermaid-js/mermaid-cli@12.2.0";
-const DOCS = [
-  "README.md",
-  "finder/README.md",
-  "Nana/README.md",
-  ...readdirSync(join(ROOT, "Nana/docs")).filter((f) => f.endsWith(".md")).map((f) => `Nana/docs/${f}`),
-];
+const DOCS = ["README.md", "finder/README.md"];
 const flags = new Set(process.argv.slice(2));
 
 const problems = [];
