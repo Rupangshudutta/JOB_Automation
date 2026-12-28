@@ -21,12 +21,16 @@ const use = (value: string) => {
 const save = () => document.querySelector<HTMLButtonElement>('#ai-form button[value="save"]')!.click();
 const saved = () => JSON.parse(localStorage.getItem("jobfinder.llm") ?? "null") as { mode: string; baseUrl: string; apiKey: string } | null;
 
+let openedByAddress: unknown[] = [];
+
 beforeAll(async () => {
   document.body.innerHTML = html.slice(html.indexOf("<body>") + 6, html.indexOf("</body>"));
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ turnstileSiteKey: null })));
   // What the first version of the site stored for LM Studio.
   localStorage.setItem("jobfinder.llm", JSON.stringify({ mode: "local", baseUrl: "http://localhost:1234/v1", model: "local-model", apiKey: "", remember: true }));
+  history.replaceState(null, "", "/?ai"); // how the other pages open the AI settings
   await import("../../src/web/main");
+  openedByAddress = [(document.getElementById("ai-dialog") as HTMLDialogElement).open, location.search];
 });
 
 beforeEach(() => {
@@ -35,6 +39,14 @@ beforeEach(() => {
 });
 
 describe("AI settings", () => {
+  it("opens from another page's link, once", () => {
+    expect(openedByAddress).toEqual([true, ""]);
+  });
+
+  it("says in the header whether an AI is set up", () => {
+    expect(document.getElementById("open-ai")!.className).toContain("ai-on");
+  });
+
   it("opens settings saved by the first version with their provider picked", () => {
     expect(document.getElementById("ai-label")!.textContent).toContain("LM Studio");
     expect([mode(), input("ai-preset").value, input("ai-model").value]).toEqual(["local", "lmstudio", "local-model"]);

@@ -9,20 +9,20 @@
     <script type="module" src="./main.ts"></script>
   </head>
   <body>
-    <header class="top">
-      <div class="wrap top-row">
-        <div>
-          <h1>Job Finder</h1>
-          <p class="tagline">Find jobs that match your resume. This page reads it in your browser and never uploads it.</p>
-        </div>
-        <nav class="top-links">
-          <a href="./guide.html">How it works</a>
-          <button type="button" id="open-ai" class="ghost">AI settings: <span id="ai-label">off</span></button>
-        </nav>
+    <header class="site">
+      <div class="site-in">
+        <a class="logo" href="./">Job Finder</a>
+        <nav class="site-links" aria-label="Site"><a href="./" aria-current="page">Find jobs</a><a href="./nana/">Nana</a><a href="./guide.html">How it works</a></nav>
+        <div class="site-tools"><button type="button" id="open-ai" class="ghost ai-off" title="AI settings">AI<span class="wide-only">:&nbsp;<span id="ai-label">off</span></span></button></div>
       </div>
     </header>
 
     <main class="wrap">
+      <div class="intro">
+        <h1>Find jobs that match your resume</h1>
+        <p class="muted">This page reads your resume in your browser and never uploads it.</p>
+      </div>
+
       <section class="card" aria-labelledby="step1">
         <h2 id="step1"><span class="step">1</span> Your resume</h2>
         <label class="drop" id="drop">

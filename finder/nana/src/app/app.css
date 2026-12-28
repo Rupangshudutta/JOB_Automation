@@ -1,16 +1,10 @@
-:host {
-  display: block;
+.page {
   max-width: 1500px;
   margin: 0 auto;
-  padding: 24px 16px 64px;
+  padding: 24px 24px 64px;
 }
 
-.top {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  justify-content: space-between;
-  align-items: flex-end;
+.intro {
   margin-bottom: 20px;
 }
 
@@ -19,20 +13,36 @@ h1 {
   font-size: 28px;
 }
 
+.intro p {
+  margin: 2px 0 0;
+}
+
 h2 {
   margin: 0 0 8px;
   font-size: 20px;
 }
 
-.sub {
-  margin: 2px 0 0;
-  color: var(--muted);
-}
-
-.links,
 .row {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
+}
+
+/* A long name must not push the header wider than the screen. */
+.name {
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding-inline: 16px;
+  }
+
+  .name {
+    max-width: 14ch;
+  }
 }

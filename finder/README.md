@@ -333,6 +333,7 @@ Search results are not kept; press **Find jobs** again after a refresh.
 | `src/worker/ingest.ts`, `units.ts`, `db.ts` | Scheduled ingest and all SQL |
 | `src/worker/schema.ts` | Creates the tables on a new database; safe to repeat |
 | `src/web/main.ts` | The page (plain TypeScript; untrusted text only via `textContent`) |
+| `src/web/look.css`, `fonts/` | What every page shares, Nana included: colours for light and dark, the header, the buttons and the Figtree lettering, served from this site |
 | `src/web/llm.ts`, `ai.ts` | Provider presets, OpenAI-compatible client, connection test, profile extraction, re-rank |
 | `src/web/claude.ts`, `provider.ts` | Claude through Anthropic's SDK, and the choice between the two clients |
 | `src/worker/nana/*` | Nana's API: Google sign-in, one person's data, Hunter.io |

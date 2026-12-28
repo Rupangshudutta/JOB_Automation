@@ -32,18 +32,18 @@
         <label class="choice"><input #keep type="checkbox" [checked]="draft(field).remember" (change)="set(field, { remember: keep.checked })" /> Remember this for other forms</label>
       </fieldset>
     }
-    <button type="submit" class="yes" [disabled]="!ready()">Use these answers</button>
+    <button type="submit" class="primary" [disabled]="!ready()">Use these answers</button>
   </form>
 } @else {
   @if (job().state === 'ready_to_submit') {
     <p>The form is filled in the other tab. Check it, tick what you agree to, and press Submit there. Then press <strong>I applied myself</strong> here.</p>
     <div class="row">
-      <button type="button" class="yes" (click)="show()">Show the form</button>
+      <button type="button" class="primary" (click)="show()">Show the form</button>
       <button type="button" class="ghost" (click)="start()">Fill it again</button>
     </div>
   } @else if (site() && installed()) {
     <p>Nana opens the form on {{ site() }} in a new tab and fills it in with your approved resume. You check it and submit it yourself.</p>
-    <button type="button" class="yes" (click)="start()">Fill the form</button>
+    <button type="button" class="primary" (click)="start()">Fill the form</button>
   } @else if (site() && installed() === null) {
     <p>Nana can fill this form with its extension, in Chrome or Edge on a computer. You install it once:</p>
     <ol>

@@ -50,6 +50,13 @@ describe('App', () => {
     expect(page().querySelector('main a')?.getAttribute('href')).toBe('/');
   });
 
+  it('leads to the other pages and to the AI settings, and says whether an AI is set up', async () => {
+    await open({ open: false });
+    const links = [...page().querySelectorAll('header a')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/', '/', '/nana/', '/guide', '/?ai']);
+    expect(links.at(-1)?.textContent).toContain('off');
+  });
+
   it('asks a new visitor to sign in, then shows who is signed in', async () => {
     await open();
     expect(text()).toContain('Sign in to use Nana');

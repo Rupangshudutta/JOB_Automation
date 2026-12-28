@@ -1,9 +1,9 @@
 .points {
-  color: var(--ok);
+  color: var(--warn);
 }
 
 .points.good {
-  color: var(--strong);
+  color: var(--good);
 }
 
 h4 {
@@ -17,7 +17,7 @@ h4 {
 }
 
 .changes li {
-  border-left: 3px solid var(--border);
+  border-left: 3px solid var(--line);
   margin-bottom: 12px;
   padding-left: 10px;
 }
@@ -43,7 +43,7 @@ ins::before {
 }
 
 .approve {
-  border-color: var(--strong);
-  color: var(--strong);
+  border-color: var(--good);
+  color: var(--good);
   font-weight: 600;
 }
