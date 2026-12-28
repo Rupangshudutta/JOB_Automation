@@ -6,6 +6,7 @@
  */
 import { canMove, SOURCES_NOT_IN_NANA, type AddJobs, type AddResult, type ApplicationDetail, type ApplicationState, type ApplicationSummary, type SavedFit } from "../../core/applications";
 import { openingKey } from "../../core/dedupe";
+import type { PastedJob } from "../../core/pasted";
 import type { AboutMe, SaveProfile, StoredEmail, StoredForm, StoredKeywords, StoredResume, WrittenEmail } from "../../core/profile-data";
 import { sha256Hex } from "../../core/text";
 import type { SavedAnswer } from "../../agents/form";
@@ -203,6 +204,22 @@ export class Person {
     const results = inserts.length ? await this.db.batch(inserts) : [];
     const added = results.filter((result) => result.meta.changes > 0).length;
     return { added, known: results.length - added };
+  }
+
+  /** Puts a posting that the person pasted in their review list. It goes to nobody else, and not into the search. */
+  async addPasted({ title, company, location, url, description, workMode, experienceMin, fit }: PastedJob, now: number): Promise<{ id: string; added: boolean }> {
+    const id = (await sha256Hex(openingKey({ title, company }))).slice(0, 32);
+    const { hostname, origin } = new URL(url);
+    const { meta } = await this.db
+      .prepare(
+        `INSERT INTO applications (user_id, id, score, matched, missing, title, company, location, work_mode, source, credit_label, credit_url, url, apply_url,
+           experience_min, posted_at, description, added_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pasted', ?10, ?11, ?12, ?12, ?13, NULL, ?14, ?15, ?15)
+         ON CONFLICT (user_id, id) DO NOTHING`,
+      )
+      .bind(this.id, id, fit.score, JSON.stringify(fit.matched), JSON.stringify(fit.missing), title, company, location, workMode, hostname.replace(/^www\./, ""), origin, url, experienceMin, description, now)
+      .run();
+    return { id, added: meta.changes > 0 };
   }
 
   /** Replaces how well a job fits. False when the job is not theirs. */

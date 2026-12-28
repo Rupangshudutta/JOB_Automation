@@ -202,6 +202,10 @@ It holds no answers. Nana's page decides each one (`src/agents/form.ts`), asks t
 
 To load it: open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, press **Load unpacked** and choose the folder.
 
+## A pasted job
+
+**Paste a job** is for a posting on a site that Nana may not read by itself, like LinkedIn or Naukri. The person copies the posting and its link. `src/core/pasted.ts` guesses the title, company and place, which the person can change, leaves out what follows "Similar jobs", and scores the job in the browser with the same rules as every other. Nana never opens the link. `POST /api/nana/applications/pasted` stores the job for that person only, and it never enters the search. Pasting an opening that is in a list already leads to it.
+
 ## Emails to the hiring team
 
 Once the resume for a job is approved, Nana looks for someone to write to and writes an email that waits for the person.
@@ -297,7 +301,7 @@ Find jobs stores nothing about visitors on the server. Nana keeps each signed-in
 | Table | Holds |
 |---|---|
 | `users`, `sessions` | Name, email address, Google's id, and a hash of the sign-in cookie |
-| `applications`, `application_events` | A copy of each posting in a person's lists, its score and state, and every step it went through |
+| `applications`, `application_events` | A copy of each posting in a person's lists, found or pasted, its score and state, and every step it went through |
 | `application_data` | What the job asks for, the tailored resume, the filled form and the email, one row for each |
 | `profiles`, `skill_answers`, `form_answers` | The resume as sorted text, and the person's answers |
 
@@ -374,6 +378,7 @@ npm run typecheck    # Worker, pages and extension
 |---|---|
 | `test/classify.test.ts` | 24 real-looking location strings classify as expected |
 | `test/core.test.ts` | Skills, text helpers, profile extraction, scoring, the checkbox rule |
+| `test/pasted.test.ts` | What Nana takes from a posting copied from LinkedIn or Naukri, and what it leaves out |
 | `test/sources.test.ts` | Each adapter against recorded responses (Nana's fixtures, plus a hand-written Adzuna one) |
 | `test/worker.test.ts` | Ingest and every API route on a real local D1 with the real migration; the SQL scope rule returns exactly what `core/scope.ts` does for 32 box combinations |
 | `test/schema.test.ts` | An empty database gets its tables on the first API call, and running the schema again is safe |

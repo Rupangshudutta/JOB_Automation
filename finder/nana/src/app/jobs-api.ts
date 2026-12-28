@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import type { Contact } from '../../../src/agents/contact';
 import type { AddJobs, AddResult, ApplicationDetail, ApplicationState, ApplicationSummary, SavedFit } from '../../../src/core/applications';
 import type { StoredEmail, StoredForm, StoredKeywords, StoredResume } from '../../../src/core/profile-data';
+import { readPasted, type Pasted } from '../../../src/core/pasted';
 import { isGoodMatch, withoutFalseApex } from '../../../src/core/score';
 import type { SearchResponse, SourceCheck } from '../../../src/core/types';
 import { loadSaved, profileFromFields, searchBody } from '../../../src/web/saved';
@@ -78,6 +79,15 @@ export class JobsApi {
   /** Has the server ask the one job source that waited longest. */
   checkSource(): Promise<SourceCheck> {
     return firstValueFrom(this.http.post<SourceCheck>('/api/nana/sources/check', {}));
+  }
+
+  /** Adds a posting the person pasted. Its score uses the same profile as every other job. */
+  addPasted(pasted: Pasted): Promise<{ id: string; added: boolean }> {
+    const saved = loadSaved();
+    if (!saved) throw new Error('Add your resume on Find jobs first. Nana scores the job with that profile.');
+    const { mode, text } = saved.search;
+    const job = readPasted(pasted, profileFromFields(saved.fields, saved.draft), mode === 'auto' ? undefined : text, Date.now());
+    return firstValueFrom(this.http.post<{ id: string; added: boolean }>(`${BASE}/pasted`, job));
   }
 
   /** Searches with the profile and choices from Find jobs, and puts the good matches in the review list. */

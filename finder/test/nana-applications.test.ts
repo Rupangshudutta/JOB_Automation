@@ -148,6 +148,37 @@ describe("adding jobs", () => {
   });
 });
 
+describe("a pasted job", () => {
+  const pasted = (more: object = {}) => ({
+    title: "Salesforce Developer", company: "Vandelay", location: "Kolkata, India", url: "https://www.linkedin.com/jobs/view/123", description: "We need Apex. ".repeat(20),
+    workMode: "hybrid", experienceMin: 2, fit: { score: 77, matched: ["Apex"], missing: [] }, ...more,
+  });
+  const paste = (cookie: string, more: object = {}) => call(cookie, "POST", "/applications/pasted", pasted(more));
+
+  it("is in the list of the person who pasted it, in nobody else's, and never in the search", async () => {
+    const { data } = await paste(asha);
+    expect(data).toEqual({ id: expect.stringMatching(/^[a-f0-9]{32}$/), added: true });
+    const detail = (await call(asha, "GET", `/applications/${data.id}`)).data as ApplicationDetail;
+    expect(detail).toMatchObject({ state: "review", source: "pasted", score: 77, credit: { label: "linkedin.com", url: "https://www.linkedin.com" }, applyUrl: "https://www.linkedin.com/jobs/view/123", description: pasted().description.trim() });
+    expect((await list(meera)).some((job) => job.id === data.id)).toBe(false);
+    expect((await call(meera, "GET", `/applications/${data.id}`)).status).toBe(404);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE company = 'Vandelay'").first("n")).toBe(0);
+  });
+
+  it("is the same opening when it is pasted again, or was rejected", async () => {
+    const { data } = await paste(asha);
+    await move(asha, data.id, "review", "rejected");
+    expect((await paste(asha, { title: "salesforce developer ", url: "https://www.naukri.com/job-listings-1" })).data).toEqual({ id: data.id, added: false });
+    expect((await list(asha)).find((job) => job.id === data.id)!.state).toBe("rejected");
+  });
+
+  it("is refused without a safe link, or when something is missing or far too long", async () => {
+    for (const wrong of [{ url: "javascript:alert(1)" }, { url: "http://a.test/1" }, { title: "" }, { description: "x".repeat(20_001) }, { fit: { score: 101, matched: [], missing: [] } }]) expect((await paste(asha, wrong)).status).toBe(400);
+    expect((await call("", "POST", "/applications/pasted", pasted())).status).toBe(401);
+    expect((await paste(meera, { description: "ক".repeat(20_000) })).data.added).toBe(true); // three bytes for each letter
+  });
+});
+
 describe("moving a job", () => {
   let job: string;
   beforeEach(async () => {
