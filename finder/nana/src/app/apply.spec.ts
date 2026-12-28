@@ -35,6 +35,7 @@ describe('Applying', { timeout: 60_000 }, () => {
   let form: StoredForm | null;
   let sent: Request[];
   let installed: boolean;
+  let version: string;
   let hear: (event: MessageEvent) => void;
 
   const text = (): string => page.textContent!.replace(/\s+/g, ' ');
@@ -88,11 +89,12 @@ describe('Applying', { timeout: 60_000 }, () => {
   beforeEach(() => {
     sent = [];
     installed = true;
+    version = '1.1.0';
     hear = (event) => {
       if (event.data?.channel !== TO_EXTENSION) return;
       const request = event.data.request as Request;
       sent.push(request);
-      if (request.type === 'hello' && installed) void say({ type: 'hello', version: '1.0.0' });
+      if (request.type === 'hello' && installed) void say({ type: 'hello', version });
     };
     window.addEventListener('message', hear);
   });
@@ -105,7 +107,7 @@ describe('Applying', { timeout: 60_000 }, () => {
     await start();
     await press('Fill the form');
     await settle(() => Boolean(last('open')));
-    expect(last('open')).toEqual({ type: 'open', job: ID, url: 'https://jobs.lever.co/globex/1/apply' });
+    expect(last('open')).toEqual({ type: 'open', job: ID, url: 'https://jobs.lever.co/globex/1/apply', about: 'Developer at Globex' });
     expect(state).toBe('filling');
 
     void say({ type: 'fields', job: ID, fields: [EMAIL, CV, PAY, AGREE] });
@@ -179,12 +181,69 @@ describe('Applying', { timeout: 60_000 }, () => {
     expect(text()).toContain('asha@example.com Copy');
   });
 
-  it('an employer with another kind of form is applied to by hand', async () => {
-    const other = { url: 'https://careers.globex.test/1', applyUrl: 'https://careers.globex.test/1' };
-    Object.assign(JOB, other);
-    await start(other);
-    Object.assign(JOB, { url: 'https://jobs.lever.co/globex/1', applyUrl: 'https://jobs.lever.co/globex/1' });
-    expect(text()).toContain("Nana can't fill this employer's form.");
+  /** A job whose form Nana has no address for. */
+  async function startElsewhere(applyUrl: string, more: Partial<ApplicationDetail> = {}): Promise<void> {
+    const { url, applyUrl: form } = JOB;
+    Object.assign(JOB, { url: applyUrl, applyUrl });
+    try {
+      await start({ url: applyUrl, applyUrl, ...more });
+    } finally {
+      Object.assign(JOB, { url, applyUrl: form });
+    }
+  }
+  const POSTING = 'https://himalayas.app/companies/globex/jobs/developer';
+
+  it('leads the person to another kind of form, and fills it page by page when they press the button there', async () => {
+    await startElsewhere(POSTING);
+    await settle(() => text().includes('so you lead the way'));
+    expect(last('current')).toEqual({ type: 'current', job: ID, about: 'Developer at Globex' });
+    await press('Open the posting');
+    await settle(() => Boolean(last('open')));
+    expect(last('open')).toMatchObject({ url: POSTING });
+    expect(state).toBe('ready_to_apply'); // nothing is being filled yet
+
+    // The button was pressed on the first page. The site knows the phone number already.
+    void say({ type: 'fields', job: ID, fields: [EMAIL, field(1, 'Phone', { has: true })] });
+    await settle(() => Boolean(last('fill')));
+    expect(state).toBe('filling');
+    expect(last('fill').values).toEqual([{ index: 0, value: 'asha@example.com' }]);
+    void say({ type: 'filled', job: ID, results: [{ label: 'Email', ok: true, detail: '' }], fields: [{ ...EMAIL, has: true }, field(1, 'Phone', { has: true })] });
+    await settle(() => state === 'ready_to_submit');
+    expect(last('say').text).toContain('If there is a next page, go there and press the button again.');
+
+    // And on the second one.
+    sent = [];
+    void say({ type: 'fields', job: ID, fields: [field(0, 'Resume/CV', { kind: 'file' })] });
+    await settle(() => Boolean(last('fill')));
+    expect(last('fill').values).toEqual([{ index: 0, value: 'resume' }]);
+    void say({ type: 'filled', job: ID, results: [{ label: 'Resume/CV', ok: true, detail: '' }], fields: [field(0, 'Resume/CV', { kind: 'file', has: true })] });
+    await settle(() => state === 'ready_to_submit' && form?.fields.length === 2);
+    expect(form!.fields.map((item) => [item.label, item.ok])).toEqual([['Email', true], ['Resume/CV', true]]);
+  });
+
+  it('keeps the answers when the form went to another page meanwhile', async () => {
+    const asks = { ...PAY, action: 'ask' as const, value: null, suggestion: '12 LPA', reason: 'Is it still right?', confirmed: false, ok: null, detail: '' };
+    await startElsewhere(POSTING, { state: 'needs_answers', form: { url: POSTING, fields: [asks] } });
+    await press('Use these answers');
+    await settle(() => text().includes('Your answers are kept'));
+    expect(last('open')).toBeUndefined(); // the person is on the form already
+    expect(form!.fields).toMatchObject([{ label: 'Expected salary', value: '12 LPA', confirmed: true, ok: null }]);
+    void say({ type: 'fields', job: ID, fields: [PAY] });
+    await settle(() => Boolean(last('fill')));
+    expect(last('fill').values).toEqual([{ index: 2, value: '12 LPA' }]);
+  });
+
+  it('asks for the new extension when an old one is there', async () => {
+    version = '1.0.0';
+    await startElsewhere(POSTING);
+    await settle(() => text().includes("Nana's extension has a new version"));
+    expect(text()).not.toContain('Open the posting It');
+  });
+
+  it('stays off sites that forbid tools', async () => {
+    await startElsewhere('https://www.linkedin.com/jobs/view/1');
+    await settle(() => text().includes("LinkedIn doesn't allow tools on its pages"));
+    expect([...page.querySelectorAll('app-apply button')].some((button) => /Open the posting|Fill the form/.test(button.textContent!))).toBe(false);
     expect(page.querySelector('app-apply details[open]')).not.toBeNull();
   });
 });

@@ -328,7 +328,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these, plus a C
 - The skills dictionary covers tech roles, so other professions get weaker matches.
 - Results come only from the job list the site has already collected, so a rare role can come back empty.
 - Adzuna and Remotive jobs show in Find jobs or not at all, never in Nana: their terms don't allow it behind a sign-in.
-- The extension fills Greenhouse, Lever and Ashby forms, on a computer. For any other form, Nana gives you the answers to copy and the resume to attach.
+- The extension works on a computer only. It opens and fills Greenhouse, Lever and Ashby forms by itself. On other sites you open the form and press its button, and unusual fields can stay empty for you to fill. A form in a frame from another company's address can be out of its reach.
+- LinkedIn and Naukri forbid tools on their pages, so there Nana gives you the answers to copy and the resume to attach.
 - Until Google has verified the site, at most 100 people can connect Gmail. The email file works for everyone.
 - The resume PDF prints ₹ as Rs, and has no Hindi or Bengali script.
 - Local AI is untested in Firefox and Safari.

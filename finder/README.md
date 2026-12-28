@@ -190,13 +190,21 @@ The second button opens [Nana](nana/) at `/nana/?find` on this same site. `src/w
 
 ## The browser extension
 
-`src/extension/` fills application forms on Greenhouse, Lever and Ashby in the visitor's own Chrome or Edge. The build makes `dist/extension` (to load by hand) and `nana-extension.zip` (the download in Nana).
+`src/extension/` fills application forms in the visitor's own Chrome or Edge. The build makes `dist/extension` (to load by hand) and `nana-extension.zip` (the download in Nana).
 
 | File | Does |
 |---|---|
 | `nana-page.ts` | Carries messages between Nana's page and the extension |
-| `background.ts` | Opens the form's tab and remembers which tab belongs to which job |
+| `background.ts` | Opens the form's tab, remembers which tab belongs to which job, and answers the button in the toolbar |
 | `form-page.ts`, `form-dom.ts`, `bar.ts` | Reads the form, fills it, checks each field, and shows a bar that says what is going on |
+| `form-any.ts` | Finds the questions on a form that has no layout of its own here |
+
+There are two ways to a form:
+
+- **Greenhouse, Lever and Ashby:** Nana knows the form's address, opens it and fills it in.
+- **Any other site** (Himalayas, Workday, iCIMS, a company's own page): the person opens the posting from Nana, signs in if the site asks, goes to the form, and presses **Nana form filler** in the toolbar. On a form with several pages they press it on each one. When a followed link ends on Greenhouse, Lever or Ashby, also inside a company's page, a bar asks first whether it is the right job.
+
+The extension has no access to other sites until its button is pressed, and then only to that one page (`activeTab`). It leaves sign-in and sign-up forms, search boxes, tick boxes, and ID and bank numbers alone, and never writes over what is in a field already. It stays off LinkedIn and Naukri, because they forbid tools on their pages (`byHandSite` in `src/agents/form-text.ts`).
 
 It holds no answers. Nana's page decides each one (`src/agents/form.ts`), asks the person about the rest, and may suggest answers from the resume (`src/agents/form-answers.ts`). It never presses Submit and never ticks a consent box. For your own copy of the site, build with `NANA_SITE=https://your-address`.
 
@@ -379,7 +387,7 @@ npm run typecheck    # Worker, pages and extension
 | `test/schema.test.ts` | An empty database gets its tables on the first API call, and running the schema again is safe |
 | `test/nana-*.test.ts` | Sign-in, and that a person can only ever see, change, download and delete their own data |
 | `test/agents/*.test.ts` | Nana's rules: nothing invented gets through, budgets hold, and the results match the older Python agents on the same input |
-| `test/extension/*.test.ts` | Reading and filling copies of real Greenhouse, Lever and Ashby forms, and never the Submit button |
+| `test/extension/*.test.ts` | Reading and filling copies of real Greenhouse, Lever and Ashby forms and two made-up others, and never the Submit button |
 | `test/web/*.test.ts` | The page and the guide in happy-dom: profile drafting, request body, safe rendering of hostile job text, saved data after a refresh, the AI client against faked replies |
 
 Not covered by automated tests: real network calls to the job sources (they run only after deploy), PDF and DOCX parsing in a real browser, and real LLM providers or local servers.

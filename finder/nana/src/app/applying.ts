@@ -1,9 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { companyKey, decide, detectForm, isForCompany, profileValues, questionKey, type FormField } from '../../../src/agents/form';
 import { suggestAnswers } from '../../../src/agents/form-answers';
-import { FORM_SITES, RESUME_VALUE } from '../../../src/agents/form-text';
+import { byHandSite, FORM_SITES, RESUME_VALUE } from '../../../src/agents/form-text';
 import { withAnswers } from '../../../src/agents/questions';
-import type { ApplicationDetail, ApplicationState } from '../../../src/core/applications';
+import { canMove, type ApplicationDetail, type ApplicationState } from '../../../src/core/applications';
 import type { StoredField } from '../../../src/core/profile-data';
 import type { Answer, FillResult } from '../../../src/extension/messages';
 import { toBase64 } from '../../../src/web/base64';
@@ -12,6 +12,7 @@ import { AiSource } from './ai-source';
 import { Board } from './board';
 import { describeError } from './describe-error';
 import { Extension } from './extension';
+import { safeUrl } from './format';
 import { JobsApi } from './jobs-api';
 import { ProfileStore } from './profile-store';
 
@@ -24,6 +25,8 @@ const SILENT_MS = 45_000;
 interface Session {
   job: ApplicationDetail;
   url: string;
+  /** Nana knows the form's address and can open it again. Any other form the person has to find. */
+  known: boolean;
   passes: number;
   /** By question. Two questions with the same words get a number behind them. */
   fields: Map<string, StoredField>;
@@ -37,6 +40,10 @@ export interface GivenAnswer {
   value: string;
   remember: boolean;
 }
+
+/** How a job is called on the form's page. */
+export const aboutJob = (job: Pick<ApplicationDetail, 'title' | 'company'>): string => `${job.title} at ${job.company}`.slice(0, 160);
+const PRESS_AGAIN = "Go to the form and press Nana's button in your browser's toolbar.";
 
 const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 
@@ -70,19 +77,48 @@ export class Applying {
   async start(job: ApplicationDetail, given: ReadonlyMap<string, string> = confirmedIn(job)): Promise<void> {
     await this.attempt(job.id, async () => {
       const form = this.formOf(job);
-      if (!form) throw new Error('Nana can fill only Greenhouse, Lever and Ashby forms.');
+      if (!form) return this.openPosting(job);
       if (!(await this.extension.isThere())) throw new Error("Nana's extension did not answer. Install it, or reload this page if you just did.");
       this.say(job.id, `Opening the form on ${FORM_SITES[form.site]}.`);
       await this.moveTo(job.id, 'filling');
-      const fields = new Map([...given].map(([label, value]) => [questionKey(label), answered(label, value)]));
-      const session: Session = { job, url: form.url, passes: 0, fields, places: new Map() };
-      this.sessions.set(job.id, session);
-      this.extension.send({ type: 'open', job: job.id, url: form.url });
+      const session = this.begin(job, form.url, true, given);
+      this.extension.send({ type: 'open', job: job.id, url: form.url, about: aboutJob(job) });
       setTimeout(() => {
         if (this.sessions.get(job.id) !== session || session.places.size) return;
         void this.hear({ type: 'problem', job: job.id, reason: "The form did not load. Look at the tab that opened, and check that the extension may work on that site." });
       }, SILENT_MS);
     });
+  }
+
+  /** Nana does not know where the form is. The person goes there from the posting and presses Nana's button on it. */
+  private async openPosting(job: ApplicationDetail): Promise<void> {
+    const url = safeUrl(job.applyUrl);
+    if (!url?.startsWith('https:') || byHandSite(url)) throw new Error('Nana cannot open this posting. Open it yourself with the link below.');
+    if (!(await this.extension.isThere()) || this.extension.old()) throw new Error("Nana's extension did not answer, or it is an older one. Install the new one, and reload this page.");
+    this.extension.send({ type: 'open', job: job.id, url, about: aboutJob(job) });
+  }
+
+  /** Tells the extension which job its button is for. */
+  look(job: ApplicationDetail): void {
+    this.extension.send({ type: 'current', job: job.id, about: aboutJob(job) });
+  }
+
+  private begin(job: ApplicationDetail, url: string, known: boolean, given: ReadonlyMap<string, string>): Session {
+    const fields = new Map([...given].map(([label, value]) => [questionKey(label), answered(label, value)]));
+    const session: Session = { job, url, known, passes: 0, fields, places: new Map() };
+    this.sessions.set(job.id, session);
+    return session;
+  }
+
+  /** The button was pressed on a form that this page did not open, or opened before it was reloaded. */
+  private async adopt(id: string): Promise<Session> {
+    const job = await this.api.get(id);
+    if (job.state !== 'filling' && !canMove(job.state, 'filling')) {
+      const reason = `Approve the resume for ${aboutJob(job)} first. Then press the button on the form again.`;
+      this.extension.send({ type: 'say', job: id, text: `${reason[0]!.toLowerCase()}${reason.slice(1)}`, back: true });
+      throw new Error(reason);
+    }
+    return this.begin(job, this.formOf(job)?.url ?? job.applyUrl, false, confirmedIn(job));
   }
 
   /** The person answered what Nana could not. */
@@ -95,7 +131,7 @@ export class Applying {
         );
       }
       const given = new Map([...confirmedIn(job), ...answers.map((item) => [item.label, item.value] as const)]);
-      const session = this.sessions.get(job.id);
+      const session = this.sessions.get(job.id) ?? (this.formOf(job) ? null : this.begin(job, job.form?.url ?? job.applyUrl, false, given));
       if (!session) return this.start(job, given); // the page was reloaded since
       for (const [key, field] of session.fields) {
         if (field.action !== 'ask') continue;
@@ -104,9 +140,17 @@ export class Applying {
         session.fields.set(key, value ? { ...answered(field.label, value), kind, options, required } : { ...field, action: 'blank' });
       }
       await this.moveTo(job.id, 'filling');
+      if (!session.places.size) return this.askForButton(session); // the page was reloaded since
       session.passes = 0;
       await this.fill(session);
     });
+  }
+
+  /** The form is not where it was, and only the person can go there. Their answers are kept until then. */
+  private async askForButton(session: Session): Promise<never> {
+    const fields = [...session.fields.values()];
+    await this.api.saveForm(session.job.id, { url: session.url, fields: fields.slice(0, 120) });
+    throw new Error(`The form's page was closed, or shows something else now. ${PRESS_AGAIN} Your answers are kept.`);
   }
 
   show(job: string): void {
@@ -115,21 +159,34 @@ export class Applying {
 
   private async hear(answer: Answer): Promise<void> {
     if (answer.type === 'hello') return;
-    const session = this.sessions.get(answer.job);
-    if (!session) return;
+    if (!this.sessions.has(answer.job) && answer.type !== 'fields' && answer.type !== 'problem') return;
     await this.attempt(answer.job, async () => {
       if (answer.type === 'problem') throw new Error(answer.reason);
+      const session = this.sessions.get(answer.job) ?? (await this.adopt(answer.job));
       if (answer.type === 'closed') {
-        this.sessions.delete(answer.job);
         const waiting = [...session.fields.values()].filter((field) => field.confirmed && field.ok === null);
+        if (!session.known) return this.askForButton(session);
+        this.sessions.delete(answer.job);
         // Answers are waiting to go in, so the form is opened again for them.
         if (waiting.length && session.places.size) return this.start(session.job, new Map([...session.fields.values()].filter((field) => field.confirmed).map((field) => [field.label, field.value!])));
         throw new Error('The tab with the form was closed. Nana opens it again when you go on.');
       }
       if (answer.type === 'filled') this.note(session, answer.results);
+      else {
+        // Also the next page of a long form, or a page that lost what was in it.
+        await this.moveTo(answer.job, 'filling');
+        session.passes = 0;
+        this.forget(session, answer.fields);
+      }
       this.read(session, answer.fields);
       await this.fill(session);
     });
+  }
+
+  /** What Nana filled in earlier and is not on the page any more has to go in again. */
+  private forget(session: Session, fields: readonly FormField[]): void {
+    const empty = new Set(fields.filter((field) => !field.has).map((field) => questionKey(field.label)));
+    for (const [key, field] of session.fields) if (field.action === 'fill' && field.ok !== null && empty.has(questionKey(field.label))) session.fields.set(key, { ...field, ok: null, detail: '' });
   }
 
   /** Decides every question that is new on the page. */
@@ -154,6 +211,7 @@ export class Applying {
       session.places.set(key, field.index);
       const stored = session.fields.get(key);
       if (stored && !(stored.confirmed && stored.ok === null)) continue; // decided in an earlier round
+      if (field.has) continue; // the site or the person filled it in
       const { action, value, reason, suggestion } = decide(field, known);
       const { label, kind, required, options } = field;
       session.fields.set(key, { label, kind, required, options, action, value, reason, suggestion, confirmed: known.confirmed.has(question) && action === 'fill', ok: null, detail: '' });
@@ -199,7 +257,7 @@ export class Applying {
     }
     const all = [...session.fields.values()];
     // Long lists of options are only needed for what the person still has to choose.
-    await this.api.saveForm(job.id, { url: session.url, fields: all.map((field) => (field.action === 'ask' ? field : { ...field, options: [] })) });
+    await this.api.saveForm(job.id, { url: session.url, fields: all.map((field) => (field.action === 'ask' ? field : { ...field, options: [] })).slice(0, 120) });
     session.job = { ...job, form: { url: session.url, fields: all } };
 
     const filled = all.filter((field) => field.ok).length;
@@ -210,7 +268,7 @@ export class Applying {
       await this.moveTo(job.id, 'needs_answers');
     } else {
       const rest = byHand.length ? ` Left for you: ${byHand.slice(0, 5).join(', ')}.` : '';
-      this.extension.send({ type: 'say', job: job.id, text: `filled ${plural(filled, 'field')}.${rest} Check everything, tick what you agree to, and press Submit yourself. Then tell Nana.`, back: true });
+      this.extension.send({ type: 'say', job: job.id, text: `filled ${plural(filled, 'field')}.${rest} Check everything${session.known ? ', tick what you agree to, and press Submit yourself.' : ' and tick what you agree to. If there is a next page, go there and press the button again. You press Submit yourself.'} Then tell Nana.`, back: true });
       await this.moveTo(job.id, 'ready_to_submit');
     }
   }

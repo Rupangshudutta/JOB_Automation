@@ -40,7 +40,7 @@ describe("questions", () => {
   });
 
   it.each([
-    ["First Name*", "first_name"], ["Last Name", "last_name"], ["Legal Name", "full_name"], ["Full name ✱", "full_name"], ["Email", "email"], ["Phone", "phone"],
+    ["First Name*", "first_name"], ["Last Name", "last_name"], ["Legal Name", "full_name"], ["First and Last Name", "full_name"], ["Email ID", "email"], ["Mobile Phone Number", "phone"], ["Full name ✱", "full_name"], ["Email", "email"], ["Phone", "phone"],
     ["LinkedIn Profile", "linkedin"], ["GitHub URL", "github"], ["Current location", "location"], ["Current company", "current_company"], ["Where are you based?", "location"],
     ["What is your current country of residence?", "country"], ["Please choose the country in which you are located.", "country"],
     ["What's the name you'd prefer us to use throughout the interview process?", null], ["Why do you want to work at GitLab?", null],
@@ -75,6 +75,12 @@ describe("what the resume answers", () => {
 });
 
 describe("the decision", () => {
+  it("never handles numbers that prove who someone is or open an account", () => {
+    for (const label of ["PAN number", "Aadhaar card no.", "Passport number*", "Social Security Number", "Bank account number", "IFSC code"])
+      expect(decideWith(field(label), { saved: [saved(label, "123")] })).toMatchObject({ action: "leave", value: null });
+    expect(decideWith(field("Do you hold a valid passport?", "radio", YES_NO)).action).toBe("ask");
+  });
+
   it("attaches the resume, and leaves other files and every tick box to the person", () => {
     expect(decideWith(field("Resume/CV", "file"))).toMatchObject({ action: "fill", value: "resume" });
     expect(decideWith(field("Cover Letter", "file", { required: false })).action).toBe("blank");

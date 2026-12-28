@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- A made-up form in steps, built the way Workday's are: a sign-in first, drop-downs that are buttons, and a new page of questions without a new address. -->
+<html><head><meta charset="utf-8"><title>Careers at Initech</title><style>[hidden]{display:none!important}</style></head><body>
+<div id="app"></div>
+<script>
+  const app = document.getElementById('app');
+  const text = (id, label, value = '') => `<div data-automation-id="formField-${id}"><label for="${id}">${label}<abbr>*</abbr></label><div><input id="${id}" type="text" aria-required="true" value="${value}"></div></div>`;
+  const list = (id, label, options) => `<div data-automation-id="formField-${id}"><label for="${id}">${label}<abbr>*</abbr></label><div><button id="${id}" type="button" aria-haspopup="listbox" aria-required="true">Select One</button><ul role="listbox" hidden>${options.map((o) => `<li role="option">${o}</li>`).join('')}</ul></div></div>`;
+  const steps = [
+    `<h2>Sign In</h2><form><label for="u">Email Address</label><input id="u" type="text"><label for="p">Password</label><input id="p" type="password"><button type="button" class="next">Sign In</button></form>`,
+    `<h2>My Information</h2>${list('country', 'Country', ['India', 'Ireland'])}${text('given', 'First Name')}${text('family', 'Last Name')}${text('mail', 'Email Address', 'asha.account@example.com')}<button type="button" class="next">Save and Continue</button>`,
+    `<h2>Application Questions</h2>${list('auth', 'Are you legally authorized to work in India?', ['Yes', 'No'])}<div><label>Resume/CV</label><button type="button">Select files</button><input id="file" type="file" hidden></div><button type="button" class="next">Save and Continue</button>`,
+    `<h2>Review</h2><p>Check your answers.</p><button type="button" id="submit">Submit</button>`,
+  ];
+  let step = -1;
+  function next() {
+    app.innerHTML = steps[++step];
+    app.querySelector('.next')?.addEventListener('click', next);
+    app.querySelector('#submit')?.addEventListener('click', () => { document.body.dataset.submitted = 'yes'; });
+    app.querySelectorAll('[aria-haspopup=listbox]').forEach((button) => {
+      const menu = button.nextElementSibling;
+      button.addEventListener('click', () => { menu.hidden = !menu.hidden; });
+      menu.addEventListener('click', (e) => { button.textContent = e.target.textContent; menu.hidden = true; });
+    });
+  }
+  document.body.addEventListener('click', (e) => { if (!e.target.closest('[aria-haspopup=listbox]')) app.querySelectorAll('[role=listbox]').forEach((menu) => { menu.hidden = true; }); });
+  next();
+</script>
+</body></html>
