@@ -41,7 +41,10 @@ describe('App', () => {
     await settle();
   }
 
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; }; // the test browser has none
+  });
   afterEach(() => http.verify());
 
   it('says that Nana is not open yet, and points to Find jobs', async () => {
@@ -89,6 +92,7 @@ describe('App', () => {
   it('signs out', async () => {
     await open({}, ASHA);
     await press('Asha Rao');
+    expect(page().querySelector('dialog')?.open).toBe(true);
     await press('Sign out');
     const request = http.expectOne('/api/nana/session');
     expect(request.request.method).toBe('DELETE');

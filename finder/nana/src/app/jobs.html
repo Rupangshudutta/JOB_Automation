@@ -7,30 +7,24 @@
     }
   </div>
   <div class="filters">
-    <label>
-      Min score
-      <select #min [value]="minScore()" (change)="minScore.set(+min.value)">
-        <option value="0">Any</option>
-        <option value="50">50+</option>
-        <option value="70">70+</option>
-        <option value="85">85+</option>
-      </select>
-    </label>
-    <label>
-      Posted
-      <select #when [value]="postedHours()" (change)="postedHours.set(+when.value)">
-        @for (option of posted; track option.hours) {
-          <option [value]="option.hours">{{ option.label }}</option>
-        }
-      </select>
-    </label>
+    <select #min aria-label="Lowest score" [value]="minScore()" (change)="minScore.set(+min.value)">
+      <option value="0">Any score</option>
+      <option value="50">50 and up</option>
+      <option value="70">70 and up</option>
+      <option value="85">85 and up</option>
+    </select>
+    <select #when aria-label="Posted" [value]="postedHours()" (change)="postedHours.set(+when.value)">
+      @for (option of posted; track option.hours) {
+        <option [value]="option.hours">{{ option.label }}</option>
+      }
+    </select>
     <button type="button" class="ghost" title="Looks for new openings that fit your profile" [disabled]="searching() !== null || loading()" (click)="refresh()">
       {{ searching() ? 'Looking for jobs…' : 'Refresh' }}
     </button>
   </div>
 </div>
 
-<div class="banners">
+<div class="banners" [class.stay]="selected() === null">
   @if (error(); as message) {
     <p class="banner error" role="alert">{{ message }}</p>
   }
@@ -52,22 +46,6 @@
 
 @if (searching(); as sentence) {
   <p class="muted" role="status">{{ sentence }}</p>
-}
-@if (assistant.doing(); as sentence) {
-  <p class="muted" role="status">
-    {{ sentence }} Keep this tab open. <button type="button" class="link" (click)="assistant.stop()">Stop</button>
-  </p>
-} @else if (spending.reached()) {
-  <form id="limit" class="limit" role="status" tabindex="-1" (submit)="$event.preventDefault(); goOn(limit.valueAsNumber)">
-    <p>Nana stopped at your limit of {{ spending.limit().toLocaleString('en') }} AI tokens for this run. Nothing is lost.</p>
-    <label>Tokens it may use from here <input #limit type="number" required min="10000" max="5000000" step="10000" [value]="spending.limit()" /></label>
-    <button type="submit" class="ghost">Go on</button>
-  </form>
-} @else if (assistant.paused()) {
-  <p class="muted">You stopped Nana. <button type="button" class="link" (click)="assistant.goOn()">Go on</button></p>
-}
-@if (spending.spent()) {
-  <p class="muted">About {{ spending.spent().toLocaleString('en') }} of {{ spending.limit().toLocaleString('en') }} AI tokens used in this run.</p>
 }
 @if (assistant.error(); as message) {
   <p class="banner error" role="alert">{{ message }}</p>
@@ -102,115 +80,233 @@
         }
       </p>
     }
-    <ul class="jobs">
-      @for (job of shown(); track job.id) {
-        <li [class.selected]="job.id === selectedId()">
-          <span class="score" [class]="scoreBand(job.score)"><span class="visually-hidden">Match score </span>{{ job.score }}</span>
-          <div>
-            <button type="button" class="title" (click)="open(job)">{{ job.title }}</button>
-            <div class="meta">{{ job.company }} · {{ job.location ?? 'Location not stated' }} · {{ timeAgo(job.postedAt) }}</div>
-            <div class="chips">
+    <div class="list">
+      @if (assistant.doing(); as sentence) {
+        <p class="work" role="status">
+          <strong>{{ sentence }}</strong> Keep this tab open. <button type="button" class="link" (click)="assistant.stop()">Stop</button>
+        </p>
+      } @else if (spending.reached()) {
+        <form id="limit" class="work limit" role="status" tabindex="-1" (submit)="$event.preventDefault(); goOn(limit.valueAsNumber)">
+          <p>Nana stopped at your limit of {{ spending.limit().toLocaleString('en') }} AI tokens for this run. Nothing is lost.</p>
+          <label>Tokens it may use from here <input #limit type="number" required min="10000" max="5000000" step="10000" [value]="spending.limit()" /></label>
+          <button type="submit" class="ghost">Go on</button>
+        </form>
+      } @else if (assistant.paused()) {
+        <p class="work">You stopped Nana. <button type="button" class="link" (click)="assistant.goOn()">Go on</button></p>
+      }
+      @if (spending.spent()) {
+        <p class="work muted">About {{ spending.spent().toLocaleString('en') }} of {{ spending.limit().toLocaleString('en') }} AI tokens used in this run.</p>
+      }
+      <ul class="jobs">
+        @for (job of shown(); track job.id) {
+          <li [class.selected]="job.id === selectedId()">
+            <span class="score" [class]="scoreBand(job.score)"><span class="visually-hidden">Match score </span>{{ job.score }}</span>
+            <div>
+              <button type="button" class="title" [attr.aria-current]="job.id === selectedId() || null" (click)="open(job)">{{ job.title }}</button>
+              <div class="meta">{{ selected() ? job.company : place(job) }} · {{ timeAgo(job.postedAt) }}</div>
               @if (job.state !== 'review' && job.state !== 'rejected') {
-                <span class="chip state">{{ chip(job) }}</span>
-              }
-              @if (job.workMode !== 'unknown') {
-                <span class="chip">{{ job.workMode }}</span>
-              }
-              @if (job.experienceMin !== null) {
-                <span class="chip">{{ job.experienceMin }}+ years</span>
+                <span class="tag chip" [class]="chipKind(job)">{{ chip(job) }}</span>
               }
             </div>
-          </div>
-          <div class="actions">
-            @if (job.state === 'questions') {
-              <button type="button" class="primary" (click)="open(job)">Answer</button>
-            } @else if (job.state === 'resume_ready') {
-              <button type="button" class="primary" (click)="open(job)">Check resume</button>
-            } @else if (canApply(job.state)) {
-              <button type="button" class="primary" (click)="open(job)">{{ job.state === 'needs_answers' ? 'Answer' : job.state === 'ready_to_submit' ? 'Check the form' : 'Apply' }}</button>
+            <!-- While a job is open, these are only in its panel, so that no press lands on the wrong job. -->
+            @if (!selected()) {
+              <div class="actions">
+                @if (job.state === 'questions') {
+                  <button type="button" class="ghost go" (click)="open(job)">Answer</button>
+                } @else if (job.state === 'resume_ready') {
+                  <button type="button" class="ghost go" (click)="open(job)">Check resume</button>
+                } @else if (canApply(job.state)) {
+                  <button type="button" class="ghost go" (click)="open(job)">{{ job.state === 'needs_answers' ? 'Answer' : job.state === 'ready_to_submit' ? 'Check the form' : 'Apply' }}</button>
+                }
+                @for (action of actions(job); track action.to) {
+                  <button type="button" [class]="action.kind === 'yes' ? 'ghost go' : 'quiet ' + action.kind" [disabled]="busy().has(job.id)" (click)="act(job, action)">{{ action.label }}</button>
+                }
+              </div>
             }
-            @for (action of actions(job); track action.to) {
-              <button type="button" [class]="action.kind" [disabled]="busy().has(job.id)" (click)="act(job, action)">{{ action.label }}</button>
-            }
-          </div>
-        </li>
-      }
-    </ul>
+          </li>
+        }
+      </ul>
+    </div>
   </section>
 
   @if (selected(); as job) {
     <aside class="detail" aria-label="Job details" #panel>
       <div class="detail-head">
-        <h2>{{ job.title }}</h2>
+        <span class="score" [class]="scoreBand(job.score)"><span class="visually-hidden">Match score </span>{{ job.score }}</span>
+        <div>
+          <h2>{{ job.title }}</h2>
+          <p class="meta">
+            {{ place(job) }}
+            @if (safeUrl(job.applyUrl); as href) {
+              · <a [href]="href" target="_blank" rel="noopener noreferrer">Open the posting</a>
+            }
+            @if (safeUrl(job.credit.url); as href) {
+              · from <a [href]="href" target="_blank" rel="noopener">{{ job.credit.label }}</a>
+            }
+          </p>
+        </div>
         <button type="button" class="ghost" (click)="close()">Close</button>
       </div>
-      <p class="meta">{{ job.company }} · {{ job.location ?? 'Location not stated' }}</p>
-      @if (safeUrl(job.applyUrl); as href) {
-        <p><a [href]="href" target="_blank" rel="noopener noreferrer">Open the job posting in a new tab</a></p>
-      }
-      @if (assistant.waitsFor(job); as wait) {
-        <div class="next" role="status">
-          <h3>{{ wait.short }}</h3>
-          <p>{{ wait.text }}</p>
-          @switch (wait.help) {
-            @case ('resume') {
-              <button type="button" class="primary" (click)="help(job, 'resume')">Go to my resume</button>
-            }
-            @case ('find-jobs') {
-              <a class="primary" href="/">Open Find jobs</a>
-            }
-            @case ('limit') {
-              <button type="button" class="primary" (click)="help(job, 'limit')">Choose a new limit</button>
-            }
-            @case ('go-on') {
-              <button type="button" class="primary" (click)="help(job, 'go-on')">Go on</button>
-            }
-            @case ('retry') {
-              <button type="button" class="primary" (click)="help(job, 'retry')">Try again</button>
-            }
+      @if (job.state !== 'rejected') {
+        <ol class="steps" aria-label="Steps">
+          @for (name of steps; track name) {
+            <li [class.done]="$index < stepOf(job)" [class.now]="$index === stepOf(job)" [attr.aria-current]="$index === stepOf(job) ? 'step' : null">
+              {{ name }}@if ($index < stepOf(job)) {<span class="visually-hidden">, done</span>}
+            </li>
           }
+        </ol>
+      }
+      <div class="views" role="tablist" aria-label="About this job">
+        @for (item of views; track item.id) {
+          <button type="button" role="tab" [attr.aria-selected]="view() === item.id" (click)="view.set(item.id)">{{ item.label }}</button>
+        }
+      </div>
+
+      <!-- Hidden and not removed, so that a look at the posting never loses what is typed here. -->
+      <div class="body" [hidden]="view() !== 'step'">
+        @if (over(job); as sentence) {
+          <p>{{ sentence }}</p>
+        }
+        @if (assistant.waitsFor(job); as wait) {
+          <div class="next" role="status">
+            <h3>{{ wait.short }}</h3>
+            <p>{{ wait.text }}</p>
+            @switch (wait.help) {
+              @case ('resume') {
+                <button type="button" class="primary" (click)="help(job, 'resume')">Go to my resume</button>
+              }
+              @case ('find-jobs') {
+                <a class="primary" href="/">Open Find jobs</a>
+              }
+              @case ('limit') {
+                <button type="button" class="primary" (click)="help(job, 'limit')">Choose a new limit</button>
+              }
+              @case ('go-on') {
+                <button type="button" class="primary" (click)="help(job, 'go-on')">Go on</button>
+              }
+              @case ('retry') {
+                <button type="button" class="primary" (click)="help(job, 'retry')">Try again</button>
+              }
+            }
+          </div>
+        }
+        @if (noQuestions(job); as sentence) {
+          <p class="muted">{{ sentence }}</p>
+        }
+        @if (job.state === 'review') {
+          <h3>Is this one for you?</h3>
+          <ng-container [ngTemplateOutlet]="match" />
+          <div>
+            <h4>From the posting</h4>
+            <p class="description">{{ excerpt(job) || 'The posting gave no description.' }}</p>
+            <button type="button" class="link" (click)="view.set('posting')">Read the whole posting</button>
+          </div>
+        }
+        @if (job.state === 'questions') {
+          <app-questions [job]="job" (saved)="answered()" />
+        }
+        @if (canApply(job.state) || (job.resume && canEmail(job.state))) {
+          <div class="two">
+            @if (canApply(job.state)) {
+              <div class="box"><app-apply [job]="job" /></div>
+            }
+            @if (job.resume) {
+              <div class="box"><app-email [job]="job" (changed)="answered()" /></div>
+            }
+          </div>
+        }
+        @if (job.resume && (job.state === 'resume_ready' || canApply(job.state))) {
+          <app-tailored [job]="job" [resume]="job.resume" (changed)="answered()" />
+        }
+      </div>
+
+      @switch (view()) {
+        @case ('match') {
+          <div class="body">
+            <h3>Match score: {{ job.score }}</h3>
+            <ng-container [ngTemplateOutlet]="match" />
+            @if (job.asks; as asks) {
+              <div>
+                <h4>What the job asks for</h4>
+                <p>{{ asks.keywords.length ? keywordList(asks.keywords) : 'No skills are named in the posting.' }}</p>
+                @if (asks.note; as note) {
+                  <p class="muted">{{ note }}</p>
+                }
+              </div>
+            }
+          </div>
+        }
+        @case ('posting') {
+          <div class="body">
+            <p class="description">{{ job.description || 'The posting gave no description.' }}</p>
+          </div>
+        }
+        @case ('history') {
+          <div class="body">
+            <ol class="history">
+              @for (step of job.history; track $index) {
+                <li>{{ step.from === null ? 'Found by Nana' : stateLabel(step.to) }} <span class="muted">{{ timeAgo(step.at) }}</span></li>
+              }
+            </ol>
+          </div>
+        }
+      }
+
+      <div class="foot">
+        @if (job.state === 'questions' && questionsPart(); as part) {
+          <button type="submit" form="questions" class="primary" [disabled]="!part.ready() || part.busy()">
+            {{ part.busy() ? 'Saving…' : part.questions().length ? 'Save my answers' : 'Go on with this job' }}
+          </button>
+        }
+        @if (job.state === 'resume_ready' && resumePart(); as part) {
+          <button type="button" class="primary" [disabled]="part.busy()" (click)="part.approve()">Approve this resume</button>
+          @if (part.pdf(); as file) {
+            <a class="ghost" [href]="file.url" target="_blank" rel="noopener">Open the PDF</a>
+            <a class="quiet download" [href]="file.url" [download]="file.name">Download it</a>
+          }
+          <button type="button" class="quiet" [disabled]="part.busy()" (click)="part.again()">Tailor it again</button>
+        }
+        @for (action of actions(job); track action.to) {
+          <button
+            type="button"
+            [class]="action.kind === 'yes' ? 'primary' : job.state === 'review' || (action.to === 'applied' && canApply(job.state)) ? 'ghost' : 'quiet'"
+            [disabled]="busy().has(job.id)"
+            (click)="act(job, action)"
+          >
+            {{ action.label }}
+          </button>
+        }
+        @if (job.state === 'review') {
+          <span class="muted hint">Next: Nana asks what your resume doesn't show.</span>
+        } @else if (canApply(job.state)) {
+          <span class="muted hint">Press it after you submit the form.</span>
+        }
+      </div>
+
+      <ng-template #match>
+        <div class="two">
+          <div class="box">
+            <h4>You have</h4>
+            <p class="tags">
+              @for (skill of job.matched; track skill) {
+                <span class="tag good">{{ skill }}</span>
+              } @empty {
+                <span class="muted">Nothing the posting names.</span>
+              }
+            </p>
+          </div>
+          <div class="box">
+            <h4>Not in your profile</h4>
+            <p class="tags">
+              @for (skill of job.missing; track skill) {
+                <span class="tag">{{ skill }}</span>
+              } @empty {
+                <span class="muted">Nothing is missing.</span>
+              }
+            </p>
+          </div>
         </div>
-      }
-      @if (noQuestions(job); as sentence) {
-        <p class="muted">{{ sentence }}</p>
-      }
-      @if (job.state === 'questions') {
-        <app-questions [job]="job" (saved)="answered()" />
-      }
-      @if (job.resume && (job.state === 'resume_ready' || canApply(job.state))) {
-        <app-tailored [job]="job" [resume]="job.resume" (changed)="answered()" />
-      }
-      @if (canApply(job.state)) {
-        <app-apply [job]="job" />
-      }
-      @if (job.resume && canEmail(job.state)) {
-        <app-email [job]="job" (changed)="answered()" />
-      }
-      <h3>Match score: {{ job.score }}</h3>
-      @if (job.matched.length) {
-        <p>You have: {{ job.matched.join(', ') }}</p>
-      }
-      @if (job.missing.length) {
-        <p>Not in your profile: {{ job.missing.join(', ') }}</p>
-      }
-      @if (job.asks; as asks) {
-        <h3>What the job asks for</h3>
-        <p>{{ asks.keywords.length ? keywordList(asks.keywords) : 'No skills are named in the posting.' }}</p>
-        @if (asks.note; as note) {
-          <p class="muted">{{ note }}</p>
-        }
-      }
-      <h3>What happened</h3>
-      <ol class="history">
-        @for (step of job.history; track $index) {
-          <li>{{ step.from === null ? 'Found by Nana' : stateLabel(step.to) }} <span class="muted">{{ timeAgo(step.at) }}</span></li>
-        }
-      </ol>
-      <h3>Description</h3>
-      <p class="description">{{ job.description || 'The posting gave no description.' }}</p>
-      @if (safeUrl(job.credit.url); as href) {
-        <p class="meta">Listing from <a [href]="href" target="_blank" rel="noopener">{{ job.credit.label }}</a></p>
-      }
+      </ng-template>
     </aside>
   }
 </div>

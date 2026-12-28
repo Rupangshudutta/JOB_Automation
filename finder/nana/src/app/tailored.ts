@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import type { ResumeContent } from '../../../src/agents/draft';
 import type { FactStore } from '../../../src/agents/facts';
@@ -11,13 +12,18 @@ import { pdfName, resumePdf } from '../../../src/web/resume-pdf';
 import { Assistant } from './assistant';
 import { Board } from './board';
 import { describeError } from './describe-error';
+import { newWords } from './format';
 import { JobsApi } from './jobs-api';
 import { ProfileStore } from './profile-store';
 
-/** The resume for one job: its score, every line that changed, the PDF, and the person's decision. */
+/**
+ * The resume for one job: its score, every line that changed, the PDF, and the person's decision.
+ * The buttons for the decision are in the foot of the job's panel.
+ */
 @Component({
   selector: 'app-tailored',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [NgTemplateOutlet],
   templateUrl: './tailored.html',
   styleUrls: ['./form.css', './tailored.css'],
 })
@@ -32,10 +38,17 @@ export class Tailored {
   /** Something about the job is different now, so the page should read it again. */
   readonly changed = output<void>();
 
-  protected readonly busy = signal(false);
+  readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly pdf = signal<{ url: string; name: string } | null>(null);
+  readonly pdf = signal<{ url: string; name: string } | null>(null);
+  protected readonly newWords = newWords;
   protected readonly good = computed(() => this.resume().score >= GOOD_SCORE);
+  /** The score in a few words, with the reason when it is low. */
+  protected readonly verdict = computed(() => {
+    const { missing } = this.resume();
+    if (this.good()) return 'Above 95, good to go';
+    return missing.length ? `Not above 95, because the job also asks for ${missing.join(', ')}` : 'Not above 95';
+  });
   protected readonly lines = computed(() => this.resume().content.entries.flatMap((entry) => entry.groups.flatMap((group) => group.bullets.filter((bullet) => bullet.changed))));
   protected readonly summaryChanged = computed(() => this.resume().content.summary !== this.resume().content.sourceSummary);
 
@@ -92,11 +105,11 @@ export class Tailored {
     });
   }
 
-  protected approve(): Promise<void> {
+  approve(): Promise<void> {
     return this.act(async () => void (await this.board.move(this.job(), 'ready_to_apply')));
   }
 
-  protected again(): Promise<void> {
+  again(): Promise<void> {
     return this.act(() => this.assistant.again(this.job()));
   }
 

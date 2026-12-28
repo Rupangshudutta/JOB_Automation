@@ -1,5 +1,6 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import type { JobKeyword } from '../../../src/agents/job';
 import {
   LISTS,
@@ -45,6 +46,42 @@ const ACTIONS: Readonly<Record<ListId, readonly Action[]>> = {
   rejected: [{ to: 'review', label: 'Back to review', kind: 'plain' }],
 };
 
+/** The way of every job. The panel shows how far this one is. */
+const STEPS = ['Approve', 'Questions', 'Resume', 'Form and email', 'Applied'] as const;
+const DONE = STEPS.length;
+const STEP_OF: Readonly<Record<ApplicationState, number>> = {
+  review: 0,
+  approved: 1,
+  questions: 1,
+  tailoring: 2,
+  resume_ready: 2,
+  ready_to_apply: 3,
+  filling: 3,
+  needs_answers: 3,
+  ready_to_submit: 3,
+  applied: DONE,
+  interview: DONE,
+  closed: DONE,
+  rejected: 0,
+};
+/** Said in the panel when Nana has nothing more to do. */
+const OVER: Readonly<Partial<Record<ApplicationState, string>>> = {
+  applied: 'You applied to this job. When the employer answers, say so below.',
+  interview: 'You have an interview for this job.',
+  closed: 'This job is closed.',
+  rejected: 'You rejected this job. Refresh never brings it back.',
+};
+/** What the panel shows about a job. "step" is where the work is. */
+const VIEWS = [
+  { id: 'step', label: 'This step' },
+  { id: 'match', label: 'Match' },
+  { id: 'posting', label: 'Posting' },
+  { id: 'history', label: 'History' },
+] as const;
+type View = (typeof VIEWS)[number]['id'];
+/** How much of the posting stands beside Approve. The rest is one press away. */
+const EXCERPT = 600;
+
 /** Sources one Refresh asks. There are far more, so the next Refresh goes on with the others. */
 const SOURCES_PER_REFRESH = 10;
 const HOUR = 3_600_000;
@@ -60,7 +97,7 @@ const POSTED = [
 @Component({
   selector: 'app-jobs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Apply, Email, Questions, Tailored],
+  imports: [Apply, Email, NgTemplateOutlet, Questions, Tailored],
   templateUrl: './jobs.html',
   styleUrl: './jobs.css',
 })
@@ -73,6 +110,8 @@ export class Jobs {
 
   protected readonly lists = LISTS;
   protected readonly posted = POSTED;
+  protected readonly steps = STEPS;
+  protected readonly views = VIEWS;
   protected readonly scoreBand = scoreBand;
   protected readonly timeAgo = timeAgo;
   protected readonly safeUrl = safeUrl;
@@ -89,6 +128,11 @@ export class Jobs {
   protected readonly selected = signal<ApplicationDetail | null>(null);
   protected readonly selectedId = signal<string | null>(null);
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
+  /** Goes back to the step when another job is opened, or when this one moves on. */
+  protected readonly view = linkedSignal<string, View>({ source: () => `${this.selected()?.id} ${this.selected()?.state}`, computation: () => 'step' });
+  /** The step's own part of the panel. Its main button is in the foot. */
+  protected readonly questionsPart = viewChild(Questions);
+  protected readonly resumePart = viewChild(Tailored);
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
 
@@ -163,6 +207,30 @@ export class Jobs {
   /** What stands beside a job in the list: for an approved job, what it waits for. */
   protected chip(job: ApplicationSummary): string {
     return this.assistant.waitsFor(job)?.short ?? this.stateLabel(job.state);
+  }
+
+  /** How the words beside a job look: it waits for the person, or it is ready for the form, or Nana is on it. */
+  protected chipKind(job: ApplicationSummary): 'ask' | 'good' | '' {
+    if (job.state === 'ready_to_apply') return 'good';
+    const theirs = job.state === 'questions' || job.state === 'resume_ready' || job.state === 'needs_answers' || job.state === 'ready_to_submit';
+    return theirs || this.assistant.waitsFor(job)?.help ? 'ask' : '';
+  }
+
+  protected stepOf(job: ApplicationSummary): number {
+    return STEP_OF[job.state];
+  }
+
+  protected over(job: ApplicationSummary): string | null {
+    return OVER[job.state] ?? null;
+  }
+
+  protected excerpt(job: ApplicationDetail): string {
+    const text = job.description.trim();
+    return text.length > EXCERPT ? `${text.slice(0, text.lastIndexOf(' ', EXCERPT))}…` : text;
+  }
+
+  protected place(job: ApplicationSummary): string {
+    return [job.company, job.location ?? 'Location not stated', job.workMode !== 'unknown' && job.workMode, job.experienceMin !== null && `${job.experienceMin}+ years`].filter(Boolean).join(' · ');
   }
 
   /** Nana went straight to tailoring. Said out loud, because the person expects questions. */

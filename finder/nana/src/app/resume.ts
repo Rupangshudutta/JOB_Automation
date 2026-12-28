@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { bulletSources, describeProblem, parseContact, redact, toFactStore, type Contact, type FactStore } from '../../../src/agents/facts';
 import type { SavedAnswer } from '../../../src/agents/form';
 import { addBullet, readResume, setValue, tidy, type ReadResume } from '../../../src/agents/read-resume';
@@ -19,7 +19,10 @@ interface Open {
   under: number;
 }
 
-/** Reads the resume once, shows what could not be matched word for word, and saves the facts the person agrees with. */
+/**
+ * Reads the resume once, shows what could not be matched word for word, and saves the facts the person agrees with.
+ * From then on the page has no resume card. What is saved, and the account put inside this element, are in a drawer.
+ */
 @Component({
   selector: 'app-resume',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +51,7 @@ export class Resume {
   protected readonly open = signal<Open[]>([]);
   protected readonly saving = signal(false);
   private stopReading: AbortController | null = null;
+  private readonly drawer = viewChild.required<ElementRef<HTMLDialogElement>>('drawer');
 
   /** Find jobs has another resume than the one Nana read. */
   protected readonly newer = computed(() => {
@@ -64,6 +68,10 @@ export class Resume {
       untracked(() => this.contact.set(parseContact(text)));
       void sha256Hex(text).then((hash) => text === this.text() && this.source.set(hash));
     });
+  }
+
+  show(): void {
+    this.drawer().nativeElement.showModal();
   }
 
   /** Back from another tab, where Find jobs may have a resume or an AI now. What Nana is reading stays as it is. */

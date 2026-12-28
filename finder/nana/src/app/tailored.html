@@ -1,42 +1,23 @@
 @let made = resume();
-<section aria-labelledby="tailored-title">
-  <h3 id="tailored-title">Your resume for this job</h3>
-  <p>
-    <strong class="points" [class.good]="good()">{{ made.score }} of 100</strong>
-    <span class="muted"> It was {{ made.before }} before. This is Nana's own score, not the employer's.</span>
-  </p>
-  @if (!good()) {
-    <p>
-      This is not above 95.
-      @if (made.missing.length) {
-        The job also asks for {{ made.missing.join(', ') }}, and nothing you told Nana shows that.
-      }
-      You decide whether to use it.
-    </p>
-  }
-  @if (made.note) {
-    <p class="muted">{{ made.note }}</p>
-  }
-
+<ng-template #changes>
   @if (lines().length || summaryChanged()) {
-    <h4>What changed</h4>
     <ul class="changes">
+      <li class="head muted" aria-hidden="true"><span>Your line</span><span>For this job</span></li>
       @if (summaryChanged()) {
         <li>
-          <div class="muted">Summary</div>
           <del>{{ made.content.sourceSummary }}</del>
-          <ins>{{ made.content.summary }}</ins>
+          <ins>@for (part of newWords(made.content.sourceSummary ?? '', made.content.summary ?? ''); track $index) {@if (part.fresh) {<mark>{{ part.text }}</mark>} @else {{{ part.text }}}}</ins>
           @if (canEdit()) {
-            <button type="button" class="ghost" [disabled]="busy()" (click)="useMySummary()">Use my summary</button>
+            <button type="button" class="ghost" [disabled]="busy()" (click)="useMySummary()">Use mine<span class="visually-hidden"> for the summary</span></button>
           }
         </li>
       }
       @for (line of lines(); track line.sourceId) {
         <li>
           <del>{{ line.sourceText }}</del>
-          <ins>{{ line.text }}</ins>
+          <ins>@for (part of newWords(line.sourceText, line.text); track $index) {@if (part.fresh) {<mark>{{ part.text }}</mark>} @else {{{ part.text }}}}</ins>
           @if (canEdit()) {
-            <button type="button" class="ghost" [disabled]="busy()" (click)="useMine(line.sourceId)">Use my line</button>
+            <button type="button" class="ghost" [disabled]="busy()" (click)="useMine(line.sourceId)">Use mine</button>
           }
         </li>
       }
@@ -46,10 +27,10 @@
   }
   @if (dropped().length) {
     <h4>Left out, because it says little for this job</h4>
-    <ul class="changes">
+    <ul class="dropped">
       @for (line of dropped(); track line.id) {
         <li>
-          <p>{{ line.text }}</p>
+          <span class="muted">{{ line.text }}</span>
           @if (canEdit()) {
             <button type="button" class="ghost" [disabled]="busy()" (click)="useMine(line.id)">Put it back</button>
           }
@@ -57,24 +38,48 @@
       }
     </ul>
   }
-  @if (old() && job().state === 'resume_ready') {
-    <p>You saved a newer resume after this one was made. Tailor it again to use the new one.</p>
-  }
+</ng-template>
 
-  @if (error(); as message) {
-    <p class="banner error" role="alert">{{ message }}</p>
-  }
-  <div class="row">
-    @if (pdf(); as file) {
-      <a class="ghost" [href]="file.url" target="_blank" rel="noopener">Open the PDF</a>
-      <a class="ghost" [href]="file.url" [download]="file.name">Download it</a>
+@if (job().state === 'resume_ready') {
+  <section aria-labelledby="tailored-title">
+    <div class="verdict">
+      <strong class="points" [class.good]="good()">{{ made.score }}<span class="visually-hidden"> of 100</span></strong>
+      <div>
+        <h3 id="tailored-title">{{ verdict() }}</h3>
+        <p class="muted">
+          It was {{ made.before }} before. This is Nana's own score, not the employer's.
+          @if (!good()) {
+            @if (made.missing.length) {
+              Nothing you told Nana shows {{ made.missing.length === 1 ? 'that skill' : 'those skills' }}.
+            }
+            You decide whether to use it.
+          }
+        </p>
+        @if (made.note) {
+          <p class="muted">{{ made.note }}</p>
+        }
+      </div>
+    </div>
+    <ng-container [ngTemplateOutlet]="changes" />
+    @if (old()) {
+      <p class="banner ask">You saved a newer resume after this one was made. Tailor it again to use the new one.</p>
     }
-    @if (job().state === 'resume_ready') {
-      <button type="button" class="ghost approve" [disabled]="busy()" (click)="approve()">Approve this resume</button>
-      <button type="button" class="ghost" [disabled]="busy()" (click)="again()">Tailor it again</button>
-    }
-  </div>
-  @if (job().state === 'ready_to_apply') {
-    <p>You approved this resume.</p>
-  }
-</section>
+  </section>
+} @else {
+  <section aria-labelledby="tailored-title">
+    <div class="row">
+      <p class="grow"><strong id="tailored-title">Your resume for this job</strong><span class="muted"> {{ made.score }} of 100. You approved this resume.</span></p>
+      @if (pdf(); as file) {
+        <a class="ghost" [href]="file.url" target="_blank" rel="noopener">Open the PDF</a>
+        <a class="quiet" [href]="file.url" [download]="file.name">Download it</a>
+      }
+    </div>
+    <details>
+      <summary>See what changed</summary>
+      <ng-container [ngTemplateOutlet]="changes" />
+    </details>
+  </section>
+}
+@if (error(); as message) {
+  <p class="banner error" role="alert">{{ message }}</p>
+}

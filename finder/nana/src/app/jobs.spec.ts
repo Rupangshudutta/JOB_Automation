@@ -103,6 +103,21 @@ describe('Jobs', () => {
     expect(location.search).toBe('');
   });
 
+  it('shows the buttons of a job on its row, and only in the panel while a job is open', async () => {
+    await start([job(1), job(2)]);
+    expect(page().querySelectorAll('.jobs .actions')).toHaveLength(2);
+    page().querySelector<HTMLButtonElement>('.title')!.click();
+    http.expectOne(`${BASE}/${id(1)}`).flush({ ...job(1), description: '', asks: null, resume: null, form: null, email: null, history: [] } satisfies ApplicationDetail);
+    await settle();
+    expect(page().querySelectorAll('.jobs .actions')).toHaveLength(0);
+    expect(text('.steps [aria-current]')).toContain('Approve');
+    await press('Reject', '.foot');
+    http.expectOne(`${BASE}/${id(1)}/state`).flush({ state: 'rejected' });
+    await settle();
+    expect(page().querySelector('.detail')).toBeNull();
+    expect(page().querySelectorAll('.jobs .actions')).toHaveLength(1);
+  });
+
   it('ignores a second click while the first is running', async () => {
     await start([job(1)]);
     const button = page().querySelector<HTMLButtonElement>('.actions .no')!;
@@ -232,6 +247,7 @@ describe('Jobs', () => {
     } satisfies ApplicationDetail);
     await settle();
     expect(text('.detail')).toContain('<img src=x onerror=alert(1)> Apex');
+    await press('History', '.views');
     expect(text('.history')).toContain('Found by Nana');
     expect(page().querySelector('.detail img')).toBeNull();
     expect([...page().querySelectorAll('.detail a')].map((link) => link.getAttribute('href'))).toEqual(['https://lever.test/']);

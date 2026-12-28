@@ -10,8 +10,11 @@
       <a class="ghost" [class]="setup.hasAi() ? 'ai-on' : 'ai-off'" href="/?ai" title="Opens the AI settings on Find jobs">
         AI<span class="wide-only">:&nbsp;{{ setup.hasAi() ? 'on' : 'off' }}</span>
       </a>
+      @if (store.profile()) {
+        <button type="button" class="ghost" (click)="openDrawer()">Resume</button>
+      }
       @if (account.me(); as me) {
-        <button type="button" class="ghost" [attr.aria-expanded]="showAccount()" aria-controls="account" (click)="toggleAccount()">
+        <button type="button" class="ghost" [class.wide-only]="store.profile()" (click)="openDrawer()">
           <span class="name">{{ me.name }}</span>
         </button>
       }
@@ -19,55 +22,38 @@
   </div>
 </header>
 
-<div class="page">
-  <div class="intro">
-    <h1>Nana</h1>
-    <p class="muted">Jobs matched to your resume. Nothing is sent or submitted without you.</p>
-  </div>
-
-  @if (account.error(); as message) {
-    <p class="banner error" role="alert">{{ message }}</p>
+<main class="page">
+  @if (account.state() !== 'signed-in' && account.error()) {
+    <p class="banner error" role="alert">{{ account.error() }}</p>
   }
-
-  @if (showAccount() && account.me(); as me) {
-    <section id="account" class="card" aria-labelledby="account-title">
-      <h2 id="account-title">Your account</h2>
-      <p class="muted">Signed in as {{ me.email }}</p>
-      @if (confirmDelete()) {
-        <p><strong>Delete your account and everything stored with it?</strong> This cannot be undone here.</p>
-        <div class="row">
-          <button type="button" class="danger" [disabled]="account.busy()" (click)="deleteAccount()">Delete my account and data</button>
-          <button type="button" class="ghost" [disabled]="account.busy()" (click)="confirmDelete.set(false)">Keep my account</button>
+  @switch (account.state()) {
+    @case ('loading') {
+      <p class="muted" role="status">Opening Nana…</p>
+    }
+    @case ('failed') {
+      <button type="button" class="ghost" (click)="account.start()">Try again</button>
+    }
+    @case ('closed') {
+      <section class="card">
+        <h1>Nana is not open yet</h1>
+        <p>You can already <a href="/">find jobs that match your resume</a>, with no account.</p>
+      </section>
+    }
+    @case ('signed-out') {
+      <section class="sign-in" aria-labelledby="sign-in-title">
+        <div class="promise">
+          <h1>Nana prepares your applications</h1>
+          <ol>
+            <li>You approve the jobs you like</li>
+            <li>Nana asks what your resume doesn't say</li>
+            <li>It tailors your resume, and you check it</li>
+            <li>It fills the form and drafts the email</li>
+            <li>You submit and send, always</li>
+          </ol>
         </div>
-      } @else {
-        <div class="row">
-          <button type="button" class="ghost" [disabled]="account.busy()" (click)="signOut()">Sign out</button>
-          <a class="ghost" href="/api/nana/me/data" download="nana-my-data.json">Download my data</a>
-          <button type="button" class="ghost" (click)="confirmDelete.set(true)">Delete my account</button>
-          <a href="/privacy">Privacy</a>
-        </div>
-      }
-    </section>
-  }
-
-  <main>
-    @switch (account.state()) {
-      @case ('loading') {
-        <p class="muted" role="status">Opening Nana…</p>
-      }
-      @case ('failed') {
-        <button type="button" class="ghost" (click)="account.start()">Try again</button>
-      }
-      @case ('closed') {
-        <section class="card">
-          <h2>Nana is not open yet</h2>
-          <p>You can already <a href="/">find jobs that match your resume</a>, with no account.</p>
-        </section>
-      }
-      @case ('signed-out') {
-        <section class="card" aria-labelledby="sign-in-title">
+        <div>
           <h2 id="sign-in-title">Sign in to use Nana</h2>
-          <p>Nana keeps your jobs, answers and tailored resumes for you, so they need an account. Finding jobs does not.</p>
+          <p>Your jobs, answers and tailored resumes are kept in your account. Find jobs needs no account.</p>
           @if (account.googleClientId(); as clientId) {
             <app-google-button [clientId]="clientId" (credential)="account.signInWithGoogle($event)" />
           }
@@ -79,12 +65,37 @@
             </form>
           }
           <p class="muted">From Google we keep only your name, email address and account id. <a href="/privacy">What we store</a></p>
-        </section>
-      }
-      @case ('signed-in') {
-        <app-resume />
-        <app-jobs />
-      }
+        </div>
+      </section>
     }
-  </main>
-</div>
+    @case ('signed-in') {
+      <h1 class="visually-hidden">Nana</h1>
+      <app-resume>
+        @if (account.me(); as me) {
+          <section id="account" aria-labelledby="account-title">
+            <h3 id="account-title">Your account</h3>
+            <p class="muted">Signed in as {{ me.email }}</p>
+            @if (account.error(); as message) {
+              <p class="banner error" role="alert">{{ message }}</p>
+            }
+            @if (confirmDelete()) {
+              <p><strong>Delete your account and everything stored with it?</strong> This cannot be undone here.</p>
+              <div class="row">
+                <button type="button" class="danger" [disabled]="account.busy()" (click)="deleteAccount()">Delete my account and data</button>
+                <button type="button" class="ghost" [disabled]="account.busy()" (click)="confirmDelete.set(false)">Keep my account</button>
+              </div>
+            } @else {
+              <div class="row">
+                <button type="button" class="ghost" [disabled]="account.busy()" (click)="signOut()">Sign out</button>
+                <a class="ghost" href="/api/nana/me/data" download="nana-my-data.json">Download my data</a>
+                <button type="button" class="quiet" (click)="confirmDelete.set(true)">Delete my account</button>
+                <a href="/privacy">Privacy</a>
+              </div>
+            }
+          </section>
+        }
+      </app-resume>
+      <app-jobs />
+    }
+  }
+</main>
