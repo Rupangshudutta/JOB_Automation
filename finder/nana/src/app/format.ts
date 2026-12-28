@@ -32,3 +32,31 @@ export function scoreBand(score: number): ScoreBand {
   if (score >= 70) return 'strong';
   return score >= 40 ? 'ok' : 'weak';
 }
+
+/** The new line in parts. The fresh ones are the words that the old line does not have, or has somewhere else. */
+export function newWords(before: string, after: string): { text: string; fresh: boolean }[] {
+  const old = before.split(/\s+/).filter(Boolean);
+  const words = after.split(/(\s+)/).filter(Boolean); // the spaces are kept, as parts of their own
+  const same = (a: number, b: number): boolean => old[a]!.toLowerCase() === words[b]!.toLowerCase();
+  // kept[a][b]: how many words can stay from here on (the longest common subsequence).
+  const kept = Array.from({ length: old.length + 1 }, () => new Array<number>(words.length + 1).fill(0));
+  for (let a = old.length - 1; a >= 0; a--) {
+    for (let b = words.length - 1; b >= 0; b--) kept[a]![b] = same(a, b) ? kept[a + 1]![b + 1]! + 1 : Math.max(kept[a + 1]![b]!, kept[a]![b + 1]!);
+  }
+  const fresh = words.map(() => true);
+  for (let a = 0, b = 0; a < old.length && b < words.length; ) {
+    if (same(a, b)) {
+      fresh[b++] = false;
+      a++;
+    } else if (kept[a + 1]![b]! >= kept[a]![b + 1]!) a++;
+    else b++;
+  }
+  const parts: { text: string; fresh: boolean }[] = [];
+  words.forEach((word, b) => {
+    const isNew = word.trim() ? fresh[b]! : Boolean(fresh[b - 1] && fresh[b + 1]); // a space counts only between two new words
+    const last = parts.at(-1);
+    if (last?.fresh === isNew) last.text += word;
+    else parts.push({ text: word, fresh: isNew });
+  });
+  return parts;
+}

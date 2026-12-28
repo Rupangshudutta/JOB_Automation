@@ -1,4 +1,4 @@
-<h3>Apply</h3>
+<h3>Form</h3>
 @if (error(); as message) {
   <p class="banner error" role="alert">{{ message }}</p>
 }
@@ -82,7 +82,7 @@
   <details [open]="!site()">
     <summary>Apply by hand</summary>
     @if (safeUrl(job().applyUrl); as href) {
-      <p><a [href]="href" target="_blank" rel="noopener noreferrer">Open the job posting</a>, attach the PDF above, and press <strong>I applied myself</strong> when you are done.</p>
+      <p><a [href]="href" target="_blank" rel="noopener noreferrer">Open the job posting</a>, attach the PDF of your resume below, and press <strong>I applied myself</strong> when you are done.</p>
     }
     <dl>
       @for (item of details(); track item.label) {

@@ -128,7 +128,8 @@ describe('The resume and the questions', () => {
     });
     request.flush({ saved: true });
     await settle();
-    expect(text()).toContain('Asha R. Rao. Jobs and projects: 1. Lines: 2.');
+    expect(page.querySelector('#resume')).toBeNull(); // the card is gone, and what it saved is in the drawer
+    expect(page.querySelector('dialog')!.textContent).toContain('Asha R. Rao. Jobs and projects: 1. Lines: 2.');
   });
 
   it('shows the next person nothing of the one before', async () => {
@@ -190,6 +191,10 @@ describe('The resume and the questions', () => {
     await settle();
     type('app-questions .wide input', yes.detail);
     await settle();
+    await press('Posting'); // a look at the posting does not lose what is typed
+    expect(page.querySelector<HTMLElement>('app-questions')!.closest<HTMLElement>('.body')!.hidden).toBe(true);
+    await press('This step');
+    expect(page.querySelector<HTMLInputElement>('app-questions .wide input')!.value).toBe(yes.detail);
     await press('Save my answers');
     const answers = http.expectOne('/api/nana/answers');
     expect(answers.request.body).toEqual({ answers: [yes] });
@@ -227,11 +232,12 @@ describe('The resume and the questions', () => {
     await press('Check resume');
     await giveDetail({ state: 'resume_ready', asks, resume, read: true });
     // The PDF library loads and works in the background, which takes seconds on a busy computer.
-    await vi.waitFor(() => expect(page.querySelector('app-tailored a')?.getAttribute('href')).toBe('blob:pdf'), { timeout: 20_000 });
+    await vi.waitFor(() => expect(page.querySelector('.foot a')?.getAttribute('href')).toBe('blob:pdf'), { timeout: 20_000 });
     expect(text()).toContain(`${resume.score} of 100`);
     expect([...page.querySelectorAll('del, ins')].map((line) => line.textContent)).toEqual(['Developer.', TAILORED.summary, 'Built the quote approval workflow in Apex.', TAILORED.bullets[0]!.text]);
 
-    await press('Use my line');
+    [...page.querySelectorAll<HTMLButtonElement>('.changes button')].at(-1)!.click(); // the first one is for the summary
+    await settle();
     const kept = http.expectOne(`/api/nana/applications/${id}/resume`);
     const mine = kept.request.body as StoredResume;
     expect(mine.content.entries[0]!.groups[0]!.bullets[0]).toMatchObject({ text: 'Built the quote approval workflow in Apex.', changed: false });

@@ -1,17 +1,17 @@
-@if (questions().length) {
-  <form class="ask" (submit)="$event.preventDefault(); save()">
+<form id="questions" (submit)="$event.preventDefault(); save()">
+  @if (questions().length) {
     <h3>Nana has {{ questions().length === 1 ? 'a question' : questions().length + ' questions' }} for you</h3>
     <p class="muted">The job asks for these, and your resume doesn't show them. Nana remembers each answer, and only puts a skill in your resume if you say yes.</p>
     @for (item of questions(); track item.key) {
       <fieldset>
         <legend>
-          Have you used {{ item.skill }}? <span class="muted">{{ item.must ? 'Required' : 'Nice to have' }}</span>
+          Have you used {{ item.skill }}? <span class="tag" [class.ask]="item.must">{{ item.must ? 'Required' : 'Nice to have' }}</span>
         </legend>
-        <label class="choice">
+        <label class="pick">
           <input type="radio" [name]="item.key" [checked]="draft(item.key, item.likely)?.has === true" (change)="choose(item.key, true)" />
           Yes
         </label>
-        <label class="choice">
+        <label class="pick">
           <input type="radio" [name]="item.key" [checked]="draft(item.key, item.likely)?.has === false" (change)="choose(item.key, false)" />
           No
         </label>
@@ -23,18 +23,11 @@
         }
       </fieldset>
     }
-    @if (error(); as message) {
-      <p class="banner error" role="alert">{{ message }}</p>
-    }
-    <button type="submit" class="primary" [disabled]="!ready() || busy()">{{ busy() ? 'Saving…' : 'Save my answers' }}</button>
-  </form>
-} @else {
-  <div class="ask">
+  } @else {
     <h3>Nothing is left to answer</h3>
     <p>You have already answered what this job asks for.</p>
-    @if (error(); as message) {
-      <p class="banner error" role="alert">{{ message }}</p>
-    }
-    <button type="button" class="primary" [disabled]="busy()" (click)="save()">Go on with this job</button>
-  </div>
-}
+  }
+  @if (error(); as message) {
+    <p class="banner error" role="alert">{{ message }}</p>
+  }
+</form>

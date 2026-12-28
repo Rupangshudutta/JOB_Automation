@@ -1,4 +1,4 @@
-@if (store.loaded()) {
+@if (store.loaded() && (!store.profile() || again() || result() || progress())) {
   <section id="resume" class="card" tabindex="-1" aria-labelledby="resume-title">
     @if (error(); as message) {
       <p class="banner error" role="alert">{{ message }}</p>
@@ -52,45 +52,6 @@
           <button type="button" class="ghost" [disabled]="saving()" (click)="readAgain()">Read it again</button>
         </div>
       </form>
-    } @else if (store.profile() && !again()) {
-      @let profile = store.profile()!;
-      <h2 id="resume-title">Your resume</h2>
-      <p>
-        {{ profile.facts.contact.name }}. Jobs and projects: {{ profile.facts.entries.length }}. Lines: {{ lineCount(profile.facts) }}.
-        <span class="muted">Saved to your account {{ timeAgo(profile.updatedAt) }}.</span>
-      </p>
-      @if (newer()) {
-        <p class="banner ok" role="status">Find jobs has a newer resume. <button type="button" class="ghost" (click)="again.set(true)">Read the new one</button></p>
-      }
-      <details>
-        <summary>What Nana knows</summary>
-        <app-facts [facts]="profile.facts" />
-        @if (store.answers().length) {
-          <h3>Your answers about skills</h3>
-          <ul>
-            @for (answer of store.answers(); track answer.key) {
-              <li>
-                {{ answer.skill }}: {{ answer.has ? 'yes' : 'no' }}{{ answer.detail ? ', ' + answer.detail : '' }}
-                <button type="button" class="ghost" (click)="forget(answer.key)">Forget<span class="visually-hidden"> the answer about {{ answer.skill }}</span></button>
-              </li>
-            }
-          </ul>
-        }
-        @if (store.formAnswers().length) {
-          <h3>Your answers for application forms</h3>
-          <ul>
-            @for (item of store.formAnswers(); track item.company + item.key) {
-              <li>
-                {{ item.question }}: {{ item.answer }}
-                <button type="button" class="ghost" (click)="forgetFormAnswer(item)">Forget<span class="visually-hidden"> the answer to {{ item.question }}</span></button>
-              </li>
-            }
-          </ul>
-        }
-        @if (text() && !newer()) {
-          <button type="button" class="ghost" (click)="again.set(true)">Read my resume again</button>
-        }
-      </details>
     } @else if (!text()) {
       <h2 id="resume-title">Add your resume first</h2>
       <p>Choose it on <a href="/">Find jobs</a>, then come back here. Nana starts from the resume you use there.</p>
@@ -98,8 +59,10 @@
       <h2 id="resume-title">Set up an AI first</h2>
       <p>Nana needs one to read and tailor your resume. Open AI settings on <a href="/">Find jobs</a>, then come back here.</p>
     } @else {
-      <h2 id="resume-title">Let Nana read your resume</h2>
-      <p>Is this you? Nana takes these details out before your AI sees the resume, and uses them in your applications.</p>
+      <h2 id="resume-title">{{ again() ? 'Let Nana read your resume' : 'First, let Nana read your resume' }}</h2>
+      <p class="muted">
+        Nana needs this once, before it can ask you questions or tailor anything. Is this you? These details are taken out before your AI sees the resume, and used in your applications.
+      </p>
       <form (submit)="$event.preventDefault(); readAgain()">
         <div class="fields">
           <label class="wide">Full name <input #name required maxlength="100" [value]="contact().name" (input)="setContact('name', name.value)" /></label>
@@ -114,7 +77,58 @@
           }
         </div>
       </form>
-      <p class="muted">Your resume's text and these details are saved to your account when you agree with them. The file itself is not uploaded.</p>
+      <p class="muted">You check what Nana read before it is saved to your account. The file itself is not uploaded.</p>
     }
   </section>
 }
+@if (newer() && !again() && !result() && !progress()) {
+  <p class="banner ask" role="status">Find jobs has a newer resume. <button type="button" class="link" (click)="again.set(true)">Read the new one</button></p>
+}
+
+<dialog #drawer class="drawer" aria-labelledby="drawer-title" (click)="$event.target === drawer && drawer.close()">
+  <div>
+    <div class="drawer-head">
+      <h2 id="drawer-title">{{ store.profile() ? 'Your resume' : 'Your account' }}</h2>
+      <button type="button" class="ghost" (click)="drawer.close()">Close</button>
+    </div>
+    @if (store.profile(); as profile) {
+      <p>
+        {{ profile.facts.contact.name }}. Jobs and projects: {{ profile.facts.entries.length }}. Lines: {{ lineCount(profile.facts) }}.
+        <span class="muted">Saved to your account {{ timeAgo(profile.updatedAt) }}.</span>
+      </p>
+      @if (text()) {
+        <button type="button" class="ghost" (click)="again.set(true); drawer.close()">{{ newer() ? 'Read the new one' : 'Read my resume again' }}</button>
+      }
+      <details>
+        <summary>See what Nana read</summary>
+        <app-facts [facts]="profile.facts" />
+      </details>
+      @if (error(); as message) {
+        <p class="banner error" role="alert">{{ message }}</p>
+      }
+      @if (store.answers().length) {
+        <h3>Your answers about skills</h3>
+        <ul class="answers">
+          @for (answer of store.answers(); track answer.key) {
+            <li>
+              <span><strong>{{ answer.skill }}:</strong> {{ answer.has ? 'yes' : 'no' }}{{ answer.detail ? ', ' + answer.detail : '' }}</span>
+              <button type="button" class="quiet" (click)="forget(answer.key)">Forget<span class="visually-hidden"> the answer about {{ answer.skill }}</span></button>
+            </li>
+          }
+        </ul>
+      }
+      @if (store.formAnswers().length) {
+        <h3>Your answers for application forms</h3>
+        <ul class="answers">
+          @for (item of store.formAnswers(); track item.company + item.key) {
+            <li>
+              <span><strong>{{ item.question }}:</strong> {{ item.answer }}</span>
+              <button type="button" class="quiet" (click)="forgetFormAnswer(item)">Forget<span class="visually-hidden"> the answer to {{ item.question }}</span></button>
+            </li>
+          }
+        </ul>
+      }
+    }
+    <ng-content />
+  </div>
+</dialog>

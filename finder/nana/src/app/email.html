@@ -35,7 +35,7 @@
     @if (email.body) {
       <label class="wide">Subject <input #title required maxlength="300" [value]="subject()" (input)="subject.set(title.value)" /></label>
       <label class="wide">Email <textarea #text required rows="16" maxlength="10000" [value]="body()" (input)="body.set(text.value)"></textarea></label>
-      <p class="muted">The resume above goes along as a PDF. Nana never sends an email: you do.</p>
+      <p class="muted">Your resume for this job goes along as a PDF. Nana never sends an email: you do.</p>
       <div class="row">
         @if (gmail.available()) {
           <button type="button" class="primary" [disabled]="doing() !== null" (click)="form.reportValidity() && toGmail()">Make a Gmail draft</button>

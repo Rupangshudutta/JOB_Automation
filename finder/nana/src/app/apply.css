@@ -26,24 +26,20 @@ fieldset > select {
   min-height: 40px;
   padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
+  border-radius: 9px;
+  background: var(--bg);
   color: var(--ink);
   font: inherit;
 }
 
-h3 {
-  margin-top: 20px;
+:host > h3 {
+  margin: 0 0 8px;
+}
+
+ol {
+  padding-left: 20px;
 }
 
 code {
   overflow-wrap: anywhere;
-}
-
-.wide {
-  margin-bottom: 12px;
-}
-
-.primary + details {
-  margin-top: 12px;
 }

@@ -1,4 +1,19 @@
+.verdict {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+
+.verdict h3,
+.verdict p {
+  margin: 0;
+}
+
 .points {
+  flex: none;
+  font-size: 46px;
+  line-height: 1;
+  font-weight: 800;
   color: var(--warn);
 }
 
@@ -6,44 +21,88 @@
   color: var(--good);
 }
 
-h4 {
-  margin: 12px 0 4px;
+.grow {
+  flex: 1;
+  min-width: 200px;
+  margin: 0;
 }
 
-.changes {
+h4 {
+  margin: 16px 0 4px;
+  font-size: 15px;
+}
+
+ul {
   list-style: none;
-  margin: 0 0 12px;
   padding: 0;
+  container-type: inline-size;
 }
 
 .changes li {
-  border-left: 3px solid var(--line);
-  margin-bottom: 12px;
-  padding-left: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 88px;
+  gap: 4px 18px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.changes .head {
+  border: 0;
+  padding: 0 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+li button {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 14px;
 }
 
 del,
 ins {
-  display: block;
   text-decoration: none;
-  margin-bottom: 4px;
 }
 
 del {
   color: var(--muted);
 }
 
-del::before {
-  content: 'Was: ';
+mark {
+  background: var(--good-bg);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
 }
 
-ins::before {
-  content: 'Now: ';
-  font-weight: 600;
+.dropped li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 0;
 }
 
-.approve {
-  border-color: var(--good);
-  color: var(--good);
-  font-weight: 600;
+@container (max-width: 560px) {
+  .changes li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .changes .head {
+    display: none;
+  }
+
+  .changes button {
+    justify-self: start;
+  }
+
+  del::before {
+    content: 'Was: ';
+  }
+
+  ins::before {
+    content: 'Now: ';
+    font-weight: 600;
+  }
 }
