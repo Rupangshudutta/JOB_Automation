@@ -18,6 +18,7 @@ import { describeError } from './describe-error';
 import { Email } from './email';
 import { safeUrl, timeAgo } from './format';
 import { JobsApi } from './jobs-api';
+import { PasteJob } from './paste-job';
 import { ProfileStore } from './profile-store';
 import { Spending } from './spending';
 import { Questions } from './questions';
@@ -98,7 +99,7 @@ const POSTED = [
 @Component({
   selector: 'app-jobs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Apply, Email, NgTemplateOutlet, Questions, Tailored],
+  imports: [Apply, Email, NgTemplateOutlet, PasteJob, Questions, Tailored],
   templateUrl: './jobs.html',
   styleUrl: './jobs.css',
 })
@@ -126,6 +127,8 @@ export class Jobs {
   protected readonly searching = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly notice = signal<{ text: string; job?: ApplicationSummary } | null>(null);
+  /** The box for a pasted job is open. */
+  protected readonly pasting = signal(false);
   protected readonly selected = signal<ApplicationDetail | null>(null);
   protected readonly selectedId = signal<string | null>(null);
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
@@ -315,6 +318,22 @@ export class Jobs {
     } finally {
       this.searching.set(null);
     }
+  }
+
+  /** Shows the job that was pasted, wherever it is. Someone may paste one that Nana found, or that they rejected. */
+  protected async pasted({ id, added }: { id: string; added: boolean }): Promise<void> {
+    this.pasting.set(false);
+    this.error.set(null);
+    try {
+      await this.board.load();
+    } catch (error) {
+      this.error.set(describeError(error));
+    }
+    const job = this.all().find((item) => item.id === id);
+    if (!job) return;
+    this.follow(job);
+    const { label } = LISTS.find((item) => item.id === STATES[job.state].list)!;
+    this.notice.set({ text: added ? `${job.title} at ${job.company} is in To review.` : `You have this job already. It is in ${label}.` });
   }
 
   /** Returns a sentence for the person. A source that does not answer never stops the search in what is there. */

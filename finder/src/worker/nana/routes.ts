@@ -3,6 +3,7 @@
  */
 import { z } from "zod";
 import { AddJobsSchema, FitSchema, MoveSchema, STATES } from "../../core/applications";
+import { PastedJobSchema } from "../../core/pasted";
 import { ForgetAnswerSchema, ForgetFormAnswerSchema, SaveAnswersSchema, SaveFormAnswersSchema, SaveKeywordsSchema, SaveProfileSchema, StoredEmailSchema, StoredFormSchema, StoredResumeSchema } from "../../core/profile-data";
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
@@ -50,18 +51,21 @@ interface Call {
 
 /** The body, checked. A wrong one ends the request with a 400. */
 class BadBody extends Error {}
-async function body<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
-  const parsed = schema.safeParse(await readJson(request).catch(() => undefined));
+async function body<T>(request: Request, schema: z.ZodType<T>, maxBytes?: number): Promise<T> {
+  const parsed = schema.safeParse(await readJson(request, maxBytes).catch(() => undefined));
   if (!parsed.success) throw new BadBody("That request was not complete. Reload the page and try again.");
   return parsed.data;
 }
 
+/** Room for the longest posting in a script that needs three bytes for each letter. */
+const PASTED_BYTES = 96 * 1024;
 const NO_APPLICATION = "This job is not in your lists.";
 
 /** What each route does for a signed-in person. ":id" stands for one 32-character id. */
 const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
   "GET /applications": async ({ person }) => json({ applications: await person.applications() }),
   "POST /applications": async ({ person, request, now }) => json(await person.addJobs(await body(request, AddJobsSchema), now)),
+  "POST /applications/pasted": async ({ person, request, now }) => json(await person.addPasted(await body(request, PastedJobSchema, PASTED_BYTES), now)),
   "GET /applications/:id": async ({ person, id }) => {
     const application = await person.application(id);
     return application ? json(application) : problem(404, NO_APPLICATION);

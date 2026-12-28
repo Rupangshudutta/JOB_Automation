@@ -18,6 +18,7 @@
         <option [value]="option.hours">{{ option.label }}</option>
       }
     </select>
+    <button type="button" class="ghost" title="For a job from LinkedIn, Naukri or anywhere else" [attr.aria-expanded]="pasting()" (click)="pasting.set(!pasting())">Paste a job</button>
     <button type="button" class="ghost" title="Looks for new openings that fit your profile" [disabled]="searching() !== null || loading()" (click)="refresh()">
       {{ searching() ? 'Looking for jobs…' : 'Refresh' }}
     </button>
@@ -44,6 +45,10 @@
   }
 </div>
 
+@if (pasting()) {
+  <app-paste-job (added)="pasted($event)" (closed)="pasting.set(false)" />
+}
+
 @if (searching(); as sentence) {
   <p class="muted" role="status">{{ sentence }}</p>
 }
@@ -66,7 +71,7 @@
       <p class="empty">
         @switch (list()) {
           @case ('review') {
-            Nothing to review. Press Refresh to look for new openings. Your profile and what you look for are on <a href="/">Find jobs</a>.
+            Nothing to review. Press Refresh to look for new openings, or paste a job you found on LinkedIn or Naukri. Your profile and what you look for are on <a href="/">Find jobs</a>.
           }
           @case ('progress') {
             Jobs you approve are here until you have applied.
@@ -245,7 +250,7 @@
           <div class="body">
             <ol class="history">
               @for (step of job.history; track $index) {
-                <li>{{ step.from === null ? 'Found by Nana' : stateLabel(step.to) }} <span class="muted">{{ timeAgo(step.at) }}</span></li>
+                <li>{{ step.from === null ? (job.source === 'pasted' ? 'Pasted by you' : 'Found by Nana') : stateLabel(step.to) }} <span class="muted">{{ timeAgo(step.at) }}</span></li>
               }
             </ol>
           </div>

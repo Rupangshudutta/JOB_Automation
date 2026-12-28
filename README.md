@@ -283,7 +283,7 @@ Other local servers in short: Ollama needs `OLLAMA_ORIGINS` set to the site's ex
 | [Arbeitnow](https://www.arbeitnow.com/api/job-board-api) | Mostly Europe, office and remote | Free API without a key; link back | Yes |
 | [Jobicy](https://jobicy.com/jobs-rss-feed) | Remote | Keep Jobicy as the source with its own job link, ask at most hourly | Yes |
 | [We Work Remotely](https://weworkremotely.com/api-terms-and-guidelines), [Remotive](https://github.com/remotive-com/remote-jobs-api) | Remote | Terms forbid a public job search site | No |
-| LinkedIn, Naukri, Indeed | Everything | Terms forbid scraping | Never scraped; results offer a LinkedIn search link the visitor opens |
+| LinkedIn, Naukri, Indeed | Everything | Terms forbid scraping | Never scraped; results offer a LinkedIn search link the visitor opens, and **Paste a job** in Nana takes a posting the person copied |
 
 Which feeds, searches and companies are read is set in [`finder/config/sources.json`](finder/config/sources.json). Each shipped entry is one small unit of work: 112 in all, or 77 without an Adzuna key. One runs every 5 minutes, so a new site needs about 6 hours to read them all once. In Nana, **Refresh** asks the ten that waited longest at once, each at most once an hour. The company addresses came from web searches; one that is wrong shows as `gone` on `/api/sources` and harms nothing else.
 

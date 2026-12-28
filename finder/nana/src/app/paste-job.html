@@ -1,0 +1,18 @@
+<form (submit)="$event.preventDefault(); add()" aria-labelledby="paste-title">
+  <h2 id="paste-title">Paste a job</h2>
+  <p class="muted">For a job on LinkedIn, Naukri or any other site. Copy it from the title to the end of the description. Nana only reads what you paste, and never opens the site or your account there.</p>
+  <label class="wide">The posting <textarea #text rows="7" [value]="job().text" (input)="read(text.value)"></textarea></label>
+  <div class="fields">
+    <label class="wide">Its link <input #url type="url" placeholder="https://" [value]="job().url" (input)="set({ url: url.value })" /></label>
+    <label class="wide">Job title <input #title maxlength="200" [value]="job().title" (input)="set({ title: title.value })" /></label>
+    <label class="wide">Company <input #company maxlength="120" [value]="job().company" (input)="set({ company: company.value })" /></label>
+    <label class="wide">Place (optional) <input #place maxlength="200" [value]="job().location" (input)="set({ location: place.value })" /></label>
+  </div>
+  @if (error(); as message) {
+    <p class="banner error" role="alert">{{ message }}</p>
+  }
+  <div class="row">
+    <button type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Adding…' : 'Add this job' }}</button>
+    <button type="button" class="quiet" (click)="closed.emit()">Close</button>
+  </div>
+</form>

@@ -252,4 +252,51 @@ describe('Jobs', () => {
     expect(page().querySelector('.detail img')).toBeNull();
     expect([...page().querySelectorAll('.detail a')].map((link) => link.getAttribute('href'))).toEqual(['https://lever.test/']);
   });
+
+  describe('a pasted job', () => {
+    const POSTING = `Salesforce Developer\nInitech Technologies\n4.1\n120 Reviews\n2 - 5 years\nKolkata\nJob description\nBuild approvals in Apex and LWC for our sales teams, review code, and work with the people who use it every day.`;
+    const input = (n: number): HTMLInputElement => page().querySelectorAll<HTMLInputElement>('app-paste-job textarea, app-paste-job input')[n]!;
+    async function type(n: number, value: string): Promise<void> {
+      input(n).value = value;
+      input(n).dispatchEvent(new Event('input'));
+      await settle();
+    }
+
+    it('starts from what was pasted, is scored, and opens for review', async () => {
+      saveProfile();
+      await start([job(1)]);
+      await press('Paste a job');
+      await type(3, 'Initech'); // typed first: a guess must not replace it
+      await type(0, POSTING);
+      expect([2, 3, 4].map((n) => input(n).value)).toEqual(['Salesforce Developer', 'Initech', 'Kolkata']);
+      await press('Add this job');
+      expect(text('app-paste-job [role=alert]')).toContain("Add the posting's link");
+      http.expectNone(`${BASE}/pasted`);
+
+      await type(1, 'https://www.naukri.com/job-listings-1');
+      await press('Add this job');
+      const request = http.expectOne(`${BASE}/pasted`);
+      expect(request.request.body).toMatchObject({ title: 'Salesforce Developer', company: 'Initech', url: 'https://www.naukri.com/job-listings-1', experienceMin: 2, fit: { matched: expect.arrayContaining(['Apex']) } });
+      expect(request.request.body.fit.score).toBeGreaterThan(60);
+      request.flush({ id: id(2), added: true });
+      await settle();
+      const added = job(2, { title: 'Salesforce Developer', company: 'Initech' });
+      http.expectOne(BASE).flush({ applications: [job(1), added] });
+      await settle();
+      http.expectOne(`${BASE}/${id(2)}`).flush({ ...added, description: POSTING, asks: null, resume: null, form: null, email: null, history: [] } satisfies ApplicationDetail);
+      await settle();
+      expect(page().querySelector('app-paste-job')).toBeNull();
+      expect(text('.banner.ok')).toContain('Salesforce Developer at Initech is in To review.');
+      expect(text('.detail h2')).toBe('Salesforce Developer');
+    });
+
+    it('says what to do first when Nana has no profile to score it with', async () => {
+      await start([job(1)]);
+      await press('Paste a job');
+      await type(0, POSTING);
+      await type(1, 'https://www.linkedin.com/jobs/view/1');
+      await press('Add this job');
+      expect(text('app-paste-job [role=alert]')).toContain('Add your resume on Find jobs first.');
+    });
+  });
 });
