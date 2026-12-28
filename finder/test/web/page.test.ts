@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { SearchResponse } from "../../src/core/types";
+import { loadFound } from "../../src/web/found";
 
 const html = readFileSync(`${process.cwd()}/src/web/index.html`, "utf8");
 const body = html.slice(html.indexOf("<body>") + 6, html.indexOf("</body>"));
@@ -69,6 +70,11 @@ describe("page", () => {
     expect(search.body).toMatchObject({ mode: "auto", where: ["india"], how: ["remote", "hybrid"], includeUnclear: false });
     expect(JSON.stringify(search.body)).not.toContain("Kolkata"); // the resume text itself is never sent
     expect((search.body as { profile: { skills: { name: string }[] } }).profile.skills.map((skill) => skill.name)).toEqual(["Apex", "LWC"]);
+  });
+
+  it("keeps the jobs it showed for Nana's list, with their scores", () => {
+    expect(loadFound()!.jobs).toEqual([{ id: RESPONSE.matches[0]!.job.id, score: RESPONSE.matches[0]!.score, matched: RESPONSE.matches[0]!.matchedSkills, missing: RESPONSE.matches[0]!.missingSkills }]);
+    expect($("results-card").querySelector<HTMLAnchorElement>("a[href$='nana/']")!.textContent).toBe("Approve them in Nana");
   });
 
   it("says in a few words what is searched, and folds the choices on a phone once there are results", () => {

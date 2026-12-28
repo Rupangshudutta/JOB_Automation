@@ -12,6 +12,7 @@ import { scoreBand } from "../core/score";
 import { NEAR_WORK, SAME_WORK } from "../core/work";
 import { profileWithLlm, rerankWithLlm } from "./ai";
 import { extractText } from "./extract";
+import { clearFound, saveFound } from "./found";
 import { wireGoWithAi } from "./go-with-ai";
 import {
   clearSettings, DEFAULT_SETTINGS, defaultPreset, isLoopback, loadSettings, normalizeBaseUrl, presetFor, PRESETS, saveSettings,
@@ -283,6 +284,7 @@ function wireSaved(): void {
   $("clear-saved").addEventListener("click", () => {
     if (!confirm("Clear your resume, profile, search choices and AI settings (API keys included) from this browser?")) return;
     clearSaved();
+    clearFound();
     clearSettings();
     clearRun();
     saveHunterKey("");
@@ -327,6 +329,7 @@ async function runSearch(): Promise<void> {
     const data = (await response.json()) as SearchResponse & { error?: string };
     if (!response.ok) throw new Error(data.error ?? `Search failed (${response.status}).`);
     lastMatches = data.matches;
+    saveFound(lastMatches);
     llmFits = new Map();
     renderResults();
     renderSources(data.sources);

@@ -7,6 +7,7 @@ import type { StoredEmail, StoredForm, StoredKeywords, StoredResume } from '../.
 import { readPasted, type Pasted } from '../../../src/core/pasted';
 import { isGoodMatch, withoutFalseApex } from '../../../src/core/score';
 import type { SearchResponse, SourceCheck } from '../../../src/core/types';
+import { clearFound, loadFound } from '../../../src/web/found';
 import { loadSaved, profileFromFields, searchBody } from '../../../src/web/saved';
 
 const BASE = '/api/nana/applications';
@@ -88,6 +89,15 @@ export class JobsApi {
     const { mode, text } = saved.search;
     const job = readPasted(pasted, profileFromFields(saved.fields, saved.draft), mode === 'auto' ? undefined : text, Date.now());
     return firstValueFrom(this.http.post<{ id: string; added: boolean }>(`${BASE}/pasted`, job));
+  }
+
+  /** Puts the jobs from the last search on Find jobs in the review list. Null when none wait. */
+  async addFound(): Promise<AddResult | null> {
+    const found = loadFound();
+    if (!found) return null;
+    const result = await firstValueFrom(this.http.post<AddResult>(BASE, found));
+    clearFound(); // only now, so that a failed try is made again the next time
+    return result;
   }
 
   /** Searches with the profile and choices from Find jobs, and puts the good matches in the review list. */
