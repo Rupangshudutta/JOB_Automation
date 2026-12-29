@@ -253,6 +253,50 @@ describe('Jobs', () => {
     expect([...page().querySelectorAll('.detail a')].map((link) => link.getAttribute('href'))).toEqual(['https://lever.test/']);
   });
 
+  describe('the jobs from Find jobs', () => {
+    const FOUND = 'jobfinder.found';
+    const found = (...scores: number[]): string => JSON.stringify({ jobs: scores.map((score, n) => ({ id: id(n + 1), score, matched: ['Apex'], missing: [] })) });
+    /** The page starts with one job in the list, takes over what waits, and shows the list again. */
+    async function takeOver(answer: { added: number; known: number }): Promise<void> {
+      const request = http.expectOne((r) => r.method === 'POST' && r.url === BASE);
+      expect(request.request.body).toEqual(JSON.parse(found(80, 20)));
+      expect(localStorage.getItem(FOUND)).not.toBeNull(); // kept until the server has them
+      request.flush(answer);
+      await settle();
+      http.expectOne(BASE).flush({ applications: [job(1), job(2), job(9)] });
+      await settle();
+    }
+
+    it('are all in the list when Nana opens, weak ones too, and only once', async () => {
+      localStorage.setItem(FOUND, found(80, 20));
+      await start([job(9)]);
+      await takeOver({ added: 2, known: 0 });
+      expect(text('.banner.ok')).toContain('2 new jobs from Find jobs in To review.');
+      expect(titles()).toHaveLength(3);
+      expect(localStorage.getItem(FOUND)).toBeNull();
+    });
+
+    it('come in at once when Nana is open in another tab', async () => {
+      await start([job(9)]);
+      localStorage.setItem(FOUND, found(80, 20));
+      window.dispatchEvent(new StorageEvent('storage', { key: FOUND, newValue: found(80, 20) }));
+      await settle();
+      await takeOver({ added: 0, known: 2 });
+      expect(text('.banner.ok')).toContain('are in your lists already');
+      window.dispatchEvent(new StorageEvent('storage', { key: FOUND, newValue: null })); // taken out: nothing to do
+      await settle();
+    });
+
+    it('wait for the next time when the server does not answer', async () => {
+      localStorage.setItem(FOUND, found(80));
+      await start([job(9)]);
+      http.expectOne((r) => r.method === 'POST' && r.url === BASE).flush({ error: 'x' }, { status: 500, statusText: 'x' });
+      await settle();
+      expect(text('.banner.error')).not.toBe('');
+      expect(localStorage.getItem(FOUND)).not.toBeNull();
+    });
+  });
+
   describe('a pasted job', () => {
     const POSTING = `Salesforce Developer\nInitech Technologies\n4.1\n120 Reviews\n2 - 5 years\nKolkata\nJob description\nBuild approvals in Apex and LWC for our sales teams, review code, and work with the people who use it every day.`;
     const input = (n: number): HTMLInputElement => page().querySelectorAll<HTMLInputElement>('app-paste-job textarea, app-paste-job input')[n]!;

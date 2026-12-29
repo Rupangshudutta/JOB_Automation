@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import type { JobKeyword } from '../../../src/agents/job';
 import {
   LISTS,
@@ -11,6 +11,7 @@ import {
   type ListId,
 } from '../../../src/core/applications';
 import { scoreBand } from '../../../src/core/score';
+import { FOUND_KEY } from '../../../src/web/found';
 import { Apply } from './apply';
 import { Assistant, type Wait } from './assistant';
 import { Board } from './board';
@@ -183,9 +184,23 @@ export class Jobs {
     const asked = new URLSearchParams(location.search).has('find');
     if (asked) history.replaceState(null, '', location.pathname);
     void this.load().then(async () => {
+      const added = this.error() ? 0 : await this.addFound();
       // Also on a first visit with a saved profile, instead of showing an empty page.
-      if (!this.error() && (asked || (!this.all().length && this.api.hasProfile()))) await this.findJobs();
+      if (!this.error() && (asked || (!this.all().length && this.api.hasProfile()))) await this.findJobs(false, added);
       await this.assistant.run();
+    });
+    // Nana may be open already: in another tab during the search, or kept by the browser behind the Back button.
+    const search = (event: StorageEvent): void => {
+      if (event.key === FOUND_KEY && event.newValue) void this.addFound();
+    };
+    const back = (event: PageTransitionEvent): void => {
+      if (event.persisted) void this.addFound();
+    };
+    addEventListener('storage', search);
+    addEventListener('pageshow', back);
+    inject(DestroyRef).onDestroy(() => {
+      removeEventListener('storage', search);
+      removeEventListener('pageshow', back);
     });
   }
 
@@ -301,8 +316,23 @@ export class Jobs {
     return this.findJobs(true);
   }
 
-  /** Finds the jobs that fit, and shows everything again. */
-  private async findJobs(askSources = false): Promise<void> {
+  /** Takes over what the person found on Find jobs. Returns how many of those jobs are new here. */
+  private async addFound(): Promise<number> {
+    try {
+      const result = await this.api.addFound();
+      if (!result) return 0;
+      await this.board.load();
+      const { added } = result;
+      this.notice.set({ text: added ? `${added} new ${added === 1 ? 'job' : 'jobs'} from Find jobs in To review.` : 'The jobs you found on Find jobs are in your lists already.' });
+      return added;
+    } catch (error) {
+      this.error.set(describeError(error));
+      return 0;
+    }
+  }
+
+  /** Finds the jobs that fit, and shows everything again. `before` jobs were just added from Find jobs. */
+  private async findJobs(askSources = false, before = 0): Promise<void> {
     if (this.searching()) return;
     this.searching.set('Searching for jobs that fit you.');
     this.error.set(null);
@@ -312,7 +342,7 @@ export class Jobs {
       this.searching.set('Searching for jobs that fit you.');
       const { added, matches } = await this.api.findNew();
       await this.board.load();
-      this.notice.set({ text: `${this.summary(added, matches)}${asked}` });
+      this.notice.set({ text: `${this.summary(added + before, matches)}${asked}` });
     } catch (error) {
       this.error.set(describeError(error));
     } finally {

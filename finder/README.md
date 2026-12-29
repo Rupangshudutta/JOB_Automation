@@ -323,7 +323,7 @@ Find jobs stores nothing about visitors on the server. Nana keeps each signed-in
 | `sessionStorage` `jobfinder.llm.key` | The API key when Remember is not ticked | The tab closes |
 | `localStorage` `jobfinder.run` | The limit of AI tokens for one Go with AI run, and how many it has used | **Clear saved data** |
 
-Search results are not kept; press **Find jobs** again after a refresh.
+Search results are not kept on the page; press **Find jobs** again after a refresh. Which jobs they were waits in the browser (`src/web/found.ts`) until Nana is opened, or at once when it is open in another tab: Nana puts all of them in To review, sorted by score, and never brings back a rejected one.
 
 ## Code map
 
