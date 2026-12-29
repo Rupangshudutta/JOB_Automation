@@ -1,0 +1,37 @@
+# Compares the search by words and meaning with today's search on fixed test sets (finder/search-check/).
+# It never deploys. It asks Workers AI for new vectors only when the test texts change.
+name: Search check
+
+on:
+  pull_request:
+    paths: ["finder/search-check/**", ".github/workflows/search-check.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  vectors:
+    name: Make the test vectors with Workers AI
+    # Pull requests from forks never see the secrets.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: finder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: finder/package-lock.json
+      - run: npm ci
+      - run: node search-check/embed.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vectors
+          path: finder/search-check/vectors.json
