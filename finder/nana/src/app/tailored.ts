@@ -49,9 +49,12 @@ export class Tailored {
   protected readonly good = computed(() => this.resume().score >= GOOD_SCORE);
   /** The score in a few words, with the reason when it is low. */
   protected readonly verdict = computed(() => {
-    const { missing } = this.resume();
+    const { missing, content } = this.resume();
     if (this.good()) return 'Above 95, good to go';
-    return missing.length ? `Not above 95, because the job also asks for ${missing.join(', ')}` : 'Not above 95';
+    // A skill that the person added to this resume, and the job does not name, costs no points.
+    const learning = content.learning?.filter((skill) => this.job().asks?.keywords.some((item) => item.term === skill)) ?? [];
+    const reasons = [missing.length && `the job also asks for ${missing.join(', ')}`, learning.length && `you are still learning ${learning.join(', ')}`].filter(Boolean);
+    return reasons.length ? `Not above 95, because ${reasons.join(', and ')}` : 'Not above 95';
   });
   protected readonly lines = computed(() => this.resume().content.entries.flatMap((entry) => entry.groups.flatMap((group) => group.bullets.filter((bullet) => bullet.changed))));
   protected readonly summaryChanged = computed(() => this.resume().content.summary !== this.resume().content.sourceSummary);
