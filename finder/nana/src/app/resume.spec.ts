@@ -187,7 +187,11 @@ describe('The resume and the questions', () => {
     await press('Answer');
     await giveDetail({ state: 'questions', asks, read: true });
     expect(text()).toContain('Have you used Kubernetes? Required');
-    page.querySelector<HTMLInputElement>('app-questions input[type=radio]')!.click();
+    const [yesButton, learningButton] = page.querySelectorAll<HTMLInputElement>('app-questions input[type=radio]');
+    learningButton!.click();
+    await settle();
+    expect(page.querySelector('app-questions .wide input')).toBeNull(); // only a yes has a place where it was used
+    yesButton!.click();
     await settle();
     type('app-questions .wide input', yes.detail);
     await settle();

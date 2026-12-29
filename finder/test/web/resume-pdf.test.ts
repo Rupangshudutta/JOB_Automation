@@ -34,6 +34,12 @@ describe("the resume's PDF", () => {
     expect(places).toEqual([...places].sort((a, b) => a - b));
   });
 
+  it("names what is being learned as just that", async () => {
+    const { text } = await read(await resumePdf(contentOf({ learning: ["Power BI", "SAP"] }), contact));
+    expect(text).toContain("Currently learning: Power BI, SAP");
+    expect((await read(await resumePdf(contentOf(), contact))).text).not.toContain("Currently learning");
+  });
+
   it("goes on to a second page and never past a margin, even with a very long word", async () => {
     const content = buildContent(untouchedDraft(ASHA), ASHA);
     const [group] = content.entries[0]!.groups;

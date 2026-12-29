@@ -10,7 +10,7 @@ import type { PastedJob } from "../../core/pasted";
 import type { AboutMe, SaveProfile, StoredEmail, StoredForm, StoredKeywords, StoredResume, WrittenEmail } from "../../core/profile-data";
 import { sha256Hex } from "../../core/text";
 import type { SavedAnswer } from "../../agents/form";
-import type { SkillAnswer } from "../../agents/questions";
+import { choiceOf, type Choice, type SkillAnswer } from "../../agents/questions";
 import type { GoogleAccount } from "./google";
 
 const DAY_MS = 86_400_000;
@@ -83,6 +83,9 @@ const toSummary = (row: ApplicationRow): ApplicationSummary => ({
   read: row.read === 1,
   emailChecked: row.email_checked === 1,
 });
+
+/** How `skill_answers.has` is stored. */
+const HAS = { no: 0, yes: 1, learning: 2 } as const satisfies Record<Choice, number>;
 
 const randomHex = (bytes: number): string => [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -272,7 +275,7 @@ export class Person {
     const profile = profiles!.results[0] as { facts: string; source: string; updated_at: number } | undefined;
     return {
       profile: profile ? { facts: { ...JSON.parse(profile.facts), confirmed: [] }, source: profile.source, updatedAt: profile.updated_at } : null,
-      answers: (answers!.results as unknown as (Omit<SkillAnswer, "has"> & { has: number })[]).map((answer) => ({ ...answer, has: answer.has === 1 })),
+      answers: (answers!.results as unknown as (Omit<SkillAnswer, "has"> & { has: number })[]).map(({ has, ...answer }) => ({ ...answer, has: has === HAS.yes, ...(has === HAS.learning && { learning: true }) })),
       formAnswers: formAnswers!.results as unknown as SavedAnswer[],
       emails: emails!.results as unknown as WrittenEmail[],
     };
@@ -290,13 +293,13 @@ export class Person {
 
   async saveAnswers(answers: readonly SkillAnswer[], now: number): Promise<void> {
     await this.db.batch(
-      answers.map(({ key, skill, has, detail }) =>
+      answers.map(({ key, skill, detail, ...answer }) =>
         this.db
           .prepare(
             `INSERT INTO skill_answers (user_id, key, skill, has, detail, updated_at) VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT (user_id, key) DO UPDATE SET skill = excluded.skill, has = excluded.has, detail = excluded.detail, updated_at = excluded.updated_at`,
           )
-          .bind(this.id, key, skill, has ? 1 : 0, detail || null, now),
+          .bind(this.id, key, skill, HAS[choiceOf(answer)], detail || null, now),
       ),
     );
   }

@@ -50,6 +50,7 @@ const ContentSchema: z.ZodType<ResumeContent> = z.object({
   education: z.array(EducationSchema),
   certifications: z.array(line),
   additional: z.array(line),
+  learning: z.array(line).optional(),
 });
 const points = z.number().min(0).max(100);
 /** A tailored resume with how it came about. The PDF is made from this in the browser whenever it is needed. */

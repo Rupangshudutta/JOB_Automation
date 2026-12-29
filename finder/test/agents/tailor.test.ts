@@ -95,6 +95,19 @@ describe("the tailoring loop", () => {
     expect(result.report.score).toBeGreaterThanOrEqual(TARGET_SCORE);
   });
 
+  it("lists a skill that is being learned on its own, and never lets the AI claim it", async () => {
+    const more = [...keywords, { term: "Kafka", must: true }];
+    const told = withAnswers(facts, more, [{ key: "kafka", skill: "Kafka", has: false, learning: true, detail: null }]);
+    const claims = { ...good, summary: "Salesforce Developer with Apex and Kafka." };
+    const ai = new StandIn([claims, good]);
+    const result = await tailorResume(ai, told, more, { ...job, description: `${job.description}\n- Kafka` });
+    expect(ai.asked[0]).toMatch(/Never use them: Kafka/);
+    expect(ai.asked[1]).toContain("mentions Kafka");
+    expect(result.content.learning).toEqual(["Kafka"]);
+    expect(JSON.stringify({ ...result.content, learning: [] })).not.toContain("Kafka");
+    expect(result.report).toMatchObject({ missing: [], score: 100 });
+  });
+
   it("keeps a good draft when the AI fails later, and fails when there is none", async () => {
     const weak = { ...good, summary: "Salesforce Developer.", bullets: [{ id: "j1g1b2", text: "Cut PDF generation from about 12 s to 1 s." }] };
     expect(await tailorResume(new StandIn([weak, new Error("The provider is busy.")]), facts, keywords, job)).toMatchObject({ tailored: true, note: "The provider is busy." });

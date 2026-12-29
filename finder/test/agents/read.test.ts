@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Budgeted, BudgetError, type Ai } from "../../src/agents/ai";
 import { factLines, parseContact, toFactStore, type RawResume } from "../../src/agents/facts";
 import type { Job } from "../../src/agents/job";
-import { MAX_QUESTIONS, openQuestions, withAnswers, type SkillAnswer } from "../../src/agents/questions";
+import { missingSkills, openQuestions, withAnswers, type SkillAnswer } from "../../src/agents/questions";
 import { readJob } from "../../src/agents/read-job";
 import { addBullet, closestText, MAX_ROUNDS, mend, readResume, TooLongError } from "../../src/agents/read-resume";
 import { ASHA, MEERA } from "./people";
@@ -178,11 +178,19 @@ describe("questions before tailoring", () => {
     expect(openQuestions(ASHA, [{ term: "K8s", must: true }], [no])).toEqual([]);
   });
 
-  it(`are about ${MAX_QUESTIONS} skills at most for one job`, () => {
+  it("are about every skill that is missing, and an answered one can still be looked up", () => {
     const many = ["Kafka", "Kubernetes", "Terraform", "Docker", "Redis", "GraphQL", "Snowflake", "Tableau", "Jenkins", "Ansible"].map((term) => ({ term, must: true }));
     const asked = openQuestions(MEERA, many, []);
-    expect(asked).toHaveLength(MAX_QUESTIONS);
+    expect(asked).toHaveLength(many.length);
     expect(openQuestions(MEERA, many, asked.map(({ key, skill }) => ({ key, skill, has: false, detail: null })))).toEqual([]);
+    expect(missingSkills(MEERA, many)).toEqual(asked);
+  });
+
+  it("keep a skill that is being learned out of the facts", () => {
+    const learning = (term: string) => withAnswers(ASHA, [{ term, must: true }], [{ key: openQuestions(MEERA, [{ term, must: true }], [])[0]!.key, skill: term, has: false, learning: true, detail: null }]);
+    expect(learning("Kafka").confirmed).toEqual([{ skill: "Kafka", has: false, learning: true, detail: null }]);
+    expect(factLines(learning("Kafka")).join()).not.toContain("Kafka");
+    expect(learning("Apex").confirmed[0]!.learning).toBeUndefined(); // the resume shows it in use by now
   });
 
   it("make a yes a fact with the person's own words, and keep a no out", () => {

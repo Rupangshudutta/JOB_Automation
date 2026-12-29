@@ -41,6 +41,8 @@ export interface ResumeContent {
   certifications: string[];
   /** In the person's own words, from their answers. No AI rewrites these. */
   additional: string[];
+  /** Skills the person is learning now, in a line of their own. Missing in resumes made before there was such an answer. */
+  learning?: string[];
 }
 
 const oneLine = (value: string): string => value.replace(/\s+/g, " ").trim();
@@ -67,6 +69,7 @@ export function buildContent(draft: TailorDraft, facts: FactStore): ResumeConten
   const place = new Map(draft.skillsFirst.map((skill, index) => [skill.toLowerCase(), index]));
   const rank = (skill: string): number => place.get(skill.toLowerCase()) ?? place.size;
   const confirmed = facts.confirmed.filter((item) => item.has);
+  const learning = facts.confirmed.filter((item) => !item.has && item.learning).map((item) => item.skill);
   const skillGroups = facts.skillGroups.map((group) => ({ category: group.category, skills: [...group.skills].sort((a, b) => rank(a) - rank(b)) }));
   if (confirmed.length) skillGroups.push({ category: "Additional", skills: confirmed.map((item) => item.skill) });
 
@@ -80,6 +83,7 @@ export function buildContent(draft: TailorDraft, facts: FactStore): ResumeConten
     education: facts.education,
     certifications: facts.certifications,
     additional: confirmed.flatMap(({ skill, detail }) => (detail ? [detail.toLowerCase().includes(skill.toLowerCase()) ? detail : `${skill}: ${detail}`] : [])),
+    ...(learning.length && { learning }),
   };
 }
 
@@ -113,6 +117,7 @@ export function resumeText(content: ResumeContent): string {
     content.targetRole,
     experienceText(content),
     ...content.skillGroups.map((group) => group.skills.join(", ")),
+    content.learning?.join(", "),
     ...content.entries.map((entry) => `${entry.title} ${entry.organization ?? ""}`),
     ...content.education.map((item) => `${item.degree} ${item.institution}`),
     ...content.certifications,

@@ -29,8 +29,11 @@ export const EntrySchema = z.object({
 export const SkillGroupSchema = z.object({ category: text, skills: z.array(text.min(1)) });
 export const EducationSchema = z.object({ degree: text, institution: text, location: optional, dates: optional });
 export const ContactSchema = z.object({ name: text, location: optional, phone: optional, email: optional, links: z.array(z.string()).default([]) });
-/** A skill the resume does not show, answered by the person. `has: false` means "I have not used this". */
-export const ConfirmedSkillSchema = z.object({ skill: text.min(1), has: z.boolean(), detail: optional });
+/**
+ * A skill the resume does not show, answered by the person. `has: false` means "I have not used this". `learning` is not a claim
+ * of having it, so none of the functions below count it as a fact.
+ */
+export const ConfirmedSkillSchema = z.object({ skill: text.min(1), has: z.boolean(), learning: z.boolean().optional(), detail: optional });
 
 export const FactStoreSchema = z.object({
   contact: ContactSchema,
