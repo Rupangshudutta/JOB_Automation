@@ -1,6 +1,6 @@
 /**
  * Builds the browser extension into dist/extension (to load by hand) and dist/web/nana-extension.zip (the download on
- * the site). Runs after `vite build`, which empties dist/web.
+ * the site). Runs after `vite build`, which empties dist/web. A test gives it another folder than dist.
  */
 import { build } from "esbuild";
 import JSZip from "jszip";
@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 /** Where Nana lives. Put your own address in NANA_SITE when you deploy a copy. */
 const site = (process.env.NANA_SITE ?? "https://job-finder.rupangshusu.workers.dev").replace(/\/+$/, "");
-const out = `${root}dist/extension`;
+const dist = process.argv[2] ?? `${root}dist`;
+const out = `${dist}/extension`;
 const forms = ["https://*.greenhouse.io/*", "https://jobs.lever.co/*", "https://jobs.eu.lever.co/*", "https://jobs.ashbyhq.com/*"];
 
 const sizes = [16, 32, 48, 128];
@@ -47,8 +48,9 @@ await writeFile(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`
 await cp(`${root}src/extension/icons`, `${out}/icons`, { recursive: true });
 
 const zip = new JSZip();
+// No folder in the zip: Windows unzips into a folder named after it, and Chrome wants the one that has manifest.json right in it.
 // A fixed date, so that the same code always gives the same file.
 const files = (await readdir(out, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => `${entry.parentPath}/${entry.name}`.slice(out.length + 1));
-for (const name of files.sort()) zip.file(`nana-extension/${name}`, await readFile(`${out}/${name}`), { date: new Date(Date.UTC(2026, 0, 1)), createFolders: false });
-await mkdir(`${root}dist/web`, { recursive: true });
-await writeFile(`${root}dist/web/nana-extension.zip`, await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
+for (const name of files.sort()) zip.file(name, await readFile(`${out}/${name}`), { date: new Date(Date.UTC(2026, 0, 1)), createFolders: false });
+await mkdir(`${dist}/web`, { recursive: true });
+await writeFile(`${dist}/web/nana-extension.zip`, await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
