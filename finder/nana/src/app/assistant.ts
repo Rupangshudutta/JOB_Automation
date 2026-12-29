@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import type { Ai } from '../../../src/agents/ai';
-import { openQuestions, withAnswers, type SkillQuestion } from '../../../src/agents/questions';
+import { choiceOf, missingSkills, openQuestions, skillsInRequest, withAnswers, type SkillQuestion } from '../../../src/agents/questions';
 import { readJob } from '../../../src/agents/read-job';
-import { tailorResume } from '../../../src/agents/tailor';
+import { changeResume, ownResume, tailorResume } from '../../../src/agents/tailor';
 import type { ApplicationDetail, ApplicationState, ApplicationSummary } from '../../../src/core/applications';
+import { canImprove, propose } from '../../../src/core/resume-versions';
 import { loadSaved } from '../../../src/web/saved';
 import { AiSource } from './ai-source';
 import { Board } from './board';
@@ -24,6 +25,14 @@ export interface Wait {
   short: string;
   text: string;
   help: 'resume' | 'find-jobs' | 'limit' | 'go-on' | 'retry' | null;
+}
+
+/** A new version of a resume that the person asked for. */
+interface Remake {
+  /** In their own words, or null to start again from the resume and the answers. */
+  request: string | null;
+  /** Skills that the request names, and the person has or is learning. */
+  also: readonly string[];
 }
 
 /**
@@ -56,6 +65,12 @@ export class Assistant {
   /** Jobs that failed on this visit, and why. A reload, or the person, tries them again. */
   private readonly failed = signal<ReadonlyMap<string, string>>(new Map());
 
+  /** New versions that wait for their turn, by job. Only in this tab: until one is saved, nothing about the job has changed. */
+  private readonly remakes = signal<ReadonlyMap<string, Remake>>(new Map());
+  private readonly remakeErrors = signal<ReadonlyMap<string, string>>(new Map());
+  /** The job whose new version was just saved, so that the page reads it again. */
+  readonly remade = signal<{ job: string } | null>(null);
+
   /** Works through the approved jobs until each one has its resume or waits for the person. Safe to call at any time. */
   async run(): Promise<void> {
     if (this.running || this.halted() || !this.store.profile()) return;
@@ -64,7 +79,8 @@ export class Assistant {
     const work = async (): Promise<void> => {
       for (let job = this.next(); job; job = this.next()) {
         this.current.set(job.id);
-        await (READY.has(job.state) ? this.email(job) : job.read ? this.tailor(job) : this.read(job));
+        const remake = this.remakes().get(job.id);
+        await (remake ? this.remake(job, remake) : READY.has(job.state) ? this.email(job) : job.read ? this.tailor(job) : this.read(job));
       }
     };
     try {
@@ -138,18 +154,60 @@ export class Assistant {
     return this.run();
   }
 
-  /** Makes a new resume for a job that has one. */
-  async again(job: ApplicationSummary): Promise<void> {
-    this.forgive(job.id);
-    await this.attempt(job, async () => void (await this.board.move(job, 'tailoring')));
+  /** Makes a new version of a resume, beside the one in use. */
+  async improve(job: Pick<ApplicationSummary, 'id'>, remake: Remake): Promise<void> {
+    this.remakeErrors.update((all) => without(all, job.id));
+    if (!this.setup.hasAi()) {
+      this.remakeErrors.update((all) => new Map(all).set(job.id, 'Nana needs an AI for this. Set one up in AI settings on Find jobs, then come back here.'));
+      return;
+    }
+    this.remakes.update((all) => new Map(all).set(job.id, remake));
     await this.goOn();
+  }
+
+  /** What happens with the new version of this job's resume, or null when none is being made. */
+  improving(id: string): string | null {
+    if (!this.remakes().has(id)) return null;
+    if (this.current() === id) return this.doing() ?? 'Nana is making a new version.';
+    if (this.spending.reached()) return 'Nana stopped at your limit of AI tokens. Your resume is as it was.';
+    if (this.paused()) return 'You stopped Nana. Your resume is as it was.';
+    return 'Nana makes the new version as soon as it is done with another job.';
+  }
+  improveError(id: string): string | null {
+    return this.remakeErrors().get(id) ?? null;
+  }
+  /** The person does not want the new version any more. */
+  cancelImproving(id: string): void {
+    if (this.current() === id) this.request?.abort();
+    this.remakes.update((all) => without(all, id));
   }
 
   /** The skills to ask about for this job. */
   questions(job: ApplicationDetail): SkillQuestion[] {
     const profile = this.store.profile();
     if (!profile || !job.asks) return [];
-    return openQuestions(profile.facts, job.asks.keywords, this.store.answers(), (loadSaved()?.fields.skills ?? '').split(','));
+    return openQuestions(profile.facts, job.asks.keywords, this.store.answers(), this.typedSkills());
+  }
+
+  /** Every skill that the resume itself does not show, also the ones with an answer, because an answer can change. */
+  missing(job: ApplicationDetail): SkillQuestion[] {
+    const profile = this.store.profile();
+    return profile && job.asks ? missingSkills(profile.facts, job.asks.keywords, this.typedSkills()) : [];
+  }
+
+  /** The skills a request names that the resume itself does not show. */
+  named(job: ApplicationDetail, request: string): SkillQuestion[] {
+    const profile = this.store.profile();
+    return profile && job.asks ? skillsInRequest(request, profile.facts, job.asks.keywords) : [];
+  }
+
+  /** The person has this skill or is learning it, so a resume may name it. */
+  canUse(key: string): boolean {
+    return this.store.answers().some((answer) => answer.key === key && choiceOf(answer) !== 'no');
+  }
+
+  private typedSkills(): string[] {
+    return (loadSaved()?.fields.skills ?? '').split(',');
   }
 
   /** After new answers or a new resume: jobs that waited only for those go on. */
@@ -169,13 +227,15 @@ export class Assistant {
   /** "tailoring" is here too: that job was in work when the page was closed. */
   private next(): ApplicationSummary | undefined {
     if (this.halted()) return undefined;
+    const remade = this.board.all().find((job) => this.remakes().has(job.id)); // first, because the person waits for it
+    if (remade) return remade;
     const open = this.board.all().filter((job) => !this.failed().has(job.id));
     const toTailor = this.setup.hasAi() ? open.find((job) => job.state === 'approved' || job.state === 'tailoring') : undefined;
     return toTailor ?? open.find((job) => READY.has(job.state) && !job.emailChecked);
   }
 
   private forgive(id: string): void {
-    this.failed.update((all) => new Map([...all].filter(([key]) => key !== id)));
+    this.failed.update((all) => without(all, id));
   }
 
   /** Once the resume is approved: someone to write to, and an email that waits for the person. */
@@ -226,6 +286,43 @@ export class Assistant {
     });
   }
 
+  private async remake(job: ApplicationSummary, { request, also }: Remake): Promise<void> {
+    try {
+      let step = `Making a new version of your resume for "${job.title}" at ${job.company}.`;
+      this.doing.set(step);
+      const detail = await this.api.get(job.id);
+      const profile = this.store.profile();
+      if (!profile || !detail.resume || !detail.asks || !canImprove(detail.state)) throw new Error(LOCKED);
+      if (this.paused()) return;
+      const ai = this.askAi(() => step);
+      if (!ai) throw new Error('Set up an AI on Find jobs, then come back here.');
+      const { keywords } = detail.asks;
+      const skills = [...new Set([...(detail.resume.also ?? []), ...also])];
+      const facts = withAnswers(profile.facts, keywords, this.store.answers(), skills);
+      const onRound = (round: number, best?: number): void => {
+        step = `Making a new version of your resume for "${job.title}" at ${job.company}: round ${round}${best === undefined ? '' : `, ${best} of 100`}.`;
+        this.doing.set(step);
+      };
+      // Lines of an older resume cannot be matched with the new one, so then the person's own lines are the start.
+      const start = detail.resume.factsFrom === profile.updatedAt ? detail.resume.content : ownResume(facts, keywords, detail.title);
+      const { content, report, rounds, tailored, note, ...rest } = request
+        ? { ...(await changeResume(ai, facts, keywords, detail, request, start, onRound)), before: detail.resume.before }
+        : await tailorResume(ai, facts, keywords, detail, onRound);
+      if (this.halted() && !tailored) return;
+      const now = await this.api.get(job.id); // the person may have changed a line, or gone on to the form, in the meantime
+      if (!now.resume || !canImprove(now.state)) throw new Error(LOCKED);
+      const version = { content, score: report.score, missing: report.missing, before: rest.before, rounds, tailored, note: note?.slice(0, 2000) ?? null, factsFrom: profile.updatedAt, request, also: skills, madeAt: Date.now() };
+      if (!this.remakes().has(job.id)) return; // cancelled
+      await this.api.saveResume(job.id, propose(now.resume, version));
+      this.remakes.update((all) => without(all, job.id));
+      this.remade.set({ job: job.id });
+    } catch (error) {
+      if (this.halted() || !this.remakes().has(job.id)) return; // it goes on when the person says so, or they cancelled it
+      this.remakes.update((all) => without(all, job.id));
+      this.remakeErrors.update((all) => new Map(all).set(job.id, describeError(error)));
+    }
+  }
+
   /** The person's AI, with its progress shown behind the step it is for. */
   private askAi(step: string | (() => string)): Ai | null {
     this.request = new AbortController();
@@ -249,3 +346,7 @@ export class Assistant {
     }
   }
 }
+
+const LOCKED = 'This resume cannot change any more, because the application has gone on. Nothing was changed.';
+
+const without = <Value>(all: ReadonlyMap<string, Value>, id: string): ReadonlyMap<string, Value> => new Map([...all].filter(([key]) => key !== id));

@@ -1,0 +1,45 @@
+@if (error(); as message) {
+  <p class="banner error" role="alert">{{ message }}</p>
+}
+@if (working(); as sentence) {
+  <div class="row">
+    <p role="status">{{ sentence }}</p>
+    <button type="button" class="quiet" (click)="assistant.cancelImproving(job().id)">Cancel it</button>
+  </div>
+} @else {
+  @if (missing().length) {
+    <details [open]="!good()">
+      <summary>Raise the score: {{ missing().length === 1 ? 'one skill' : missing().length + ' skills' }} your resume doesn't show</summary>
+      <form (submit)="$event.preventDefault(); recreate()">
+        <p class="muted">Say yes only to what you have really used, because an interviewer will ask. "Learning it" gets a line of its own and never counts as experience.</p>
+        <app-skill-fields #skills group="raise" [questions]="missing()" />
+        <button type="submit" class="ghost" [disabled]="busy()">Recreate my resume</button>
+      </form>
+    </details>
+  } @else {
+    <p><button type="button" class="ghost" [disabled]="busy()" (click)="recreate()">Recreate my resume</button></p>
+  }
+  <form (submit)="$event.preventDefault(); change()">
+    <label class="wide">
+      <strong>Ask for a change</strong>
+      <textarea
+        #text
+        rows="2"
+        [attr.maxlength]="maxLength"
+        placeholder="For example: make it shorter, and put my CPQ work first"
+        [value]="request()"
+        (input)="write(text.value)"
+      ></textarea>
+    </label>
+    <div class="row">
+      @for (example of examples; track example) {
+        <button type="button" class="ghost" (click)="write(example)">{{ example }}</button>
+      }
+    </div>
+    @if (asks().length) {
+      <p>Your request names {{ asks().length === 1 ? 'a skill' : 'skills' }} that your resume doesn't show. Nana only adds what is true:</p>
+      <app-skill-fields #named group="request" [questions]="asks()" />
+    }
+    <button type="submit" class="ghost" [disabled]="busy() || !request().trim() || (asks().length > 0 && (named()?.answers()?.length ?? 0) < asks().length)">Make this version</button>
+  </form>
+}

@@ -36,7 +36,7 @@ export interface PastAnswer extends SearchDoc {
 }
 export const toPastAnswer = (id: string, question: string, answer: string): PastAnswer => ({ id, question, answer, text: `${question} ${answer}` });
 
-const BEST_LINES = 12;
+export const BEST_LINES = 12;
 /** The newest job is what an employer reads first, so it always brings a few lines. */
 const NEWEST_JOB_LINES = 3;
 

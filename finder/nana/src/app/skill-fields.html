@@ -1,0 +1,20 @@
+@for (item of questions(); track item.key) {
+  @let chosen = draft(item);
+  <fieldset>
+    <legend>
+      Have you used {{ item.skill }}? <span class="tag" [class.ask]="item.must">{{ item.must ? 'Required' : 'Nice to have' }}</span>
+    </legend>
+    @for (choice of choices; track choice.value) {
+      <label class="pick">
+        <input type="radio" [name]="group() + ' ' + item.key" [checked]="chosen?.choice === choice.value" (change)="choose(item, choice.value)" />
+        {{ choice.label }}
+      </label>
+    }
+    @if (chosen?.choice === 'yes') {
+      <label class="wide">
+        Where did you use it? One line, in your words. Nana can use it in your resume.
+        <input #detail maxlength="300" [value]="chosen?.detail ?? ''" (input)="describe(item, detail.value)" />
+      </label>
+    }
+  </fieldset>
+}

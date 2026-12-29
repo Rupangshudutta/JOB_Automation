@@ -100,6 +100,13 @@ it("a tailored resume is stored whole with its job, and a wrong one is refused",
   expect((await call(meera, "PUT", path, resume)).status).toBe(404);
   expect((await call(asha, "PUT", path, resume)).status).toBe(200);
   expect((await call(asha, "GET", `/applications/${job.id}`)).data.resume).toEqual(resume);
+
+  // A long resume with all its older versions is far above what other requests may hold.
+  const long = { ...resume, content: { ...resume.content, certifications: Array.from({ length: 12 }, () => "x".repeat(1900)) } };
+  const all = { ...long, proposed: { ...long, request: "Shorter", also: ["SAP"], madeAt: NOW }, older: [long, long, long, long, long] };
+  expect((await call(asha, "PUT", path, all)).status).toBe(200);
+  expect((await call(asha, "GET", `/applications/${job.id}`)).data.resume).toEqual(all);
+  expect((await call(asha, "PUT", path, { ...resume, older: Array(6).fill(resume) })).status).toBe(400);
 });
 
 it("answers on forms are kept once per question and employer, and what the form looked like stays with the job", async () => {

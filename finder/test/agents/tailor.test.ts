@@ -1,13 +1,13 @@
 /** The tailoring loop, with a stand-in for the AI. */
 import type { ZodType } from "zod";
 import { describe, expect, it } from "vitest";
-import type { Ai } from "../../src/agents/ai";
+import { THINKING_ROOM, tokensIn, type Ai } from "../../src/agents/ai";
 import { pickBullets } from "../../src/agents/evidence";
 import { FactStoreSchema, type FactStore } from "../../src/agents/facts";
 import type { Job, JobKeyword } from "../../src/agents/job";
 import { withAnswers } from "../../src/agents/questions";
 import { GOOD_SCORE, TARGET_SCORE } from "../../src/agents/score";
-import { leftOut, MAX_ROUNDS, tailorResume, wholeDraft, withOwnLine } from "../../src/agents/tailor";
+import { changeResume, leftOut, MAX_ROUNDS, tailorResume, wholeDraft, withOwnLine } from "../../src/agents/tailor";
 import { ASHA, MEERA } from "./people";
 
 const facts: FactStore = { ...ASHA, education: [{ degree: "B.Tech", institution: "Hill College", location: null, dates: null }] };
@@ -125,7 +125,7 @@ describe("the tailoring loop", () => {
     const long = { ...job, description: `${"About our story. ".repeat(600)}\nRequirements\n- Apex, LWC, SOQL, Angular` };
     const ai = new StandIn([good], 4096);
     await tailorResume(ai, facts, keywords, long);
-    expect(ai.asked[0]!.length).toBeLessThan(6000);
+    expect(tokensIn(ai.asked[0]!)).toBeLessThan(4096 - THINKING_ROOM - 500);
     expect(ai.asked[0]).toContain("- Apex, LWC, SOQL, Angular");
   });
 });
@@ -144,6 +144,50 @@ it("shows what was left out, and gives the person's own lines back", async () =>
   // A whole project that was dropped can come back too.
   const without = { ...content, entries: content.entries.filter((entry) => entry.id !== "p2") };
   expect(withOwnLine(without, facts, keywords, job.title, "p2g1b1").entries.map((entry) => entry.id)).toEqual(["j1", "p2"]);
+});
+
+describe("a change the person asks for", () => {
+  const lines = (content: { entries: { groups: { bullets: { sourceId: string; text: string }[] }[] }[] }) => content.entries.flatMap((entry) => entry.groups).flatMap((group) => group.bullets.map((bullet) => bullet.sourceId));
+  const start = async () => (await tailorResume(new StandIn([good]), facts, keywords, job)).content;
+
+  it("changes only what the AI names, and tells the person what it could not do", async () => {
+    const ai = new StandIn([{ bullets: [{ id: "j1g1b1", text: "Built quote approvals in Apex and LWC." }], remove: ["j1g1b2"], first: ["j1g1b3"], couldNot: "I kept every job." }]);
+    const before = await start();
+    const { content, note, rounds } = await changeResume(ai, facts, keywords, job, "Make it shorter, SOQL first", before);
+    expect(lines(content)).toEqual(["j1g1b3", "j1g1b1", "p2g1b1"]);
+    expect(content.entries[0]!.groups[0]!.bullets[1]!.text).toBe("Built quote approvals in Apex and LWC.");
+    expect([content.summary, note, rounds]).toEqual([before.summary, "I kept every job.", 1]);
+    expect(ai.asked[0]).toContain("REQUEST:\nMake it shorter, SOQL first");
+    expect(ai.asked[0]).toContain(good.bullets[0]!.text); // the wording now, not the resume's own
+
+    const again = new StandIn([{ bullets: [{ id: "j1g1b2", text: "Cut PDF generation from about 12 s to 1 s." }] }]);
+    const back = await changeResume(again, facts, keywords, job, "Bring the PDF work back", content);
+    expect(again.asked[0]).toMatch(/LEFT OUT NOW:\nj1g1b2/);
+    expect(lines(back.content)).toEqual(["j1g1b3", "j1g1b1", "j1g1b2", "p2g1b1"]);
+  });
+
+  it("refuses something untrue, and keeps a job that the AI wants to empty", async () => {
+    const untrue = { summary: "Salesforce Developer with Kubernetes." };
+    const ai = new StandIn([untrue, { summary: "Salesforce Developer in Apex, LWC and SOQL.", remove: ["j1g1b1", "j1g1b2", "j1g1b3", "p2g1b1"], couldNot: "Your resume does not show Kubernetes." }]);
+    const { content, note } = await changeResume(ai, facts, keywords, job, "Add Kubernetes", await start());
+    expect(ai.asked[1]).toContain("mentions Kubernetes");
+    expect(note).toContain("does not show Kubernetes");
+    expect(lines(content)).toEqual(["j1g1b1", "j1g1b3", "j1g1b2"]); // the project may go, the job may not
+    await expect(changeResume(new StandIn([untrue]), facts, keywords, job, "Add Kubernetes", await start())).rejects.toThrow(/something untrue.*Kubernetes/);
+  });
+
+  it("says so when nothing changed", async () => {
+    await expect(changeResume(new StandIn([{ couldNot: "That is in it already." }]), facts, keywords, job, "Add Apex", await start())).rejects.toThrow("Your AI changed nothing. That is in it already.");
+  });
+
+  it("gives a small local model fewer lines, room to answer, and leaves the other lines alone", async () => {
+    const many = FactStoreSchema.parse({ ...facts, entries: [{ ...facts.entries[0], groups: [{ id: "g", bullets: Array.from({ length: 32 }, (_, n) => ({ id: `b${n}`, text: `Built approval step ${n} in Apex ${"for the quote team and its partners ".repeat(4)}` })) }] }] });
+    const ai = new StandIn([{ summary: "Salesforce Developer in Apex." }], 4096);
+    const { content, note } = await changeResume(ai, many, keywords, { ...job, description: "Apex work. ".repeat(500) }, "Shorter summary", (await tailorResume(new StandIn([{ ...good, bullets: [] }]), many, [], job)).content);
+    expect(lines(content).length).toBeGreaterThan(15);
+    expect(note).toMatch(/holds 4,096 tokens, so Nana reworked \d+ lines/);
+    expect(tokensIn(ai.asked[0]!) + THINKING_ROOM).toBeLessThan(4096 - 1_000);
+  });
 });
 
 describe("the whole resume from the AI's lines", () => {
