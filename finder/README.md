@@ -208,7 +208,7 @@ The extension has no access to other sites until its button is pressed, and then
 
 It holds no answers. Nana's page decides each one (`src/agents/form.ts`), asks the person about the rest, and may suggest answers from the resume (`src/agents/form-answers.ts`). It never presses Submit and never ticks a consent box. For your own copy of the site, build with `NANA_SITE=https://your-address`.
 
-To load it: open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, press **Load unpacked** and choose the folder.
+To load it: open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, press **Load unpacked** and choose the folder that has `manifest.json` in it: `dist/extension`, or the one that unzipping the download gives.
 
 ## A pasted job
 
