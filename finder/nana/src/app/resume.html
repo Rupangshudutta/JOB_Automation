@@ -111,7 +111,7 @@
         <ul class="answers">
           @for (answer of store.answers(); track answer.key) {
             <li>
-              <span><strong>{{ answer.skill }}:</strong> {{ answer.has ? 'yes' : 'no' }}{{ answer.detail ? ', ' + answer.detail : '' }}</span>
+              <span><strong>{{ answer.skill }}:</strong> {{ answer.has ? 'yes' : answer.learning ? 'learning it' : 'no' }}{{ answer.detail ? ', ' + answer.detail : '' }}</span>
               <button type="button" class="quiet" (click)="forget(answer.key)">Forget<span class="visually-hidden"> the answer about {{ answer.skill }}</span></button>
             </li>
           }

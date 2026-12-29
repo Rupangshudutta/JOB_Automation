@@ -121,9 +121,10 @@ export async function resumePdf(content: ResumeContent, contact: Contact): Promi
     write(content.summary, { size: 10 });
   }
   const skills = content.skillGroups.filter((group) => group.skills.length);
-  if (skills.length) {
+  if (skills.length || content.learning?.length) {
     heading("Skills");
     for (const group of skills) write(`${group.category ? `${group.category}: ` : ""}${group.skills.join(", ")}`, { size: 10, above: 1 });
+    if (content.learning?.length) write(`Currently learning: ${content.learning.join(", ")}`, { size: 10, above: 1 });
   }
   for (const [kind, title] of [["job", "Professional Experience"], ["project", "Projects"]] as const) {
     const entries = content.entries.filter((entry) => entry.kind === kind);

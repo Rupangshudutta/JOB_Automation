@@ -67,6 +67,9 @@ it("answers are kept once per skill, can be changed, and can be forgotten", asyn
   const no = { key: "sap", skill: "SAP", has: false, detail: null };
   await call(asha, "PUT", "/answers", { answers: [no, kafka] });
   expect((await about(asha)).answers).toEqual([kafka, no]);
+  const learning = { ...no, learning: true };
+  await call(asha, "PUT", "/answers", { answers: [learning] });
+  expect((await about(asha)).answers).toEqual([kafka, learning]);
   await call(asha, "PUT", "/answers", { answers: [{ ...no, has: true, detail: "Payroll at Acme" }] });
   expect((await about(asha)).answers).toEqual([kafka, { key: "sap", skill: "SAP", has: true, detail: "Payroll at Acme" }]);
   await call(asha, "POST", "/answers/forget", { key: "sap" });

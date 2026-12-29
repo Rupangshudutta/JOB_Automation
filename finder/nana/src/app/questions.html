@@ -1,21 +1,19 @@
 <form id="questions" (submit)="$event.preventDefault(); save()">
   @if (questions().length) {
     <h3>Nana has {{ questions().length === 1 ? 'a question' : questions().length + ' questions' }} for you</h3>
-    <p class="muted">The job asks for these, and your resume doesn't show them. Nana remembers each answer, and only puts a skill in your resume if you say yes.</p>
+    <p class="muted">The job asks for these, and your resume doesn't show them. Nana remembers each answer. A yes goes into your resume. "Learning it" gets a line of its own, "Currently learning", and never counts as experience.</p>
     @for (item of questions(); track item.key) {
       <fieldset>
         <legend>
           Have you used {{ item.skill }}? <span class="tag" [class.ask]="item.must">{{ item.must ? 'Required' : 'Nice to have' }}</span>
         </legend>
-        <label class="pick">
-          <input type="radio" [name]="item.key" [checked]="draft(item.key, item.likely)?.has === true" (change)="choose(item.key, true)" />
-          Yes
-        </label>
-        <label class="pick">
-          <input type="radio" [name]="item.key" [checked]="draft(item.key, item.likely)?.has === false" (change)="choose(item.key, false)" />
-          No
-        </label>
-        @if (draft(item.key, item.likely)?.has) {
+        @for (choice of choices; track choice.value) {
+          <label class="pick">
+            <input type="radio" [name]="item.key" [checked]="draft(item.key, item.likely)?.choice === choice.value" (change)="choose(item.key, choice.value)" />
+            {{ choice.label }}
+          </label>
+        }
+        @if (draft(item.key, item.likely)?.choice === 'yes') {
           <label class="wide">
             Where did you use it? One line, in your words. Nana can use it in your resume.
             <input #detail maxlength="300" [value]="draft(item.key, item.likely)?.detail" (input)="describe(item.key, detail.value)" />
