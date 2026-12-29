@@ -9,7 +9,7 @@ const src = fileURLToPath(new URL("../src", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "search-check-"));
 const outfile = join(dir, "site.mjs");
 await build({
-  stdin: { contents: ["worker/search", "core/score", "core/skills", "core/text", "core/dedupe"].map((file) => `export * from "./${file}";`).join("\n"), resolveDir: src },
+  stdin: { contents: ["worker/search", "core/score", "core/skills", "core/text", "core/work"].map((file) => `export * from "./${file}";`).join("\n"), resolveDir: src },
   bundle: true, format: "esm", platform: "node", outfile, logLevel: "error",
 });
 export const site = await import(pathToFileURL(outfile).href);

@@ -1,5 +1,5 @@
 # Compares the search by words and meaning with today's search on fixed test sets (finder/search-check/).
-# It never deploys. It asks Workers AI for new vectors only when the test texts change.
+# It never deploys.
 name: Search check
 
 on:
@@ -10,12 +10,25 @@ permissions:
   contents: read
 
 jobs:
-  vectors:
-    name: Make the test vectors with Workers AI
+  compare:
+    name: Compare the two searches
     # Pull requests from forks never see the secrets.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: check_only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: check_only
+      PGDATABASE: postgres
     defaults:
       run:
         working-directory: finder
@@ -27,7 +40,8 @@ jobs:
           cache: npm
           cache-dependency-path: finder/package-lock.json
       - run: npm ci
-      - run: node search-check/embed.mjs
+      - name: Make the test vectors with Workers AI
+        run: node search-check/embed.mjs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -35,3 +49,7 @@ jobs:
         with:
           name: vectors
           path: finder/search-check/vectors.json
+      - name: The texts the site would send
+        run: node --no-warnings search-check/run.mjs plain plain
+      - name: The same jobs, each behind a long page about the company
+        run: node --no-warnings search-check/run.mjs intro plain
