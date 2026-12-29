@@ -11,7 +11,7 @@
     <details [open]="!good()">
       <summary>Raise the score: {{ missing().length === 1 ? 'one skill' : missing().length + ' skills' }} your resume doesn't show</summary>
       <form (submit)="$event.preventDefault(); recreate()">
-        <p class="muted">Say yes only to what you have really used, because an interviewer will ask. "Learning it" gets a line of its own and never counts as experience.</p>
+        <p class="muted">Say yes only to what you have really used, because an interviewer will ask. "Learning it" gets a line of its own, counts half in the score, and never counts as experience.</p>
         <app-skill-fields #skills group="raise" [questions]="missing()" />
         <button type="submit" class="ghost" [disabled]="busy()">Recreate my resume</button>
       </form>

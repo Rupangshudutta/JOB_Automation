@@ -34,6 +34,15 @@ describe("the score", () => {
     expect(optional.score).toBeLessThan(98);
   });
 
+  it("counts a skill that is being learned for half", () => {
+    const facts = (more: object) => ({ ...FACTS, confirmed: [{ skill: "Kafka", detail: null, ...more }] });
+    const of = (more: object) => score(FULL, must("Apex", "Kafka"), facts(more) as FactStore);
+    const [no, learning, yes] = [of({ has: false }), of({ has: false, learning: true }), of({ has: true })];
+    expect(yes.parts.keywords - learning.parts.keywords).toBeCloseTo(learning.parts.keywords - no.parts.keywords);
+    expect(learning).toMatchObject({ covered: ["Apex"], learning: ["Kafka"], missing: [] });
+    expect([no.missing, yes.learning]).toEqual([["Kafka"], []]);
+  });
+
   it("is lower when a skill is only listed although the resume shows it in use", () => {
     const report = score(draft(["b2", "Tested REST endpoints for partners."]), must("Apex"));
     expect(report).toMatchObject({ score: 90, onlyListed: ["Apex"], missing: [] });

@@ -105,7 +105,8 @@ describe("the tailoring loop", () => {
     expect(ai.asked[1]).toContain("mentions Kafka");
     expect(result.content.learning).toEqual(["Kafka"]);
     expect(JSON.stringify({ ...result.content, learning: [] })).not.toContain("Kafka");
-    expect(result.report).toMatchObject({ missing: [], score: 100 });
+    expect(result.report).toMatchObject({ missing: [], learning: ["Kafka"], covered: ["Apex", "LWC", "SOQL", "Angular"] });
+    expect(result.report.score).toBe(93); // 65 points for 5 keywords: 4 count in full, and this one for half
   });
 
   it("keeps a good draft when the AI fails later, and fails when there is none", async () => {

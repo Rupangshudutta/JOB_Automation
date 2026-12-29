@@ -342,6 +342,16 @@ describe('The resume and the questions', () => {
     expect(text()).toContain('You approved this resume.');
   });
 
+  it('says that a skill being learned holds the score back, and leaves out one the job does not name', async () => {
+    const { read } = await withResume('resume_ready', []);
+    const { content } = await tailorResume(ai!, facts as FactStore, [], job);
+    await press('Close');
+    page.querySelector<HTMLElement>('.jobs button')!.click();
+    await settle();
+    await read({ content: { ...content, learning: ['Kubernetes', 'Docker'] }, score: 70, before: 30, missing: [], rounds: 1, tailored: true, note: null, factsFrom: 1, also: ['Docker'] });
+    expect(page.querySelector('#tailored-title')!.textContent).toBe('Not above 95, because you are still learning Kubernetes');
+  });
+
   it('leaves the resume as it was when the new version fails or the form is being filled by then', async () => {
     const { read } = await withResume('ready_to_apply', []);
     ai!.fail = 'The provider is busy.';
