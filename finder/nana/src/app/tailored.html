@@ -40,7 +40,44 @@
   }
 </ng-template>
 
-@if (job().state === 'resume_ready') {
+@if (proposed(); as fresh) {
+  <section aria-labelledby="fresh-title">
+    <h3 id="fresh-title">Your new version is ready. Which one do you want?</h3>
+    @if (fresh.request) {
+      <p class="muted">You asked: {{ fresh.request }}</p>
+    }
+    <div class="two">
+      <div class="box"><span class="muted">The one you use now</span> <strong class="points" [class.good]="made.score >= goodScore">{{ made.score }}</strong></div>
+      <div class="box"><span class="muted">The new one</span> <strong class="points" [class.good]="fresh.score >= goodScore">{{ fresh.score }}</strong></div>
+    </div>
+    @if (fresh.missing.length) {
+      <p>Left out: {{ fresh.missing.join(', ') }}. Nothing you told Nana shows {{ fresh.missing.length === 1 ? 'it' : 'them' }}.</p>
+    }
+    @if (fresh.note) {
+      <p>{{ fresh.note }}</p>
+    }
+    @if (differences().length) {
+      <ul class="changes">
+        <li class="head muted" aria-hidden="true"><span>Now</span><span>New</span></li>
+        @for (line of differences(); track $index) {
+          <li>
+            <del>{{ line.before ?? 'Not in it' }}</del>
+            @if (line.after) {
+              <ins>@for (part of newWords(line.before ?? '', line.after); track $index) {@if (part.fresh) {<mark>{{ part.text }}</mark>} @else {{{ part.text }}}}</ins>
+            } @else {
+              <ins class="muted">Taken out</ins>
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>The words are the same. Only the order of the lines or skills can be different.</p>
+    }
+    @if (emailGone()) {
+      <p class="banner ask">The email you made for this job has the PDF you use now. If you take the new one, make that email again.</p>
+    }
+  </section>
+} @else if (job().state === 'resume_ready') {
   <section aria-labelledby="tailored-title">
     <div class="verdict">
       <strong class="points" [class.good]="good()">{{ made.score }}<span class="visually-hidden"> of 100</span></strong>
@@ -62,7 +99,7 @@
     </div>
     <ng-container [ngTemplateOutlet]="changes" />
     @if (old()) {
-      <p class="banner ask">You saved a newer resume after this one was made. Tailor it again to use the new one.</p>
+      <p class="banner ask">You saved a newer resume after this one was made. Recreate it to use the new one.</p>
     }
   </section>
 } @else {
@@ -79,6 +116,24 @@
       <ng-container [ngTemplateOutlet]="changes" />
     </details>
   </section>
+}
+@if (canImprove() && !proposed()) {
+  <app-improve [job]="job()" [resume]="made" />
+}
+@if (canImprove() && made.older?.length) {
+  <details>
+    <summary>Earlier versions ({{ made.older?.length }})</summary>
+    <ul class="dropped">
+      @for (version of made.older; track $index) {
+        <li>
+          <span>
+            {{ version.score }} of 100<span class="muted">{{ version.madeAt ? ', made ' + timeAgo(version.madeAt) : '' }}{{ version.request ? '. You asked: ' + version.request : '' }}</span>
+          </span>
+          <button type="button" class="ghost" [disabled]="busy()" (click)="goBack($index)">Use this one</button>
+        </li>
+      }
+    </ul>
+  </details>
 }
 @if (error(); as message) {
   <p class="banner error" role="alert">{{ message }}</p>

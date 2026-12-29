@@ -7,7 +7,8 @@
 import { z } from "zod";
 import { factLines, type FactStore } from "./facts";
 import type { JobKeyword } from "./job";
-import { canonicalTerm, supports } from "./terms";
+import { canonicalTerm, shows, supports } from "./terms";
+import { skillsNamed } from "./truth";
 
 export const SkillAnswerSchema = z.object({
   /** One name for all spellings of a skill (`canonicalTerm`), so "LWC" and "Lightning Web Components" are asked once. */
@@ -49,11 +50,20 @@ export function openQuestions(facts: FactStore, keywords: readonly JobKeyword[],
   return missingSkills(facts, keywords, typedSkills).filter((item) => !answered.has(item.key));
 }
 
-/** The resume's facts plus the person's answers, only for skills this job asks for. */
-export function withAnswers(facts: FactStore, keywords: readonly JobKeyword[], answers: readonly SkillAnswer[]): FactStore {
+/** Skills that the person's own request names and the resume does not show. Without a yes, the truth check would refuse them. */
+export function skillsInRequest(request: string, facts: FactStore, keywords: readonly JobKeyword[]): SkillQuestion[] {
+  const known = new Set(keywords.map((item) => canonicalTerm(item.term)));
+  const named = skillsNamed(request).filter((name) => !known.has(canonicalTerm(name)));
+  return missingSkills(facts, [...keywords.filter((item) => shows(item.term, request)), ...named.map((term) => ({ term, must: false }))]);
+}
+
+/** The resume's facts plus the person's answers, only for skills this job asks for, and for `also`: skills they want in this resume. */
+export function withAnswers(facts: FactStore, keywords: readonly JobKeyword[], answers: readonly SkillAnswer[], also: readonly string[] = []): FactStore {
   const byKey = new Map(answers.map((answer) => [answer.key, answer]));
   const lines = factLines(facts);
-  const confirmed = keywords.flatMap((item) => {
+  const asked = new Set(keywords.map((item) => canonicalTerm(item.term)));
+  const wanted = [...keywords, ...also.filter((term) => !asked.has(canonicalTerm(term))).map((term) => ({ term }))];
+  const confirmed = wanted.flatMap((item) => {
     const answer = byKey.get(canonicalTerm(item.term));
     return answer ? [{ skill: item.term, has: answer.has, detail: answer.detail, ...(answer.learning && !supports(item.term, lines) && { learning: true }) }] : [];
   });

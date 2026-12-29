@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Budgeted, BudgetError, type Ai } from "../../src/agents/ai";
 import { factLines, parseContact, toFactStore, type RawResume } from "../../src/agents/facts";
 import type { Job } from "../../src/agents/job";
-import { missingSkills, openQuestions, withAnswers, type SkillAnswer } from "../../src/agents/questions";
+import { missingSkills, openQuestions, skillsInRequest, withAnswers, type SkillAnswer } from "../../src/agents/questions";
 import { readJob } from "../../src/agents/read-job";
 import { addBullet, closestText, MAX_ROUNDS, mend, readResume, TooLongError } from "../../src/agents/read-resume";
 import { ASHA, MEERA } from "./people";
@@ -184,6 +184,14 @@ describe("questions before tailoring", () => {
     expect(asked).toHaveLength(many.length);
     expect(openQuestions(MEERA, many, asked.map(({ key, skill }) => ({ key, skill, has: false, detail: null })))).toEqual([]);
     expect(missingSkills(MEERA, many)).toEqual(asked);
+  });
+
+  it("find the skills a request names that the resume does not show", () => {
+    const named = (request: string) => skillsInRequest(request, ASHA, keywords).map((item) => [item.skill, item.must]);
+    expect(named("Stress Apex, and add K8s, Docker and Kafka")).toEqual([["Kubernetes", true], ["Kafka", false], ["Docker", false]]);
+    expect(named("Make it shorter and express it in simple words")).toEqual([]);
+    const facts = withAnswers(ASHA, keywords, [{ key: "docker", skill: "Docker", has: true, detail: null }], ["Docker", "Terraform"]);
+    expect(facts.confirmed).toEqual([{ skill: "Docker", has: true, detail: null }]);
   });
 
   it("keep a skill that is being learned out of the facts", () => {

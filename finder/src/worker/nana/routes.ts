@@ -59,6 +59,8 @@ async function body<T>(request: Request, schema: z.ZodType<T>, maxBytes?: number
 
 /** Room for the longest posting in a script that needs three bytes for each letter. */
 const PASTED_BYTES = 96 * 1024;
+/** Room for a resume with its older versions, up to seven in all. */
+const RESUME_BYTES = 512 * 1024;
 const NO_APPLICATION = "This job is not in your lists.";
 
 /** What each route does for a signed-in person. ":id" stands for one 32-character id. */
@@ -81,7 +83,7 @@ const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
   "PUT /applications/:id/keywords": async ({ person, request, id, now }) =>
     (await person.saveData(id, "keywords", await body(request, SaveKeywordsSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
   "PUT /applications/:id/resume": async ({ person, request, id, now }) =>
-    (await person.saveData(id, "resume", await body(request, StoredResumeSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
+    (await person.saveData(id, "resume", await body(request, StoredResumeSchema, RESUME_BYTES), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
   "PUT /applications/:id/form": async ({ person, request, id, now }) =>
     (await person.saveData(id, "form", await body(request, StoredFormSchema), now)) ? json({ saved: true }) : problem(404, NO_APPLICATION),
   "PUT /applications/:id/email": async ({ person, request, id, now }) =>

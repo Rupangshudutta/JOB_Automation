@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import type { JobKeyword } from '../../../src/agents/job';
 import {
   LISTS,
@@ -11,6 +11,7 @@ import {
   type ListId,
 } from '../../../src/core/applications';
 import { scoreBand } from '../../../src/core/score';
+import { canImprove } from '../../../src/core/resume-versions';
 import { FOUND_KEY } from '../../../src/web/found';
 import { Apply } from './apply';
 import { Assistant, type Wait } from './assistant';
@@ -171,6 +172,14 @@ export class Jobs {
       const job = this.all().find((item) => item.id === shown?.id);
       if (shown && job && (job.state !== shown.state || job.emailChecked !== shown.emailChecked)) void this.open(job);
     });
+    // A new version of the resume does not move the job, so it is read again for that.
+    effect(() => {
+      const { job } = this.assistant.remade() ?? {};
+      untracked(() => {
+        const shown = this.selected();
+        if (shown && shown.id === job) void this.open(shown);
+      });
+    });
     // A new step, like Nana's questions, starts at the top of the panel, so that it is never above what is on the screen.
     const step = computed(() => `${this.selected()?.id} ${this.selected()?.state}`);
     afterRenderEffect(() => {
@@ -217,6 +226,11 @@ export class Jobs {
   /** From the approved resume on, also after applying: an email can still help then. */
   protected canEmail(state: ApplicationState): boolean {
     return this.canApply(state) || STATES[state].list === 'applied';
+  }
+
+  /** A new version of the resume waits for the person's choice. */
+  protected hasNewResume(job: ApplicationDetail): boolean {
+    return canImprove(job.state) && !!job.resume?.proposed;
   }
 
   protected stateLabel(state: ApplicationState): string {

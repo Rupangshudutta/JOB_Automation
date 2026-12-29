@@ -78,6 +78,13 @@ function namesIn(text: string): { name: string; certain: boolean }[] {
   return found;
 }
 
+/** Where `text` names one skill of the dictionary. "Express" is one, "express" is not. */
+const mentions = ({ name, regex }: (typeof KNOWN_TERMS)[number], text: string): string[] =>
+  (text.match(new RegExp(regex.source, "gi")) ?? []).filter((match) => !EVERYDAY.has(name) || match !== match.toLowerCase());
+
+/** The skills and tools of the dictionary that `text` names. */
+export const skillsNamed = (text: string): string[] => KNOWN_TERMS.filter((term) => mentions(term, text).length).map(({ name }) => name);
+
 /**
  * Skills, tools and names in `text` that `known` does not have. Two passes:
  *   1. the skills dictionary, which knows every spelling, and
@@ -87,10 +94,10 @@ function namesIn(text: string): { name: string; certain: boolean }[] {
 export function unknownNames(text: string, known: string, posting = ""): string[] {
   const problems: string[] = [];
   let rest = text;
-  for (const { name, regex } of KNOWN_TERMS) {
+  for (const term of KNOWN_TERMS) {
+    const { name, regex } = term;
     const all = new RegExp(regex.source, "gi");
-    const mentions = (text.match(all) ?? []).filter((match) => !EVERYDAY.has(name) || match !== match.toLowerCase());
-    if (!mentions.length) continue;
+    if (!mentions(term, text).length) continue;
     if (!regex.test(known)) problems.push(name);
     rest = rest.replace(all, (match) => (match === match.toLowerCase() && EVERYDAY.has(name) ? match : " , "));
   }

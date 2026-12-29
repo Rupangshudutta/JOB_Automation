@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Ai } from '../../../src/agents/ai';
+import type { FactStore } from '../../../src/agents/facts';
+import { tailorResume } from '../../../src/agents/tailor';
 import type { ApplicationDetail } from '../../../src/core/applications';
 import type { StoredResume } from '../../../src/core/profile-data';
 import { save } from '../../../src/web/saved';
@@ -28,6 +30,8 @@ const READ = {
 
 const TAILORED = { summary: 'Developer who runs services on Kubernetes.', bullets: [{ id: 'j1g1b1', text: 'Built the approval workflow for quotes in Apex.' }], skillsFirst: [] };
 
+const CHANGED = { summary: 'Developer in Apex.', couldNot: 'I kept your job.' };
+
 /** Answers a resume with READ, a second look with the same wrong line, a posting with one skill, and a job with one reworded line. */
 class StandInAi implements Ai {
   readonly local = false;
@@ -37,7 +41,7 @@ class StandInAi implements Ai {
   completeJson: Ai['completeJson'] = (_system, user, schema) => {
     this.asked.push(user);
     if (this.fail) return Promise.reject(new Error(this.fail));
-    const answer = user.includes('VALUES:') ? { fixes: [] } : user.startsWith('RESUME:') ? READ : user.startsWith('JOB:') ? TAILORED : { keywords: [{ term: 'Kubernetes', must: true }] };
+    const answer = user.includes('VALUES:') ? { fixes: [] } : user.startsWith('RESUME:') ? READ : user.includes('REQUEST:') ? CHANGED : user.startsWith('JOB:') ? TAILORED : { keywords: [{ term: 'Kubernetes', must: true }] };
     return Promise.resolve(schema.parse(answer));
   };
 }
@@ -255,6 +259,103 @@ describe('The resume and the questions', () => {
     await giveDetail({ state: 'ready_to_apply', asks, resume: mine, read: true });
     expect(text()).toContain('You approved this resume.');
   }, 30_000);
+
+  /** A job whose resume is there already. Each save is what the page reads next. */
+  async function withResume(state: ApplicationDetail['state'], answers: object[]): Promise<{ save: () => Promise<StoredResume>; read: (resume?: StoredResume) => Promise<void> }> {
+    URL.createObjectURL = () => 'blob:pdf';
+    URL.revokeObjectURL = () => undefined;
+    saveResume();
+    const { content } = await tailorResume(ai!, facts as FactStore, [], job);
+    ai!.asked.length = 0;
+    let current: StoredResume = { content, score: 35, before: 30, missing: ['Kubernetes'], rounds: 1, tailored: true, note: null, factsFrom: 1 };
+    const read = async (resume = current): Promise<void> => giveDetail({ state, asks, resume, read: true });
+    await start([{ ...job, state, read: true }], known(answers));
+    await press('In progress');
+    page.querySelector<HTMLElement>('.jobs button')!.click();
+    await settle();
+    await read();
+    return {
+      read,
+      save: async () => {
+        const request = http.expectOne(`/api/nana/applications/${id}/resume`);
+        current = request.request.body as StoredResume;
+        request.flush({ saved: true });
+        await settle();
+        return current;
+      },
+    };
+  }
+
+  it('recreates a resume after an answer has changed, and the person chooses between the two', async () => {
+    const { read, save } = await withResume('resume_ready', [{ key: 'kubernetes', skill: 'Kubernetes', has: false, detail: null }]);
+    const choices = [...page.querySelectorAll<HTMLInputElement>('app-improve input[type=radio]')];
+    expect(choices.map((item) => item.checked)).toEqual([false, false, true]); // the earlier no
+    choices[0]!.click();
+    await settle();
+    await press('Recreate my resume');
+    const answers = http.expectOne('/api/nana/answers');
+    expect(answers.request.body.answers).toMatchObject([{ key: 'kubernetes', has: true }]);
+    answers.flush({ saved: true });
+    await settle();
+    await read(); // before the AI is asked
+    await read(); // and again before saving
+    const both = await save();
+    expect(both).toMatchObject({ score: 35, missing: ['Kubernetes'], proposed: { missing: [], request: null, before: expect.any(Number) }, older: [] });
+    expect(both.proposed!.score).toBeGreaterThan(35);
+    await read();
+    expect(text()).toContain('Your new version is ready. Which one do you want?');
+    expect(text()).toContain('Skill: Kubernetes');
+    expect(text()).not.toContain('Approve this resume');
+
+    await press('Use the new one');
+    expect(await save()).toMatchObject({ score: both.proposed!.score, older: [{ score: 35 }] });
+    await read();
+    expect(text()).toContain('Earlier versions (1)');
+    await press('Use this one');
+    expect(await save()).toMatchObject({ score: 35, older: [{ score: both.proposed!.score }] });
+    await read();
+  });
+
+  it('changes an approved resume on request, asks about a skill first, and leaves the job where it is', async () => {
+    const { read, save } = await withResume('ready_to_apply', []);
+    type('app-improve textarea', 'Shorter, and add Docker');
+    await settle();
+    await press('Make this version');
+    expect(ai!.asked).toEqual([]);
+    expect(text()).toContain("Your request names a skill that your resume doesn't show.");
+    const [, learning] = page.querySelectorAll<HTMLInputElement>('app-improve input[name^=request]');
+    learning!.click();
+    await settle();
+    await press('Make this version');
+    http.expectOne('/api/nana/answers').flush({ saved: true });
+    await settle();
+    await read();
+    await read();
+    const both = await save();
+    expect(ai!.asked).toHaveLength(1);
+    expect(both.proposed).toMatchObject({ request: 'Shorter, and add Docker', also: ['Docker'], note: 'I kept your job.', content: { summary: 'Developer in Apex.', learning: ['Docker'] } });
+    expect(both.content.summary).not.toBe('Developer in Apex.'); // the approved one stays in use
+    await read();
+    await press('Keep the old one');
+    expect(await save()).toMatchObject({ content: { summary: both.content.summary }, older: [{ request: 'Shorter, and add Docker' }] });
+    await read();
+    expect(text()).toContain('You approved this resume.');
+  });
+
+  it('leaves the resume as it was when the new version fails or the form is being filled by then', async () => {
+    const { read } = await withResume('ready_to_apply', []);
+    ai!.fail = 'The provider is busy.';
+    type('app-improve textarea', 'Shorter');
+    await settle();
+    await press('Make this version');
+    await read();
+    expect(page.querySelector('app-improve .banner.error')!.textContent).toContain('The provider is busy.');
+    ai!.fail = '';
+    await press('Make this version');
+    await read();
+    await giveDetail({ state: 'filling', asks, read: true });
+    expect(page.querySelector('app-improve .banner.error')!.textContent).toContain('cannot change any more');
+  });
 
   it('says why an approved job waits, and goes on by itself once the resume is saved', async () => {
     saveResume();

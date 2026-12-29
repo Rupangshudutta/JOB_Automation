@@ -8,11 +8,13 @@ import { GOOD_SCORE, scoreResume } from '../../../src/agents/score';
 import { leftOut, withOwnLine } from '../../../src/agents/tailor';
 import type { ApplicationDetail } from '../../../src/core/applications';
 import type { StoredResume } from '../../../src/core/profile-data';
+import { canImprove, differences, goBackTo, keepCurrent, useProposed } from '../../../src/core/resume-versions';
 import { pdfName, resumePdf } from '../../../src/web/resume-pdf';
 import { Assistant } from './assistant';
 import { Board } from './board';
 import { describeError } from './describe-error';
-import { newWords } from './format';
+import { newWords, timeAgo } from './format';
+import { Improve } from './improve';
 import { JobsApi } from './jobs-api';
 import { ProfileStore } from './profile-store';
 
@@ -23,7 +25,7 @@ import { ProfileStore } from './profile-store';
 @Component({
   selector: 'app-tailored',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet],
+  imports: [Improve, NgTemplateOutlet],
   templateUrl: './tailored.html',
   styleUrls: ['./form.css', './tailored.css'],
 })
@@ -42,6 +44,8 @@ export class Tailored {
   protected readonly error = signal<string | null>(null);
   readonly pdf = signal<{ url: string; name: string } | null>(null);
   protected readonly newWords = newWords;
+  protected readonly timeAgo = timeAgo;
+  protected readonly goodScore = GOOD_SCORE;
   protected readonly good = computed(() => this.resume().score >= GOOD_SCORE);
   /** The score in a few words, with the reason when it is low. */
   protected readonly verdict = computed(() => {
@@ -58,11 +62,22 @@ export class Tailored {
     const profile = this.store.profile();
     return profile && !this.old() ? leftOut(this.resume().content, profile.facts) : [];
   });
-  protected readonly canEdit = computed(() => this.job().state === 'resume_ready' && !this.old());
+  protected readonly canEdit = computed(() => this.job().state === 'resume_ready' && !this.old() && !this.working());
+
+  protected readonly canImprove = computed(() => canImprove(this.job().state));
+  private readonly working = computed(() => this.assistant.improving(this.job().id) !== null);
+  /** A new version that waits for the person's choice. */
+  protected readonly proposed = computed(() => (this.canImprove() ? (this.resume().proposed ?? null) : null));
+  protected readonly differences = computed(() => {
+    const proposed = this.proposed();
+    return proposed ? differences(this.resume().content, proposed.content) : [];
+  });
+  /** An email that was handed over already holds the PDF as it was then. */
+  protected readonly emailGone = computed(() => this.job().state === 'ready_to_apply' && !!this.job().email?.handedOver);
 
   constructor() {
     effect((onCleanup) => {
-      const { content } = this.resume();
+      const { content } = this.proposed() ?? this.resume();
       const contact = this.store.profile()?.facts.contact;
       const { company, title } = this.job();
       let url = '';
@@ -98,7 +113,7 @@ export class Tailored {
       const { asks, id, title } = this.job();
       const profile = this.store.profile();
       if (!asks || !profile) return;
-      const facts = withAnswers(profile.facts, asks.keywords, this.store.answers());
+      const facts = withAnswers(profile.facts, asks.keywords, this.store.answers(), this.resume().also);
       const content = change(this.resume().content, facts, asks.keywords);
       const { score, missing } = scoreResume(content, facts, asks.keywords, title);
       await this.api.saveResume(id, { ...this.resume(), content, score, missing });
@@ -109,8 +124,21 @@ export class Tailored {
     return this.act(async () => void (await this.board.move(this.job(), 'ready_to_apply')));
   }
 
-  again(): Promise<void> {
-    return this.act(() => this.assistant.again(this.job()));
+  /** The new version takes the place of the one in use, which stays among the older ones. */
+  useNew(): Promise<void> {
+    return this.choose(useProposed(this.resume()));
+  }
+
+  keepOld(): Promise<void> {
+    return this.choose(keepCurrent(this.resume()));
+  }
+
+  protected goBack(index: number): Promise<void> {
+    return this.choose(goBackTo(this.resume(), index));
+  }
+
+  private choose(resume: StoredResume): Promise<void> {
+    return this.act(async () => void (await this.api.saveResume(this.job().id, resume)));
   }
 
   private async act(step: () => Promise<void>): Promise<void> {

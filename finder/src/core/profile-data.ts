@@ -53,8 +53,10 @@ const ContentSchema: z.ZodType<ResumeContent> = z.object({
   learning: z.array(line).optional(),
 });
 const points = z.number().min(0).max(100);
-/** A tailored resume with how it came about. The PDF is made from this in the browser whenever it is needed. */
-export const StoredResumeSchema = z.object({
+/** What a person may write to Nana about one resume. */
+export const MAX_REQUEST_CHARS = 500;
+/** One version of a tailored resume, with how it came about. The PDF is made from this in the browser whenever it is needed. */
+export const ResumeVersionSchema = z.object({
   content: ContentSchema,
   score: points.int(),
   /** What the resume scored before Nana reworded it. */
@@ -66,6 +68,21 @@ export const StoredResumeSchema = z.object({
   note: line.nullable(),
   /** When the facts it was made from were saved. With newer facts, it should be made again. */
   factsFrom: z.number().int(),
+  /** What the person asked for in their own words, for a version that was made that way. */
+  request: z.string().max(MAX_REQUEST_CHARS).nullable().optional(),
+  /** Skills that the job does not name and the person wants in this resume. */
+  also: z.array(z.string().max(80)).max(40).optional(),
+  madeAt: z.number().int().optional(),
+});
+export type ResumeVersion = z.infer<typeof ResumeVersionSchema>;
+/** How many older versions are kept for one job. */
+export const MAX_OLDER = 5;
+/** The version in use, with the others beside it (src/core/resume-versions.ts). */
+export const StoredResumeSchema = ResumeVersionSchema.extend({
+  /** A new version that waits for the person's choice. */
+  proposed: ResumeVersionSchema.nullable().optional(),
+  /** Newest first. */
+  older: z.array(ResumeVersionSchema).max(MAX_OLDER).optional(),
 });
 export type StoredResume = z.infer<typeof StoredResumeSchema>;
 

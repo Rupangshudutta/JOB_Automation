@@ -310,7 +310,7 @@ Find jobs stores nothing about visitors on the server. Nana keeps each signed-in
 |---|---|
 | `users`, `sessions` | Name, email address, Google's id, and a hash of the sign-in cookie |
 | `applications`, `application_events` | A copy of each posting in a person's lists, found or pasted, its score and state, and every step it went through |
-| `application_data` | What the job asks for, the tailored resume, the filled form and the email, one row for each |
+| `application_data` | What the job asks for, the tailored resume with up to five older versions, the filled form and the email, one row for each |
 | `profiles`, `skill_answers`, `form_answers` | The resume as sorted text, and the person's answers |
 
 ### In the visitor's browser

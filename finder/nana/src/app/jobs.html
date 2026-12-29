@@ -263,13 +263,18 @@
             {{ part.busy() ? 'Saving…' : part.questions().length ? 'Save my answers' : 'Go on with this job' }}
           </button>
         }
-        @if (job.state === 'resume_ready' && resumePart(); as part) {
+        @if (hasNewResume(job) && resumePart(); as part) {
+          <button type="button" class="primary" [disabled]="part.busy()" (click)="part.useNew()">Use the new one</button>
+          <button type="button" class="ghost" [disabled]="part.busy()" (click)="part.keepOld()">Keep the old one</button>
+          @if (part.pdf(); as file) {
+            <a class="quiet" [href]="file.url" target="_blank" rel="noopener">Open the new PDF</a>
+          }
+        } @else if (job.state === 'resume_ready' && resumePart(); as part) {
           <button type="button" class="primary" [disabled]="part.busy()" (click)="part.approve()">Approve this resume</button>
           @if (part.pdf(); as file) {
             <a class="ghost" [href]="file.url" target="_blank" rel="noopener">Open the PDF</a>
             <a class="quiet download" [href]="file.url" [download]="file.name">Download it</a>
           }
-          <button type="button" class="quiet" [disabled]="part.busy()" (click)="part.again()">Tailor it again</button>
         }
         @for (action of actions(job); track action.to) {
           <button
