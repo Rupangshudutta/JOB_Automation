@@ -29,6 +29,41 @@ describe("an address in the posting", () => {
     ["If you have any questions or comments, please send an email to privacy@jumio.com.", []],
   ])("%s", (text, expected) => expect(contactsInPosting(text, "Acme").map((contact) => contact.email)).toEqual(expected));
 
+  // How Indian postings say it, and words for a job that are also words for another purpose.
+  it.each([
+    ["Share your updated profile at hr@acme.com", ["hr@acme.com"]],
+    ["Interested candidates can write to priya.sen@acme.com", ["priya.sen@acme.com"]],
+    ["If interested, please reach out to priya.sen@acme.com.", ["priya.sen@acme.com"]],
+    ["Kindly forward your bio-data to jobs@acme.com", ["jobs@acme.com"]],
+    ["Profiles can be shared with priya.sen@acme.com", ["priya.sen@acme.com"]],
+    ["Mention your current CTC, expected CTC and notice period, and write to priya.sen@acme.com", ["priya.sen@acme.com"]],
+    ["Please e-mail your r\u00e9sum\u00e9 to jobs@acme.com", ["jobs@acme.com"]],
+    ["To apply for Application Support, mail your CV to hr@acme.com", ["hr@acme.com"]],
+    ["Send your CV for Customer Support Executive to hr@acme.com", ["hr@acme.com"]],
+    ["Walk in, or send your CV for Medical Coder or Fraud Analyst to hr@acme.com", ["hr@acme.com"]],
+    ["Interested candidates can share their resume at:\nhr@acme.com", ["hr@acme.com"]],
+    ["How to apply\n\nEmail ID: hr@acme.com\nRegards", ["hr@acme.com"]],
+    ["Follow us online.\nteam@acme.com", []],
+    ["To delete your candidate profile, mail team@acme.com", []],
+    ["If you need support during the application process, contact team@acme.com", []],
+    ["For support, contact the hiring desk at team@acme.com", []],
+    ["If you are interested in our products, write to team@acme.com", []],
+    ["For medical reasons you can apply later. Write to team@acme.com", []],
+  ])("%s", (text, expected) => expect(contactsInPosting(text, "Acme").map((contact) => contact.email)).toEqual(expected));
+
+  it.each([
+    ["Send your CV to info@acme.com", ["info@acme.com"]],
+    ["To apply, write to info@acme.com", ["info@acme.com"]],
+    ["Resumes can be mailed to info@acme.com", ["info@acme.com"]],
+    ["Share your profile at info@acme.com or hr@acme.com", ["hr@acme.com", "info@acme.com"]], // the hiring address first
+    ["For questions about your application, mail info@acme.com", []],
+    ["Our HR team is at info@acme.com", []],
+    ["Interested candidates can call us or visit our office. Info: info@acme.com", []],
+    ["Send your CV to privacy@acme.com", []],
+    ["Send your CV to noreply@acme.com", []],
+  ])("a general mailbox only when the posting says to apply there: %s", (text, expected) =>
+    expect(contactsInPosting(text, "Acme").map((contact) => contact.email)).toEqual(expected));
+
   it("keeps its sentence, and comes first when it is the company's own", () => {
     const found = contactsInPosting("We value you.\nSend your CV to acme.hiring@gmail.com. Or send it to jobs@acme.com. For accommodations, contact access@acme.com.", "Acme");
     expect(found.map(({ email, evidence, ownDomain }) => [email, evidence, ownDomain])).toEqual([
