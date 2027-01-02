@@ -180,6 +180,6 @@ it("another person never sees it, and deleting the account takes all of it", asy
   expect(await env.DB.prepare("SELECT (SELECT COUNT(*) FROM profiles) + (SELECT COUNT(*) FROM skill_answers) AS left").first()).toEqual({ left: 0 });
 });
 
-it.each([["GET", "/about"], ["PUT", "/profile"], ["PUT", "/answers"], ["POST", "/answers/forget"], ["PUT", `/applications/${JOB}/keywords`], ["PUT", `/applications/${JOB}/resume`], ["PUT", `/applications/${JOB}/form`], ["PUT", "/form-answers"], ["POST", "/form-answers/forget"], ["PUT", `/applications/${JOB}/email`], ["POST", "/contacts/find"]])("needs a sign-in: %s %s", async (method, path) => {
+it.each([["GET", "/about"], ["PUT", "/profile"], ["PUT", "/answers"], ["POST", "/answers/forget"], ["GET", `/applications/${JOB}/listed`], ["PUT", `/applications/${JOB}/keywords`], ["PUT", `/applications/${JOB}/resume`], ["PUT", `/applications/${JOB}/form`], ["PUT", "/form-answers"], ["POST", "/form-answers/forget"], ["PUT", `/applications/${JOB}/email`], ["POST", "/contacts/find"]])("needs a sign-in: %s %s", async (method, path) => {
   expect((await call("", method, path, method === "GET" ? undefined : {})).status).toBe(401);
 });

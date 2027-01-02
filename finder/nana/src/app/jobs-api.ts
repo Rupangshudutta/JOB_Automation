@@ -32,6 +32,11 @@ export class JobsApi {
     return firstValueFrom(this.http.get<ApplicationDetail>(`${BASE}/${id}`));
   }
 
+  /** Whether the company's own board still has this job. Null when nobody can tell, also when the question itself fails. */
+  async isListed(id: string): Promise<boolean | null> {
+    return firstValueFrom(this.http.get<{ listed: boolean | null }>(`${BASE}/${id}/listed`)).then(({ listed }) => listed, () => null);
+  }
+
   move(id: string, from: ApplicationState, to: ApplicationState): Promise<{ state: ApplicationState }> {
     return firstValueFrom(this.http.post<{ state: ApplicationState }>(`${BASE}/${id}/state`, { from, to }));
   }

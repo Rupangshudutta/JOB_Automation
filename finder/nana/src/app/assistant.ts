@@ -25,7 +25,7 @@ export interface Wait {
   /** A few words, for the list. */
   short: string;
   text: string;
-  help: 'resume' | 'find-jobs' | 'limit' | 'go-on' | 'retry' | 'read' | null;
+  help: 'resume' | 'find-jobs' | 'limit' | 'go-on' | 'retry' | 'read' | 'closed' | null;
 }
 
 /** A new version of a resume that the person asked for. */
@@ -70,6 +70,11 @@ export class Assistant {
   private readonly withoutAi = new Set<string>();
   /** Jobs that were saved with a shorter list after the AI failed, and that the person wants read again. */
   private readonly rereads = signal<ReadonlySet<string>>(new Set());
+
+  /** Jobs that are still on the company's board, or that the person wants to go on with anyway. Asked once on each visit. */
+  private readonly open = new Set<string>();
+  /** Jobs that are not on the company's board any more. They wait for the person, and cost no AI tokens. */
+  private readonly closed = signal<ReadonlySet<string>>(new Set());
 
   /** New versions that wait for their turn, by job. Only in this tab: until one is saved, nothing about the job has changed. */
   private readonly remakes = signal<ReadonlyMap<string, Remake>>(new Map());
@@ -119,7 +124,7 @@ export class Assistant {
   }
 
   /** What an approved job waits for, or null when Nana has nothing to do with it now. */
-  waitsFor(job: Pick<ApplicationSummary, 'id' | 'state' | 'read'>): Wait | null {
+  waitsFor(job: Pick<ApplicationSummary, 'id' | 'state' | 'read' | 'company'>): Wait | null {
     if ((job.state !== 'approved' && job.state !== 'tailoring') || !this.store.loaded()) return null;
     if (this.current() === job.id) return { short: 'Nana is working on it', text: this.doing() ?? 'Nana is working on this job.', help: null };
     if (!this.store.profile() && !this.setup.text()) {
@@ -137,6 +142,9 @@ export class Assistant {
     }
     if (this.spending.reached()) return { short: 'Stopped at your limit', text: 'Nana stopped at your limit of AI tokens. Nothing is lost.', help: 'limit' };
     if (this.paused()) return { short: 'Stopped by you', text: 'You stopped Nana.', help: 'go-on' };
+    if (this.closed().has(job.id)) {
+      return { short: 'May be closed', text: `This job is not on ${job.company}'s job board any more, so it may be closed. Nana stopped before using your AI for it. Open the posting to check.`, help: 'closed' };
+    }
     const failure = this.failed().get(job.id);
     if (failure && !job.read) {
       return { short: "Couldn't read it", text: `Nana could not read what this job asks for. ${failure} Read it again, or go on with only the skills on Nana's own list, which can miss some.`, help: 'read' };
@@ -156,6 +164,13 @@ export class Assistant {
   goOnWithoutAi(job: Pick<ApplicationSummary, 'id'>): Promise<void> {
     this.withoutAi.add(job.id);
     return this.retry(job);
+  }
+
+  /** Goes on with a job that may be closed. */
+  goOnAnyway(job: Pick<ApplicationSummary, 'id'>): Promise<void> {
+    this.open.add(job.id);
+    this.closed.update((all) => new Set([...all].filter((id) => id !== job.id)));
+    return this.goOn();
   }
 
   /** Reads a job again that was once read without the AI. What is saved now stays until that has worked. */
@@ -255,9 +270,20 @@ export class Assistant {
     if (remade) return remade;
     const again = this.board.all().find((job) => this.rereads().has(job.id));
     if (again) return again;
-    const open = this.board.all().filter((job) => !this.failed().has(job.id));
+    const open = this.board.all().filter((job) => !this.failed().has(job.id) && !this.closed().has(job.id));
     const toTailor = this.setup.hasAi() ? open.find((job) => job.state === 'approved' || job.state === 'tailoring') : undefined;
     return toTailor ?? open.find((job) => READY.has(job.state) && !job.emailChecked);
+  }
+
+  /** Asked before the AI is, so that no tokens go into a job that is gone. When nobody can tell, the job goes on. */
+  private async isOpen(job: ApplicationSummary): Promise<boolean> {
+    if (this.open.has(job.id)) return true;
+    if ((await this.api.isListed(job.id)) === false) {
+      this.closed.update((all) => new Set(all).add(job.id));
+      return false;
+    }
+    this.open.add(job.id);
+    return true;
   }
 
   private forgive(id: string): void {
@@ -280,6 +306,7 @@ export class Assistant {
     return this.attempt(job, async () => {
       const step = `Reading what ${job.company} asks for in "${job.title}".`;
       this.doing.set(step);
+      if (!(await this.isOpen(job))) return;
       const detail = await this.api.get(job.id);
       const asks = this.withoutAi.has(job.id) ? readWithoutAi(detail) : await this.askToRead(detail, step);
       if (this.halted()) return; // stopped halfway
@@ -319,6 +346,7 @@ export class Assistant {
       const profile = this.store.profile();
       if (!profile || !detail.asks) return void this.board.change(job.id, { read: false });
       if (this.questions(detail).length) return void (await this.board.move(job, 'questions'));
+      if (!(await this.isOpen(job))) return;
 
       if (this.paused()) return; // stopped before the AI was asked
       const ai = this.askAi(() => step);

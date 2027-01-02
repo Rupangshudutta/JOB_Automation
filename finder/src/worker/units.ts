@@ -18,6 +18,8 @@ export interface Unit {
   everyMinutes: number;
   /** Nana's Refresh may ask earlier than the schedule, but never sooner than this after the last time. */
   leastMinutes: number;
+  /** True when one read gives every open job, as a company's own board does. Then a job that is missing is closed. A feed only gives its newest jobs. */
+  listsAll?: boolean;
   /** False when the unit cannot run with this deployment's secrets (for example, no Adzuna key). */
   ready(env: Env): boolean;
   /** Returns null when the unit cannot run (for example, a missing API key). */
@@ -108,6 +110,7 @@ export function buildUnits(cfg: SourcesConfig = SOURCES): Unit[] {
       name: company.name,
       everyMinutes: company.everyMinutes,
       leastMinutes: HOUR,
+      listsAll: true,
       ready: always,
       run: (fetcher) => fetchBoard(fetcher, company.type, company.slug, company.name),
     });

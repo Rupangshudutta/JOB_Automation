@@ -8,6 +8,7 @@ import { ForgetAnswerSchema, ForgetFormAnswerSchema, SaveAnswersSchema, SaveForm
 import type { Env } from "../env";
 import { json, problem, readJson } from "../http";
 import { checkOldestSource } from "../ingest";
+import { isListed } from "../listed";
 import { SignInError, verifyGoogleToken, type GoogleAccount } from "./google";
 import { FindContactSchema, HunterError, findAtHunter } from "./hunter";
 import { Person } from "./person";
@@ -71,6 +72,10 @@ const ROUTES: Record<string, (call: Call) => Promise<Response>> = {
   "GET /applications/:id": async ({ person, id }) => {
     const application = await person.application(id);
     return application ? json(application) : problem(404, NO_APPLICATION);
+  },
+  "GET /applications/:id/listed": async ({ env, person, id }) => {
+    const application = await person.application(id);
+    return application ? json({ listed: await isListed(env.DB, (input, init) => fetch(input, init), application) }) : problem(404, NO_APPLICATION);
   },
   "POST /applications/:id/state": async ({ person, request, id, now }) => {
     const { from, to } = await body(request, MoveSchema);

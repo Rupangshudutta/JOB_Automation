@@ -20,6 +20,8 @@ export const PROFILE_SQL = "-- What Nana knows about a person: the resume as che
 
 export const FORM_ANSWERS_SQL = "-- Answers a person gave on application forms and wants to use again.\n\nCREATE TABLE IF NOT EXISTS form_answers (\n  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,\n  key        TEXT NOT NULL,                     -- the question without case, spaces and signs\n  company    TEXT NOT NULL,                     -- empty when the answer is good for every employer\n  question   TEXT NOT NULL,\n  answer     TEXT NOT NULL,\n  updated_at INTEGER NOT NULL,\n  PRIMARY KEY (user_id, key, company)\n) WITHOUT ROWID;\n";
 
+export const MISSING_JOBS_SQL = "-- Jobs that a company's own board did not list at its last good read. A job that is missing again at the next one is\n-- closed, and leaves `jobs` (closeMissing in src/worker/db.ts). Empty on most days, so it has no index of its own.\n-- To undo: DROP TABLE missing_jobs. Nothing else depends on it, and closed jobs then expire after 21 days as before.\n\nCREATE TABLE IF NOT EXISTS missing_jobs (\n  unit      TEXT NOT NULL,                      -- the ingest unit, one company board\n  id        TEXT NOT NULL,                      -- jobs.id\n  missed_at INTEGER NOT NULL,                   -- the first good read without it\n  PRIMARY KEY (unit, id)\n) WITHOUT ROWID;\n";
+
 /** Every migration file with its SQL, oldest first. */
 export const MIGRATIONS: readonly { file: string; sql: string }[] = [
   { file: "0001_init.sql", sql: SCHEMA_SQL },
@@ -27,10 +29,11 @@ export const MIGRATIONS: readonly { file: string; sql: string }[] = [
   { file: "0003_applications.sql", sql: APPLICATIONS_SQL },
   { file: "0004_profile.sql", sql: PROFILE_SQL },
   { file: "0005_form_answers.sql", sql: FORM_ANSWERS_SQL },
+  { file: "0006_missing_jobs.sql", sql: MISSING_JOBS_SQL },
 ];
 
 /** One name from each migration is not enough: a deploy may add a table to a database that has all the older ones. */
-const TABLES = ["jobs", "jobs_fts", "source_state", "usage_daily", "users", "sessions", "applications", "application_events", "profiles", "skill_answers", "application_data", "form_answers"];
+const TABLES = ["jobs", "jobs_fts", "source_state", "usage_daily", "users", "sessions", "applications", "application_events", "profiles", "skill_answers", "application_data", "form_answers", "missing_jobs"];
 
 /** Splits SQL into statements, dropping comment lines and keeping CREATE TRIGGER ... END; blocks whole. */
 export function splitStatements(sql: string): string[] {

@@ -9,6 +9,8 @@ import { contentHash } from "../sources/normalize";
 const DAY_MS = 86_400_000;
 /** D1 allows at most 100 bound parameters per statement. */
 const ID_CHUNK = 90;
+/** Two reads must be this far apart to count as two. The schedule and someone's Refresh can read one board at the same moment. */
+const MISSED_TWICE_MS = 3_600_000;
 
 export interface JobRow {
   id: string;
@@ -150,6 +152,24 @@ export async function upsertJobs(db: D1Database, jobs: readonly JobRecord[], uni
 export async function expireJobs(db: D1Database, unit: string, now: number, days: number): Promise<number> {
   const result = await db.prepare("DELETE FROM jobs WHERE unit = ? AND last_seen_at < ?").bind(unit, now - days * DAY_MS).run();
   return result.meta?.rows_written ?? 0;
+}
+
+/**
+ * For a board that always lists every open job: removes the jobs that are missing for the second good read in a row.
+ * Call it only right after upsertJobs, and only when the board listed something. Every job that is on the board then
+ * has a last_seen_at of at most a day ago, so an older one is not on it. One closed job costs two more rows written
+ * than letting it expire.
+ */
+export async function closeMissing(db: D1Database, unit: string, now: number): Promise<{ closed: number; rowsWritten: number }> {
+  const missing = "SELECT id FROM jobs WHERE unit = ?1 AND last_seen_at < ?2";
+  const dayAgo = now - DAY_MS;
+  const results = await db.batch([
+    db.prepare(`DELETE FROM jobs WHERE id IN (${missing}) AND id IN (SELECT id FROM missing_jobs WHERE unit = ?1 AND missed_at <= ?3) RETURNING id`).bind(unit, dayAgo, now - MISSED_TWICE_MS),
+    // Removed just now, or back on the board: then the count starts again.
+    db.prepare(`DELETE FROM missing_jobs WHERE unit = ?1 AND id NOT IN (${missing})`).bind(unit, dayAgo),
+    db.prepare(`INSERT OR IGNORE INTO missing_jobs (unit, id, missed_at) SELECT ?1, id, ?3 FROM jobs WHERE unit = ?1 AND last_seen_at < ?2`).bind(unit, dayAgo, now),
+  ]);
+  return { closed: results[0]!.results.length, rowsWritten: results.reduce((sum, result) => sum + (result.meta?.rows_written ?? 0), 0) };
 }
 
 export async function ensureUnits(db: D1Database, unitIds: readonly string[]): Promise<number> {
