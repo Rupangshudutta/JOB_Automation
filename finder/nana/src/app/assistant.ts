@@ -2,9 +2,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import type { Ai } from '../../../src/agents/ai';
 import { choiceOf, missingSkills, openQuestions, skillsInRequest, withAnswers, type SkillQuestion } from '../../../src/agents/questions';
-import { readJob } from '../../../src/agents/read-job';
+import { readJob, readWithoutAi } from '../../../src/agents/read-job';
 import { changeResume, ownResume, tailorResume } from '../../../src/agents/tailor';
 import type { ApplicationDetail, ApplicationState, ApplicationSummary } from '../../../src/core/applications';
+import type { StoredKeywords } from '../../../src/core/profile-data';
 import { canImprove, propose } from '../../../src/core/resume-versions';
 import { loadSaved } from '../../../src/web/saved';
 import { AiSource } from './ai-source';
@@ -24,7 +25,7 @@ export interface Wait {
   /** A few words, for the list. */
   short: string;
   text: string;
-  help: 'resume' | 'find-jobs' | 'limit' | 'go-on' | 'retry' | null;
+  help: 'resume' | 'find-jobs' | 'limit' | 'go-on' | 'retry' | 'read' | null;
 }
 
 /** A new version of a resume that the person asked for. */
@@ -65,10 +66,15 @@ export class Assistant {
   /** Jobs that failed on this visit, and why. A reload, or the person, tries them again. */
   private readonly failed = signal<ReadonlyMap<string, string>>(new Map());
 
+  /** Jobs that the person lets go on with Nana's own list of skills, because their AI cannot read them. */
+  private readonly withoutAi = new Set<string>();
+  /** Jobs that were saved with a shorter list after the AI failed, and that the person wants read again. */
+  private readonly rereads = signal<ReadonlySet<string>>(new Set());
+
   /** New versions that wait for their turn, by job. Only in this tab: until one is saved, nothing about the job has changed. */
   private readonly remakes = signal<ReadonlyMap<string, Remake>>(new Map());
   private readonly remakeErrors = signal<ReadonlyMap<string, string>>(new Map());
-  /** The job whose new version was just saved, so that the page reads it again. */
+  /** The job with something new that does not move it, so that the page reads it again. */
   readonly remade = signal<{ job: string } | null>(null);
 
   /** Works through the approved jobs until each one has its resume or waits for the person. Safe to call at any time. */
@@ -80,7 +86,7 @@ export class Assistant {
       for (let job = this.next(); job; job = this.next()) {
         this.current.set(job.id);
         const remake = this.remakes().get(job.id);
-        await (remake ? this.remake(job, remake) : READY.has(job.state) ? this.email(job) : job.read ? this.tailor(job) : this.read(job));
+        await (remake ? this.remake(job, remake) : this.rereads().has(job.id) ? this.reread(job) : READY.has(job.state) ? this.email(job) : job.read ? this.tailor(job) : this.read(job));
       }
     };
     try {
@@ -113,7 +119,7 @@ export class Assistant {
   }
 
   /** What an approved job waits for, or null when Nana has nothing to do with it now. */
-  waitsFor(job: Pick<ApplicationSummary, 'id' | 'state'>): Wait | null {
+  waitsFor(job: Pick<ApplicationSummary, 'id' | 'state' | 'read'>): Wait | null {
     if ((job.state !== 'approved' && job.state !== 'tailoring') || !this.store.loaded()) return null;
     if (this.current() === job.id) return { short: 'Nana is working on it', text: this.doing() ?? 'Nana is working on this job.', help: null };
     if (!this.store.profile() && !this.setup.text()) {
@@ -132,6 +138,9 @@ export class Assistant {
     if (this.spending.reached()) return { short: 'Stopped at your limit', text: 'Nana stopped at your limit of AI tokens. Nothing is lost.', help: 'limit' };
     if (this.paused()) return { short: 'Stopped by you', text: 'You stopped Nana.', help: 'go-on' };
     const failure = this.failed().get(job.id);
+    if (failure && !job.read) {
+      return { short: "Couldn't read it", text: `Nana could not read what this job asks for. ${failure} Read it again, or go on with only the skills on Nana's own list, which can miss some.`, help: 'read' };
+    }
     if (failure) return { short: "Didn't work", text: `Nana could not finish this step. ${failure}`, help: 'retry' };
     if (this.elsewhere()) return { short: 'Waiting for another tab', text: 'Nana is working in another tab. This page goes on when that one is done.', help: null };
     return { short: 'Next in line', text: 'Nana takes one job at a time, and this one is waiting for its turn.', help: null };
@@ -141,6 +150,21 @@ export class Assistant {
   retry(job: Pick<ApplicationSummary, 'id'>): Promise<void> {
     this.forgive(job.id);
     return this.run();
+  }
+
+  /** Goes on with a job that the AI cannot read, with a shorter list of skills. */
+  goOnWithoutAi(job: Pick<ApplicationSummary, 'id'>): Promise<void> {
+    this.withoutAi.add(job.id);
+    return this.retry(job);
+  }
+
+  /** Reads a job again that was once read without the AI. What is saved now stays until that has worked. */
+  readAgain(job: Pick<ApplicationSummary, 'id'>): Promise<void> {
+    this.rereads.update((all) => new Set(all).add(job.id));
+    return this.goOn();
+  }
+  isReadingAgain(id: string): boolean {
+    return this.rereads().has(id);
   }
 
   /** Stops at once. The job that Nana was working on waits where it was. */
@@ -229,6 +253,8 @@ export class Assistant {
     if (this.halted()) return undefined;
     const remade = this.board.all().find((job) => this.remakes().has(job.id)); // first, because the person waits for it
     if (remade) return remade;
+    const again = this.board.all().find((job) => this.rereads().has(job.id));
+    if (again) return again;
     const open = this.board.all().filter((job) => !this.failed().has(job.id));
     const toTailor = this.setup.hasAi() ? open.find((job) => job.state === 'approved' || job.state === 'tailoring') : undefined;
     return toTailor ?? open.find((job) => READY.has(job.state) && !job.emailChecked);
@@ -255,11 +281,34 @@ export class Assistant {
       const step = `Reading what ${job.company} asks for in "${job.title}".`;
       this.doing.set(step);
       const detail = await this.api.get(job.id);
-      const asks = await readJob(this.askAi(step), detail);
-      if (this.halted()) return; // stopped halfway: what was read without the AI is not kept
+      const asks = this.withoutAi.has(job.id) ? readWithoutAi(detail) : await this.askToRead(detail, step);
+      if (this.halted()) return; // stopped halfway
       await this.api.saveKeywords(job.id, asks);
       this.board.change(job.id, { read: true });
     });
+  }
+
+  private askToRead(job: ApplicationDetail, step: string): Promise<StoredKeywords> {
+    const ai = this.askAi(step);
+    if (!ai) throw new Error('Set up an AI on Find jobs, then come back here.');
+    return readJob(ai, job);
+  }
+
+  private async reread(job: ApplicationSummary): Promise<void> {
+    try {
+      const step = `Reading again what ${job.company} asks for in "${job.title}".`;
+      this.doing.set(step);
+      const detail = await this.api.get(job.id);
+      const asks = await this.askToRead(detail, step);
+      if (this.halted()) return;
+      await this.api.saveKeywords(job.id, asks);
+      if (detail.state === 'questions' && !this.questions({ ...detail, asks }).length) await this.board.move(detail, 'approved');
+      this.remade.set({ job: job.id });
+    } catch (error) {
+      if (this.halted()) return; // it goes on when the person says so
+      this.error.set(`${job.title} at ${job.company}: ${describeError(error)}`);
+    }
+    this.rereads.update((all) => new Set([...all].filter((id) => id !== job.id)));
   }
 
   private tailor(job: ApplicationSummary): Promise<void> {

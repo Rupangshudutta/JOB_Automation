@@ -355,6 +355,10 @@ select {
   margin-bottom: 0;
 }
 
+.next button + button {
+  margin-left: 8px;
+}
+
 .foot {
   position: sticky;
   bottom: 0;

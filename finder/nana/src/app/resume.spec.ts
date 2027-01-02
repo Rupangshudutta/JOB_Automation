@@ -438,6 +438,73 @@ describe('The resume and the questions', () => {
     await giveDetail({ state: 'resume_ready', asks, read: true });
   });
 
+  it('saves nothing when the AI fails to read a job, and reads it again when asked', async () => {
+    saveResume();
+    ai!.fail = 'The provider is busy.';
+    await start([job], known([]));
+    await giveDetail({});
+    http.expectNone(`/api/nana/applications/${id}/keywords`); // a shorter list would have stayed for ever
+    await press('In progress');
+    expect(page.querySelector('.jobs .chip')!.textContent).toBe("Couldn't read it");
+    await press('Developer');
+    await giveDetail({});
+    expect(page.querySelector('.next')!.textContent).toContain('Nana could not read what this job asks for. The provider is busy.');
+    ai!.fail = '';
+    await press('Read again');
+    await giveDetail({});
+    const saved = http.expectOne(`/api/nana/applications/${id}/keywords`);
+    expect(saved.request.body).toEqual(asks);
+    saved.flush({ saved: true });
+    await settle();
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'questions');
+    await giveDetail({ state: 'questions', asks, read: true });
+  });
+
+  it('goes on without the AI only when the person says so', async () => {
+    saveResume();
+    ai!.fail = 'The model gave no valid answer.';
+    await start([job], known([]));
+    await giveDetail({});
+    await press('In progress');
+    await press('Developer');
+    await giveDetail({});
+    await press('Go on without it');
+    await giveDetail({});
+    const saved = http.expectOne(`/api/nana/applications/${id}/keywords`);
+    expect(saved.request.body).toEqual({ keywords: asks.keywords, note: expect.stringContaining("only skills on Nana's own list") });
+    expect(ai!.asked).toHaveLength(1);
+    saved.flush({ saved: true });
+    await settle();
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'questions');
+    await giveDetail({ state: 'questions', asks, read: true });
+  });
+
+  it('can read a job again that was saved after an AI failure', async () => {
+    saveResume();
+    const short = { keywords: [], note: "Your AI could not read this job, so only skills on Nana's own list were found." };
+    await start([{ ...job, state: 'questions', asks: short, read: true }], known([]));
+    await press('In progress');
+    await press('Developer');
+    await giveDetail({ state: 'questions', asks: short, read: true });
+    expect(text()).toContain('Some skills may be missing');
+    ai!.fail = 'The provider is busy.';
+    await press('Read again');
+    await giveDetail({ state: 'questions', asks: short, read: true });
+    expect(text()).toContain('Developer at Globex: The provider is busy.'); // and what was saved is still there
+    ai!.fail = '';
+    await press('Read again');
+    await giveDetail({ state: 'questions', asks: short, read: true });
+    const saved = http.expectOne(`/api/nana/applications/${id}/keywords`);
+    expect(saved.request.body).toEqual(asks);
+    saved.flush({ saved: true });
+    await settle();
+    await giveDetail({ state: 'questions', asks, read: true });
+    expect(text()).toContain('Have you used Kubernetes?');
+    expect(text()).not.toContain('Some skills may be missing');
+  });
+
   it('says that another tab is at work, and goes on after it', async () => {
     saveResume();
     let release = (): void => undefined;

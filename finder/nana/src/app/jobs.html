@@ -192,7 +192,18 @@
               @case ('retry') {
                 <button type="button" class="primary" (click)="help(job, 'retry')">Try again</button>
               }
+              @case ('read') {
+                <button type="button" class="primary" (click)="help(job, 'retry')">Read again</button>
+                <button type="button" class="ghost" (click)="assistant.goOnWithoutAi(job)">Go on without it</button>
+              }
             }
+          </div>
+        }
+        @if (readAgain(job); as sentence) {
+          <div class="next">
+            <h3>Some skills may be missing</h3>
+            <p>{{ sentence }}</p>
+            <button type="button" class="ghost" [disabled]="assistant.isReadingAgain(job.id)" (click)="assistant.readAgain(job)">{{ assistant.isReadingAgain(job.id) ? 'Reading it again…' : 'Read again' }}</button>
           </div>
         }
         @if (noQuestions(job); as sentence) {

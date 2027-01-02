@@ -24,18 +24,18 @@ export interface ReadJob {
   note: string | null;
 }
 
-/** `ai` is null when the person has not set one up. */
-export async function readJob(ai: Ai | null, job: Job): Promise<ReadJob> {
-  const listed = findSkills(`${job.title}\n${job.description}`).map((slug) => skillBySlug(slug)!.name);
-  const byCode = cleanKeywords([], listed, job);
-  if (!ai) return { keywords: byCode, note: "No AI is set up, so only skills on Nana's own list were found." };
-  try {
-    const context = await ai.contextTokens();
-    // The whole posting, unless a small local model cannot hold it. Then its requirements come first.
-    const room = context === null ? Infinity : Math.max(MIN_CHARS, (context - THINKING_ROOM - RESERVE_TOKENS) * CHARS_PER_TOKEN);
-    const { keywords } = await new Budgeted(ai, KEYWORD_BUDGET).completeJson(SYSTEM, `Title: ${job.title}\nPosting:\n${jobBrief(job.description, room)}`, FoundSchema);
-    return { keywords: cleanKeywords(keywords.filter((item) => item.term.trim()), listed, job), note: null };
-  } catch (error) {
-    return { keywords: byCode, note: `Your AI could not read this job, so only skills on Nana's own list were found. ${(error as Error).message}` };
-  }
+const listedSkills = (job: Job): string[] => findSkills(`${job.title}\n${job.description}`).map((slug) => skillBySlug(slug)!.name);
+
+/** Fails when the AI does. A shorter list would look finished, and the job would never be read properly. */
+export async function readJob(ai: Ai, job: Job): Promise<ReadJob> {
+  const context = await ai.contextTokens();
+  // The whole posting, unless a small local model cannot hold it. Then its requirements come first.
+  const room = context === null ? Infinity : Math.max(MIN_CHARS, (context - THINKING_ROOM - RESERVE_TOKENS) * CHARS_PER_TOKEN);
+  const { keywords } = await new Budgeted(ai, KEYWORD_BUDGET).completeJson(SYSTEM, `Title: ${job.title}\nPosting:\n${jobBrief(job.description, room)}`, FoundSchema);
+  return { keywords: cleanKeywords(keywords.filter((item) => item.term.trim()), listedSkills(job), job), note: null };
+}
+
+/** Only when the person chooses it, for a posting that their AI cannot read. */
+export function readWithoutAi(job: Job): ReadJob {
+  return { keywords: cleanKeywords([], listedSkills(job), job), note: "Your AI did not read this job, so only skills on Nana's own list were found." };
 }

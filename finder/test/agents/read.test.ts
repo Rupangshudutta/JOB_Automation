@@ -5,7 +5,7 @@ import { Budgeted, BudgetError, type Ai } from "../../src/agents/ai";
 import { factLines, parseContact, toFactStore, type RawResume } from "../../src/agents/facts";
 import type { Job } from "../../src/agents/job";
 import { missingSkills, openQuestions, skillsInRequest, withAnswers, type SkillAnswer } from "../../src/agents/questions";
-import { readJob } from "../../src/agents/read-job";
+import { readJob, readWithoutAi } from "../../src/agents/read-job";
 import { addBullet, closestText, MAX_ROUNDS, mend, readResume, TooLongError } from "../../src/agents/read-resume";
 import { ASHA, MEERA } from "./people";
 
@@ -157,9 +157,12 @@ describe("the keyword reader", () => {
     expect(ai.asked[0]).toContain("Cost audits");
   });
 
-  it("works without an AI, and says what is missing when the AI fails", async () => {
-    expect(await readJob(null, job)).toMatchObject({ note: expect.stringContaining("No AI is set up"), keywords: expect.arrayContaining([{ term: "Excel", must: true }]) });
-    expect(await readJob(new StandIn([new Error("The key was refused.")]), job)).toMatchObject({ note: expect.stringContaining("The key was refused."), keywords: expect.arrayContaining([{ term: "Excel", must: true }]) });
+  it("fails when the AI fails, so that a short list is never kept as if it were whole", async () => {
+    await expect(readJob(new StandIn([new Error("The provider is busy.")]), job)).rejects.toThrow("The provider is busy.");
+  });
+
+  it("works without the AI when the person chooses that, and says so", () => {
+    expect(readWithoutAi(job)).toMatchObject({ note: expect.stringContaining("only skills on Nana's own list"), keywords: expect.arrayContaining([{ term: "Excel", must: true }]) });
   });
 });
 
