@@ -218,7 +218,7 @@ To load it: open `chrome://extensions` (Edge: `edge://extensions`), turn on **De
 
 Once the resume for a job is approved, Nana looks for someone to write to and writes an email that waits for the person.
 
-1. **Address** (`src/agents/contact.ts`): only one that the posting gives for applications. Otherwise Hunter.io, with the person's own key (`src/worker/nana/hunter.ts`), and only addresses it saw published. Nana never guesses one, says why it chose an address, and warns when it is not at the company's own domain.
+1. **Address** (`src/agents/contact.ts`): only one that the posting gives for applications. Otherwise Hunter.io, with the person's own key (`src/worker/nana/hunter.ts`), and only addresses it saw published. Nana never guesses one, says why it chose an address, and warns unless the company's own job board gave it. The warning is a strong one when the domain is not exactly the company's name, because anyone can buy a domain like `razorpay-careers.com`.
 2. **Text** (`src/agents/email.ts`): the AI writes only the middle, from the resume lines that fit the posting best. Each draft is checked: nothing the resume doesn't show, no sentence that fits every company, and at least two things the job asks for. A bad draft goes back with the reason, 3 drafts and 5,000 tokens at most. Greeting, subject, link and signature come from code.
 3. **Sending** is the person's step. **Make a Gmail draft** talks to Gmail straight from the browser (`nana/src/app/gmail.ts`). **Download as an email file** makes an `.eml` with the resume attached, for any mail app.
 

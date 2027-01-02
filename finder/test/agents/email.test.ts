@@ -1,7 +1,7 @@
 /** Who to write to, what to write, and the file it goes into. */
 import { describe, expect, it } from "vitest";
 import type { Ai } from "../../src/agents/ai";
-import { contactsInPosting, isOwnDomain } from "../../src/agents/contact";
+import { addressOwner, contactsInPosting, isOwnDomain } from "../../src/agents/contact";
 import { emailProblems, emailSubject, wholeEmail, writeEmail } from "../../src/agents/email";
 import { emailFile } from "../../src/web/email-file";
 import { FindContactSchema, findAtHunter } from "../../src/worker/nana/hunter";
@@ -38,9 +38,28 @@ describe("an address in the posting", () => {
   });
 
   it.each([
-    ["jobs@mitremedia.com", "Mitre Media", true], ["techjobs@fluencetraining.com", "Fluence International, Inc.", true], ["careers@marktine.com", "Marktine Technology Solutions Pvt Ltd", true],
-    ["hiring.acme@gmail.com", "Acme", false], ["jobs@other-company.com", "Acme", false],
-  ])("%s belongs to %s: %s", (email, company, own) => expect(isOwnDomain(email, company)).toBe(own));
+    ["jobs@mitremedia.com", "Mitre Media"], ["jobs@mitre-media.com", "Mitre Media"], ["careers@marktine.com", "Marktine Technology Solutions Pvt Ltd"],
+    ["hr@razorpay.com", "Razorpay Software Private Limited"], ["hr@mail.razorpay.com", "Razorpay"], ["hr@razorpay.co.in", "Razorpay"],
+    ["jobs@abnormal.ai", "Abnormal AI"], ["jobs@g-p.com", "G-P"], ["jobs@nestle.in", "Nestlé India Limited"],
+  ])("%s has the name of %s", (email, company) => expect(isOwnDomain(email, company)).toBe(true));
+
+  it.each([
+    ["hr@razorpay-careers.com", "Razorpay"], ["hr@razorpaycareers.com", "Razorpay"], ["hr@careers-razorpay.in", "Razorpay"], ["hr@razor-pay.com", "Razorpay"], ["hr@razor.com", "Razorpay"],
+    ["hr@razorpay.com.apply-now.in", "Razorpay"], ["hr@razorpay.in.net", "Razorpay"], ["hr@razorpay\u0451.com", "Razorpay"],
+    ["hiring.acme@gmail.com", "Acme"], ["jobs@other-company.com", "Acme"], ["hr@co.in", "Acme"], ["hr@acme.com", ""],
+    // A real company with a longer domain looks the same as a fake one. The person is asked to check it.
+    ["techjobs@fluencetraining.com", "Fluence International, Inc."],
+  ])("%s does not have the name of %s", (email, company) => expect(isOwnDomain(email, company)).toBe(false));
+
+  it("is the company's own only when the company published it itself", () => {
+    const job = { company: "Fluence International, Inc.", source: "greenhouse" };
+    expect(addressOwner("jobs@fluencetraining.com", "posting", job)).toBe("company");
+    expect(addressOwner("fluence.hr@gmail.com", "posting", job)).toBe("unknown");
+    for (const [foundIn, source] of [["posting", "himalayas"], ["posting", "pasted"], ["hunter", "greenhouse"], ["you", "greenhouse"]] as const) {
+      expect(addressOwner("jobs@fluencetraining.com", foundIn, { ...job, source })).toBe("unknown");
+      expect(addressOwner("jobs@fluence.com", foundIn, { ...job, source })).toBe("name");
+    }
+  });
 });
 
 describe("an address from Hunter.io", () => {

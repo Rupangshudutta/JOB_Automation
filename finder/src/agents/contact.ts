@@ -8,7 +8,7 @@ export interface Contact {
   name: string | null;
   /** Why this address: the sentence of the posting, or where Hunter.io found it. */
   evidence: string;
-  /** Whether the address belongs to the company's own domain. Fake postings often use another one. */
+  /** Whether the domain is exactly the company's name. Fake postings often use another one, or add a word to the name. */
   ownDomain: boolean;
 }
 
@@ -27,7 +27,14 @@ const NOT_HIRING = /^(?:privacy|dpo|gdpr|legal|compliance|security|abuse|fraud|a
 const FREE_MAIL = new Set(
   "gmail.com googlemail.com outlook.com hotmail.com live.com yahoo.com yahoo.in yahoo.co.in icloud.com proton.me protonmail.com aol.com zoho.com rediffmail.com gmx.com mail.com".split(" "),
 );
-const COMPANY_NOISE = new Set("inc llc ltd pvt private limited corp corporation company co the technologies technology solutions services international group global labs".split(" "));
+/** Words that a company often leaves out of its domain when they stand at the end of its name. */
+const COMPANY_NOISE = new Set(
+  "inc llc llp ltd plc gmbh pvt private limited corp corporation company co technologies technology tech software systems infotech solutions services consulting consultancy international india group global labs".split(" "),
+);
+/** In razorpay.co.in, the name stands before "co.in". */
+const SECOND_LEVEL = new Set("co com net org gov ac edu gen firm ind nic res".split(" "));
+/** Boards that a company fills itself, and that we read directly. Their names are in config/sources.json. */
+const COMPANY_BOARDS = new Set(["greenhouse", "lever", "ashby"]);
 
 const MAX_EVIDENCE = 500;
 
@@ -37,15 +44,45 @@ export function takesApplications(email: string): boolean {
   return !NO_REPLY.has(mailbox) && !NOT_HIRING.test(mailbox);
 }
 
-/** jobs@mitremedia.com belongs to Mitre Media. Free mail never counts: some small firms use it, and so do fakes. */
+const domainOf = (email: string): string => email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+
+/** The ways a company writes its name as a domain: all its words, or without the last ones, such as "Pvt Ltd". */
+function domainNames(company: string): Set<string> {
+  const words = company.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  if (words.length > 1 && words[0] === "the") words.shift();
+  const names = new Set<string>();
+  while (words.length) {
+    names.add(words.join("")).add(words.join("-"));
+    // "Abnormal AI" has abnormal.ai.
+    if (words.length > 1) names.add(`${words.slice(0, -1).join("")}.${words.at(-1)}`).add(`${words.slice(0, -1).join("-")}.${words.at(-1)}`);
+    if (!COMPANY_NOISE.has(words.pop()!)) break;
+  }
+  return names;
+}
+
+/**
+ * Whether the domain is the company's name and nothing else: jobs@mitremedia.com for Mitre Media. An added word, as
+ * in razorpay-careers.com, makes it false, because anyone can buy such a domain. Free mail never counts.
+ */
 export function isOwnDomain(email: string, company: string): boolean {
-  const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+  const domain = domainOf(email);
   if (FREE_MAIL.has(domain)) return false;
-  const label = domain.split(".").slice(0, -1).join("").replace(/[^a-z0-9]/g, "");
-  const names = (company.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((word) => !COMPANY_NOISE.has(word));
-  if (!names.length || !label) return false;
-  const joined = names.join("");
-  return label.includes(joined) || joined.includes(label) || names.some((word) => word.length >= 4 && label.includes(word));
+  const parts = domain.split(".");
+  const ending = parts.length > 2 && parts.at(-1)!.length === 2 && SECOND_LEVEL.has(parts.at(-2)!) ? 2 : 1;
+  const name = parts.at(-ending - 1);
+  const names = domainNames(company);
+  return name !== undefined && (names.has(name) || names.has(`${name}.${parts.slice(-ending).join(".")}`));
+}
+
+/**
+ * How sure we are that an address is the company's.
+ * - "company": the company itself published it, on a job board that it fills and we read directly.
+ * - "name": the domain is exactly the company's name. Nothing proves who owns it.
+ * - "unknown": anything else. Small firms do this, and so do fake postings.
+ */
+export function addressOwner(email: string, foundIn: "posting" | "hunter" | "you" | null, job: { company: string; source: string }): "company" | "name" | "unknown" {
+  if (foundIn === "posting" && COMPANY_BOARDS.has(job.source) && !FREE_MAIL.has(domainOf(email))) return "company";
+  return isOwnDomain(email, job.company) ? "name" : "unknown";
 }
 
 function sentenceAround(text: string, start: number, end: number): string {
