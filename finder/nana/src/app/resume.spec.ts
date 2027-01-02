@@ -53,8 +53,13 @@ describe('The resume and the questions', () => {
   let fixture: ComponentFixture<unknown>;
 
   const text = (): string => page.textContent!.replace(/\s+/g, ' ');
+  /** What the company's board says about a job. Asked before the AI is, so nearly every test here passes by it. */
+  let listed: boolean | null;
   const settle = async (): Promise<void> => {
-    for (let round = 0; round < 3; round++) await new Promise((resolve) => setTimeout(resolve));
+    for (let round = 0; round < 6; round++) {
+      for (const question of http.match((request) => request.url.endsWith('/listed'))) question.flush({ listed });
+      await new Promise((resolve) => setTimeout(resolve));
+    }
     await fixture.whenStable();
   };
   const press = async (label: string): Promise<void> => {
@@ -94,6 +99,7 @@ describe('The resume and the questions', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    listed = true;
     ai = new StandInAi();
   });
   afterEach(() => http.verify());
@@ -432,6 +438,27 @@ describe('The resume and the questions', () => {
     await expectMove('approved', 'tailoring');
     await giveDetail({ state: 'tailoring', asks, read: true, history: [{ at: 1, from: null, to: 'review' }] });
     expect(text()).toContain('Nana had no questions for this job.');
+    http.expectOne(`/api/nana/applications/${id}/resume`).flush({ saved: true });
+    await settle();
+    await expectMove('tailoring', 'resume_ready');
+    await giveDetail({ state: 'resume_ready', asks, read: true });
+  });
+
+  it('uses no AI for a job that the company took off its board, unless the person wants to go on', async () => {
+    saveResume();
+    listed = false;
+    await start([{ ...job, asks, read: true }], known([yes]));
+    await giveDetail({ asks, read: true });
+    expect(ai!.asked).toEqual([]); // and no move either: `verify` would find it
+    await press('In progress');
+    expect(page.querySelector('.jobs .chip')!.textContent).toBe('May be closed');
+    await press('Developer');
+    await giveDetail({ asks, read: true });
+    expect(page.querySelector('.next')!.textContent).toContain("This job is not on Globex's job board any more");
+    await press('Go on anyway');
+    await giveDetail({ asks, read: true });
+    await expectMove('approved', 'tailoring');
+    await giveDetail({ state: 'tailoring', asks, read: true });
     http.expectOne(`/api/nana/applications/${id}/resume`).flush({ saved: true });
     await settle();
     await expectMove('tailoring', 'resume_ready');

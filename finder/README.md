@@ -255,6 +255,8 @@ flowchart TB
 
 </details>
 
+A company's own board lists every open job, so a job that is missing there is closed. It leaves the index at the second good read without it (`closeMissing` in `src/worker/db.ts`), two to three days after the company took it down. An empty or failed read closes nothing. A feed such as Himalayas shows only its newest jobs, so there a job expires after 21 days unseen, as the diagram says. Just before Nana uses the person's AI for a job, it asks the board once more (`src/worker/listed.ts`).
+
 To add a company, add one line to `companies` with its board slug (the part after `boards.greenhouse.io/`, `jobs.lever.co/` or `jobs.ashbyhq.com/`). A wrong slug shows as `gone` on `/api/sources` and never affects other units. The 65 companies shipped were found with web searches for employers that hire in India or remotely, and are read once a day; three of them have recorded responses in the tests.
 
 ## API
@@ -302,6 +304,7 @@ The schemas are written once with Zod in `src/core/types.ts`; the API validates 
 | `jobs` | One row per job, facts only: source, URLs, title, company, location, `work_mode`, `work_mode_inferred`, `countries`, `remote_scope`, `in_india`, `international`, skill slugs, `experience_min`, `posted_at`, plain-text description (Adzuna: excerpt), credit, content hash, ingest unit, first and last seen |
 | `jobs_fts` | FTS5 index on title, company and skills, kept in step by triggers |
 | `source_state` | Per unit: status, last run, next run, last error, last count |
+| `missing_jobs` | Jobs that a company's board did not list at its last good read (`migrations/0006_missing_jobs.sql`) |
 | `usage_daily` | D1 rows written per UTC day, so ingest stops before the free limit |
 
 Find jobs stores nothing about visitors on the server. Nana keeps each signed-in person's data in its own tables:

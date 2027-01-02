@@ -192,6 +192,9 @@
               @case ('retry') {
                 <button type="button" class="primary" (click)="help(job, 'retry')">Try again</button>
               }
+              @case ('closed') {
+                <button type="button" class="ghost" (click)="assistant.goOnAnyway(job)">Go on anyway</button>
+              }
               @case ('read') {
                 <button type="button" class="primary" (click)="help(job, 'retry')">Read again</button>
                 <button type="button" class="ghost" (click)="assistant.goOnWithoutAi(job)">Go on without it</button>

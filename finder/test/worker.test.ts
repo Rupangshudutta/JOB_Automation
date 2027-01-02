@@ -12,6 +12,7 @@ import type { CandidateProfile, SearchResponse } from "../src/core/types";
 import type { Env } from "../src/worker/env";
 import { handleApi } from "../src/worker/index";
 import { checkOldestSource, runNextUnit } from "../src/worker/ingest";
+import { isListed } from "../src/worker/listed";
 import { splitStatements } from "../src/worker/schema";
 import { scopeSql } from "../src/worker/search";
 
@@ -109,6 +110,61 @@ describe("ingest", () => {
     const blocked = async () => new Response("no", { status: 403 });
     const report = await runNextUnit(env, blocked, NOW + 2000, "ats:greenhouse:vercel");
     expect(report.status).toBe("blocked");
+  });
+});
+
+describe("jobs that a company closed", () => {
+  const HOUR = 3_600_000;
+  const UNIT = "ats:lever:meesho";
+  const link = (n: number) => `https://jobs.lever.co/meesho/closing-${n}`;
+  const board = (...jobs: number[]) => async () => Response.json(jobs.map((n) => ({ id: `closing-${n}`, text: `Tester ${n}`, hostedUrl: link(n), categories: { location: "Bengaluru" }, description: "Testing." })));
+  const read = (hours: number, fetcher: () => Promise<Response>) => runNextUnit(env, fetcher, NOW + hours * HOUR, UNIT);
+  const left = async () => (await env.DB.prepare("SELECT title FROM jobs WHERE url LIKE '%/closing-%' ORDER BY title").all<{ title: string }>()).results.map((row) => row.title);
+  const written = async () => (await env.DB.prepare("SELECT SUM(rows_written) AS n FROM usage_daily").first<{ n: number }>())!.n;
+  afterAll(() => env.DB.batch([env.DB.prepare("DELETE FROM jobs WHERE url LIKE '%/closing-%'"), env.DB.prepare("DELETE FROM missing_jobs")]));
+
+  it("leave after two good reads without them, and not after one", async () => {
+    await read(0, board(1, 2, 3));
+    const before = await written();
+    expect(await read(23, board(1, 2))).toMatchObject({ status: "ok", closed: 0 });
+    expect(await read(25, board(1, 2))).toMatchObject({ status: "ok", closed: 0 });
+    // Two reads at nearly the same moment are one: the schedule and someone's Refresh.
+    expect(await read(25.1, board(1, 2))).toMatchObject({ closed: 0 });
+    expect(await left()).toEqual(["Tester 1", "Tester 2", "Tester 3"]);
+    // Three times the unit's own row, jobs 1 and 2 seen again after a day, and one row that says job 3 is missing.
+    expect((await written()) - before).toBeLessThanOrEqual(3 + 2 * 2 + 1);
+    expect(await read(50, board(1, 2))).toMatchObject({ closed: 1 });
+    expect(await left()).toEqual(["Tester 1", "Tester 2"]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM missing_jobs").first()).toEqual({ n: 0 });
+  });
+
+  it("stay when the board fails, is empty, or lists them again in between", async () => {
+    await read(75, board(1)); // job 2 is missing once
+    for (const fault of [board(), async () => new Response("no", { status: 500 }), async () => new Response("no", { status: 404 })]) await read(100, fault);
+    expect(await left()).toEqual(["Tester 1", "Tester 2"]);
+    await read(101, board(1, 2));
+    expect(await read(130, board(1))).toMatchObject({ closed: 0 }); // the count starts again
+    expect(await left()).toEqual(["Tester 1", "Tester 2"]);
+    expect(await read(155, board(1))).toMatchObject({ closed: 1 });
+    expect(await left()).toEqual(["Tester 1"]);
+  });
+
+  it("stay in the index of a feed, which only gives its newest jobs", async () => {
+    const jobs = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE unit = 'remoteok'").first<{ n: number }>())!.n;
+    const before = await jobs();
+    const one = async () => Response.json((JSON.parse(readFileSync(`${NANA_FIXTURES}remoteok.json`, "utf8")) as unknown[]).slice(0, 2));
+    for (const hours of [30, 60, 90]) await runNextUnit(env, one, NOW + hours * HOUR, "remoteok");
+    expect(await jobs()).toBe(before);
+  });
+
+  it("are noticed once more before Nana starts to work on them", async () => {
+    const job = (n: number, source = "lever") => ({ source, url: link(n) });
+    expect(await isListed(env.DB, board(1, 5), job(1))).toBe(true);
+    expect(await isListed(env.DB, board(5), job(1))).toBe(false); // closed since the last read
+    expect(await isListed(env.DB, board(1), job(2))).toBe(false); // it has left the index
+    expect(await isListed(env.DB, board(), job(1))).toBeNull();
+    expect(await isListed(env.DB, async () => new Response("no", { status: 500 }), job(1))).toBeNull();
+    for (const source of ["himalayas", "pasted"]) expect(await isListed(env.DB, board(5), job(1, source))).toBeNull();
   });
 });
 

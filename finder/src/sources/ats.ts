@@ -119,9 +119,14 @@ const BOARD_URLS: Record<AtsType, (slug: string) => string> = {
   ashby: (slug) => `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`,
 };
 
+const PARSERS: Record<AtsType, (data: unknown, company: string) => ParseResult> = { greenhouse: parseGreenhouse, lever: parseLever, ashby: parseAshby };
+
 export async function fetchBoard(fetcher: FetchLike, type: AtsType, slug: string, company: string): Promise<ParseResult> {
-  const data = await getJson(fetcher, BOARD_URLS[type](slug));
-  if (type === "greenhouse") return parseGreenhouse(data, company);
-  if (type === "lever") return parseLever(data, company);
-  return parseAshby(data, company);
+  return PARSERS[type](await getJson(fetcher, BOARD_URLS[type](slug)), company);
+}
+
+/** Only the links of the jobs on a board, while someone waits for the answer. Greenhouse can leave the long texts out. */
+export async function fetchBoardLinks(fetcher: FetchLike, type: AtsType, slug: string): Promise<string[]> {
+  const data = await getJson(fetcher, BOARD_URLS[type](slug).replace("?content=true", ""), {}, 8_000);
+  return PARSERS[type](data, slug).postings.map((posting) => posting.url);
 }

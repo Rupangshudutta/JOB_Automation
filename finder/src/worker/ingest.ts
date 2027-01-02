@@ -2,7 +2,7 @@
  * Scheduled ingest: each cron tick runs the single most overdue unit.
  *
  * Flow: pick unit -> check today's write budget -> fetch -> normalize -> upsert
- * changed jobs -> expire jobs the source stopped listing -> record status.
+ * changed jobs -> remove jobs the source stopped listing -> record status.
  * A failure is recorded on that unit (blocked / gone / error) and retried later
  * with a back-off; it never stops other units.
  */
@@ -11,7 +11,7 @@ import type { FetchLike } from "../sources/http";
 import { SOURCES_NOT_IN_NANA } from "../core/applications";
 import type { SourceCheck } from "../core/types";
 import { SourceError } from "../sources/types";
-import { addRowsWritten, claimOldestUnit, ensureUnits, expireJobs, recordUnitRun, rowsWrittenToday, upsertJobs, type UpsertStats } from "./db";
+import { addRowsWritten, claimOldestUnit, closeMissing, ensureUnits, expireJobs, recordUnitRun, rowsWrittenToday, upsertJobs, type UpsertStats } from "./db";
 import type { Env } from "./env";
 import { ensureSchema } from "./schema";
 import { buildUnits, SOURCES, type Unit } from "./units";
@@ -25,6 +25,8 @@ export interface IngestReport {
   status: string;
   stats?: UpsertStats;
   skipped?: number;
+  /** Jobs that a company took off its board. */
+  closed?: number;
   expired?: number;
   error?: string;
 }
@@ -60,11 +62,14 @@ export async function runUnit(env: Env, unit: Unit, fetcher: FetchLike, now: num
     const jobs = await Promise.all(parsed.postings.map((posting) => normalizePosting(posting)));
     const stats = await upsertJobs(env.DB, jobs, unit.id, now);
     written += stats.rowsWritten;
+    // An empty answer can be a fault of the board, so it never closes anything. A failed read does not get this far.
+    const missing = unit.listsAll && jobs.length > 0 ? await closeMissing(env.DB, unit.id, now) : null;
+    written += missing?.rowsWritten ?? 0;
     const expired = jobs.length > 0 ? await expireJobs(env.DB, unit.id, now, SOURCES.expireAfterDays) : 0;
     written += expired;
     const status = jobs.length > 0 ? "ok" : "empty";
     written += await recordUnitRun(env.DB, unit.id, { status, error: null, count: jobs.length }, now, now + unit.everyMinutes * MINUTE);
-    return { unit: unit.id, status, stats, skipped: parsed.skipped, expired };
+    return { unit: unit.id, status, stats, skipped: parsed.skipped, ...(missing && { closed: missing.closed }), expired };
   } catch (error) {
     const kind = error instanceof SourceError ? error.kind : "error";
     const message = (error as Error).message.slice(0, 300);
