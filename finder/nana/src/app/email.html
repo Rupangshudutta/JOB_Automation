@@ -28,8 +28,16 @@
           }
         }
       </p>
-      @if (!email.ownDomain) {
-        <p class="banner error">This address is not at {{ job().company }}'s own domain. Some small firms do this, and so do fake postings. Check it before you send your resume there.</p>
+      @switch (owner()) {
+        @case ('unknown') {
+          <p class="banner error">
+            Nana can't tell that {{ domain() }} belongs to {{ job().company }}. Some firms do use another name, and so do fake postings: anyone can buy a domain with a company's name in it.
+            Check the address on the company's own website before you send your resume there.
+          </p>
+        }
+        @case ('name') {
+          <p class="muted">{{ domain() }} has {{ job().company }}'s name, but Nana can't check who owns it. Check it on the company's own website first.</p>
+        }
       }
     }
     @if (email.body) {

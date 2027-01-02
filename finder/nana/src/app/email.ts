@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { addressOwner } from '../../../src/agents/contact';
 import type { ApplicationDetail } from '../../../src/core/applications';
 import type { StoredEmail } from '../../../src/core/profile-data';
 import { hunterKey, saveHunterKey } from '../../../src/web/hunter-key';
@@ -27,6 +28,9 @@ export class Email {
   protected readonly to = linkedSignal(() => this.stored()?.to ?? '');
   protected readonly subject = linkedSignal(() => this.stored()?.subject ?? '');
   protected readonly body = linkedSignal(() => this.stored()?.body ?? '');
+  /** Worked out here and not read from what was stored, so that an email from before a rule changed gets the right warning too. */
+  protected readonly owner = computed(() => addressOwner(this.stored()?.to ?? '', this.stored()?.foundIn ?? null, this.job()));
+  protected readonly domain = computed(() => (this.stored()?.to ?? '').split('@').at(-1)!);
   protected readonly doing = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly hasKey = signal(hunterKey() !== '');

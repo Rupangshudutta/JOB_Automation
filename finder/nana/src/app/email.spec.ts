@@ -94,6 +94,14 @@ describe('Email', { timeout: 60_000 }, () => {
     expect(field('textarea').value).toContain(`Hello,\n\nI'm applying for the Developer role at Globex. My resume for it is attached.\n\n${GOOD}`);
     expect(text()).toContain('From the posting: “Send your CV to jobs@globex.test”');
     expect(asked).toEqual([]); // Hunter is not asked when the posting has one
+    expect(text()).not.toContain('globex.test belongs to'); // the company's own board gives this address
+    expect(text()).not.toContain("globex.test has Globex's name");
+  });
+
+  it('warns about a look-alike domain, also in an email that was stored as safe', async () => {
+    const stored: StoredEmail = { to: 'hr@globex-careers.test', name: null, foundIn: 'posting', evidence: 'Mail your CV', ownDomain: true, subject: 'Hi', body: 'Hello', byAi: false, note: null, writtenAt: 1, handedOver: null };
+    await start({ source: 'pasted', email: stored, emailChecked: true });
+    expect(page.querySelector('app-email .banner.error')!.textContent).toContain("Nana can't tell that globex-careers.test belongs to Globex.");
   });
 
   it('gives a file with the resume and the changes of the person in it', async () => {
@@ -142,7 +150,7 @@ describe('Email', { timeout: 60_000 }, () => {
     await settle(() => email?.foundIn === 'hunter' && page.querySelector('app-email textarea') !== null);
     expect(asked).toEqual([{ company: 'Globex', key: 'made-up-key' }]);
     expect(field('textarea').value).toMatch(/^Hi Priya,/);
-    expect(text()).toContain("This address is not at Globex's own domain.");
+    expect(text()).toContain("Nana can't tell that staffing.test belongs to Globex.");
   });
 
   it('says when Hunter.io fails, and writes to an address the person types', async () => {
@@ -154,6 +162,7 @@ describe('Email', { timeout: 60_000 }, () => {
     press('Write the email');
     await settle(() => Boolean(email?.body) && page.querySelector('app-email textarea') !== null);
     expect(email).toMatchObject({ to: 'hr@globex.test', foundIn: 'you', ownDomain: true });
+    expect(text()).toContain("globex.test has Globex's name, but Nana can't check who owns it.");
   });
 
   it('does not write to one address twice in 30 days, unless the person asks', async () => {
