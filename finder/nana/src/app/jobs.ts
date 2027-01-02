@@ -266,6 +266,12 @@ export class Jobs {
     return [job.company, job.location ?? 'Location not stated', job.workMode !== 'unknown' && job.workMode, job.experienceMin !== null && `${job.experienceMin}+ years`].filter(Boolean).join(' · ');
   }
 
+  /** The job was read without the AI, so it is worth reading again while the resume can still change. */
+  protected readAgain(job: ApplicationDetail): string | null {
+    if (!job.asks?.note || !(job.state === 'questions' || canImprove(job.state))) return null;
+    return `Your AI did not read this job, so Nana only knows the skills on its own list.${job.state === 'questions' ? '' : ' After reading it again, you can make your resume again with what Nana found.'}`;
+  }
+
   /** Nana went straight to tailoring. Said out loud, because the person expects questions. */
   protected noQuestions(job: ApplicationDetail): string | null {
     if (!job.asks || (job.state !== 'tailoring' && job.state !== 'resume_ready') || job.history.some((step) => step.to === 'questions')) return null;
